@@ -1,25 +1,19 @@
 /**
  * pnpm db:indexes — creates MISSING MongoDB indexes required by the schemas.
- *  - Uses MONGODB_URI from apps/server/.env (or the environment).
+ *  - Works on the selected Board Batikh database only: synthetic (default), real (pnpm db:indexes:real)
+ *    or a test database. The connected database is verified before any index is created.
  *  - Never drops or changes an existing index, never touches documents, never uses syncIndexes.
  *  - Misconfigured indexes are only reported (fixing them needs a manual decision).
  *  - Exit code 0 = every required index is present and correct; 1 = something still needs attention.
  * Run it before starting the server in production mode (NODE_ENV=production), e.g. on a fresh Atlas database.
  */
-import mongoose from 'mongoose';
-import { redactMongoUri, validateEnv } from '../src/config/env.schema';
 import { registerModels } from '../src/database/models';
 import { createMissingIndexes, formatIndexReport } from '../src/database/index-verification';
-import { loadLocalEnv } from './load-env';
+import { connectTarget } from './connect-target';
 
 async function main(): Promise<void> {
-  loadLocalEnv();
-  const env = validateEnv(process.env);
-  console.log(`Connecting to ${redactMongoUri(env.MONGODB_URI)} ...`);
   // autoIndex/autoCreate off: registering models must not build anything by itself.
-  const conn = await mongoose
-    .createConnection(env.MONGODB_URI, { serverSelectionTimeoutMS: 5000, autoIndex: false, autoCreate: false })
-    .asPromise();
+  const { conn } = await connectTarget({ allow: ['synthetic', 'real', 'test'], purpose: 'db:indexes' });
   try {
     registerModels(conn);
     const { created, failed, report } = await createMissingIndexes(conn);

@@ -4,7 +4,7 @@ import mongoose, { type Connection } from 'mongoose';
 import { afterAll, afterEach, describe, expect, inject, it, vi } from 'vitest';
 import { registerModels } from '../src/database/models';
 import { createMissingIndexes, inspectIndexes, requiredIndexes } from '../src/database/index-verification';
-import { dropAndClose, makeTestDbUri } from './helpers/mongo';
+import { dropAndClose, openTestConnection, TEST_SERVER_URI } from './helpers/mongo';
 
 /**
  * Index protection, always against isolated throwaway databases (board_batikh_test_*), dropped after.
@@ -16,7 +16,7 @@ const UNIQUE = 9;
 
 const opened: Connection[] = [];
 async function freshDb(): Promise<Connection> {
-  const conn = await mongoose.createConnection(makeTestDbUri(), { serverSelectionTimeoutMS: 3000, autoIndex: false, autoCreate: false }).asPromise();
+  const conn = await openTestConnection({ autoIndex: false, autoCreate: false });
   registerModels(conn);
   opened.push(conn);
   return conn;
@@ -96,7 +96,7 @@ describe.skipIf(!mongoUp)('index verification + db:indexes logic', () => {
 });
 
 describe.skipIf(!mongoUp)('start-up guard (whole Nest app, isolated DB)', () => {
-  const savedEnv = { NODE_ENV: process.env.NODE_ENV, MONGODB_URI: process.env.MONGODB_URI };
+  const savedEnv = { NODE_ENV: process.env.NODE_ENV, MONGODB_URI: process.env.MONGODB_URI, MONGODB_TEST_DB: process.env.MONGODB_TEST_DB };
   let app: INestApplication | undefined;
 
   afterEach(async () => {
@@ -104,11 +104,14 @@ describe.skipIf(!mongoUp)('start-up guard (whole Nest app, isolated DB)', () => 
     app = undefined;
     process.env.NODE_ENV = savedEnv.NODE_ENV;
     process.env.MONGODB_URI = savedEnv.MONGODB_URI;
+    if (savedEnv.MONGODB_TEST_DB === undefined) delete process.env.MONGODB_TEST_DB;
+    else process.env.MONGODB_TEST_DB = savedEnv.MONGODB_TEST_DB;
   });
 
   /** Config is read when the app's modules are imported, so set env first, then import fresh. */
-  async function startApp(dbUri: string, nodeEnv: 'production' | 'test'): Promise<INestApplication> {
-    process.env.MONGODB_URI = dbUri;
+  async function startApp(testDbName: string, nodeEnv: 'production' | 'test'): Promise<INestApplication> {
+    process.env.MONGODB_URI = TEST_SERVER_URI; // server address only
+    process.env.MONGODB_TEST_DB = testDbName; // allocated throwaway database
     process.env.NODE_ENV = nodeEnv;
     vi.resetModules();
     const { AppModule } = await import('../src/app.module');
@@ -121,7 +124,7 @@ describe.skipIf(!mongoUp)('start-up guard (whole Nest app, isolated DB)', () => 
 
   it('production + missing indexes → refuses to start and never listens', async () => {
     const conn = await freshDb();
-    await expect(startApp(`mongodb://127.0.0.1:27017/${conn.name}`, 'production')).rejects.toThrow(/Refusing to start[\s\S]*MISSING[\s\S]*pnpm db:indexes/);
+    await expect(startApp(conn.name, 'production')).rejects.toThrow(/Refusing to start[\s\S]*MISSING[\s\S]*pnpm db:indexes/);
     expect(app!.getHttpServer().listening).toBe(false);
     // production mode built nothing by itself
     expect((await inspectIndexes(conn)).results.every((r) => r.status === 'missing')).toBe(true);
@@ -130,7 +133,7 @@ describe.skipIf(!mongoUp)('start-up guard (whole Nest app, isolated DB)', () => 
   it('production after db:indexes logic → starts and serves /health on the isolated DB', async () => {
     const conn = await freshDb();
     await createMissingIndexes(conn);
-    const started = await startApp(`mongodb://127.0.0.1:27017/${conn.name}`, 'production');
+    const started = await startApp(conn.name, 'production');
     expect(started.get<Connection>(getConnectionToken()).name).toBe(conn.name);
     const res = await fetch(`${(await started.getUrl()).replace('[::1]', '127.0.0.1')}/health`);
     expect(await res.json()).toMatchObject({ status: 'ok' });
@@ -140,19 +143,19 @@ describe.skipIf(!mongoUp)('start-up guard (whole Nest app, isolated DB)', () => 
     const conn = await freshDb();
     await conn.db!.collection('games').createIndex({ key: 1 }, { name: 'key_not_unique' });
     await createMissingIndexes(conn);
-    await expect(startApp(`mongodb://127.0.0.1:27017/${conn.name}`, 'production')).rejects.toThrow(/MISCONFIGURED[\s\S]*games \{key:1\} UNIQUE/);
+    await expect(startApp(conn.name, 'production')).rejects.toThrow(/MISCONFIGURED[\s\S]*games \{key:1\} UNIQUE/);
   });
 
   it('development/test mode builds indexes, then starts', async () => {
     const conn = await freshDb();
-    await startApp(`mongodb://127.0.0.1:27017/${conn.name}`, 'test');
+    await startApp(conn.name, 'test');
     expect((await inspectIndexes(conn)).ok).toBe(true);
   });
 
   it('development/test mode + duplicate data → index build failure is NOT silent: refuses to start, data kept', async () => {
     const conn = await freshDb();
     await conn.db!.collection('packs').insertMany([{ name: 'Same Name' }, { name: 'Same Name' }]);
-    await expect(startApp(`mongodb://127.0.0.1:27017/${conn.name}`, 'test')).rejects.toThrow(/Refusing to start[\s\S]*Index build errors/);
+    await expect(startApp(conn.name, 'test')).rejects.toThrow(/Refusing to start[\s\S]*Index build errors/);
     expect(await conn.db!.collection('packs').countDocuments()).toBe(2);
   });
 });

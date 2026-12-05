@@ -1,23 +1,17 @@
 /**
- * Seeds SYNTHETIC players, games, packs and cards into a dev/test database.
- * Idempotent (upserts by natural keys). Refuses any database whose name doesn't end in _dev or
- * start with board_batikh_test_, so it can never touch the real night database.
+ * Seeds SYNTHETIC players, games, packs and cards into board_batikh_dev (or a test database).
+ * Idempotent (upserts by natural keys). DATA_SET=real is refused BEFORE connecting, and the
+ * connected database is verified before any write, so it can never touch the real database.
  */
-import mongoose from 'mongoose';
-import { validateEnv, redactMongoUri } from '../src/config/env.schema';
+import type mongoose from 'mongoose';
 import { registerModels } from '../src/database/models';
 import { SYNTHETIC_CARDS, SYNTHETIC_GAMES, SYNTHETIC_PACKS, SYNTHETIC_PLAYERS } from '../test/fixtures/synthetic';
-import { loadLocalEnv } from './load-env';
+import { connectTarget } from './connect-target';
 
 async function main(): Promise<void> {
-  loadLocalEnv();
-  const env = validateEnv(process.env);
-  const conn = await mongoose.createConnection(env.MONGODB_URI, { serverSelectionTimeoutMS: 5000 }).asPromise();
+  // Synthetic or test only — never real. Checked before connecting and again on the live connection.
+  const { conn } = await connectTarget({ allow: ['synthetic', 'test'], purpose: 'seed:synthetic' });
   try {
-    if (!/(_dev$|^board_batikh_test_)/.test(conn.name)) {
-      throw new Error(`Refusing to seed database "${conn.name}" (only *_dev or board_batikh_test_* allowed)`);
-    }
-    console.log(`Seeding synthetic data into ${redactMongoUri(env.MONGODB_URI)}`);
     registerModels(conn);
     const { Player, Game, Pack, Card } = conn.models as Record<string, mongoose.Model<any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
     await Promise.all([Player!.init(), Game!.init(), Pack!.init(), Card!.init()]);

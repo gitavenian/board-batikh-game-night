@@ -1,23 +1,17 @@
 /**
- * Verifies the local MongoDB connection using the validated server environment.
- * Read-only: connects, pings, prints server version, disconnects.
+ * pnpm db:check — read-only: connects to the selected Board Batikh database, pings, prints version.
  */
-import { loadLocalEnv } from './load-env';
-import mongoose from 'mongoose';
-import { redactMongoUri, validateEnv } from '../src/config/env.schema';
+import { connectTarget } from './connect-target';
 
 async function main(): Promise<void> {
-  loadLocalEnv();
-  const env = validateEnv(process.env);
-  console.log(`Connecting to ${redactMongoUri(env.MONGODB_URI)} ...`);
-  const connection = await mongoose.createConnection(env.MONGODB_URI, { serverSelectionTimeoutMS: 5000 }).asPromise();
+  const { conn, target } = await connectTarget({ allow: ['synthetic', 'real', 'test'], purpose: 'db:check' });
   try {
-    const admin = connection.db!.admin();
+    const admin = conn.db!.admin();
     await admin.ping();
     const info = await admin.serverInfo();
-    console.log(`OK — MongoDB ${info.version} reachable, database "${connection.name}".`);
+    console.log(`OK — MongoDB ${info.version} reachable, database "${target.dbName}".`);
   } finally {
-    await connection.close();
+    await conn.close();
   }
 }
 

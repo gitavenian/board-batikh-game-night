@@ -9,15 +9,19 @@
   "scripts": {
     "build:shared": "pnpm --filter @board-batikh/shared build",
     "dev": "pnpm build:shared && pnpm --parallel --filter @board-batikh/shared --filter @board-batikh/server --filter @board-batikh/web dev",
+    "dev:real": "node scripts/run-with-data-set.mjs real pnpm dev",
     "dev:server": "pnpm build:shared && pnpm --filter @board-batikh/server dev",
     "dev:web": "pnpm build:shared && pnpm --filter @board-batikh/web dev",
     "build": "pnpm -r build",
+    "start": "pnpm --parallel --filter @board-batikh/server --filter @board-batikh/web start",
+    "start:real": "node scripts/run-with-data-set.mjs real pnpm start",
     "lint": "eslint .",
     "typecheck": "pnpm build:shared && pnpm -r typecheck",
     "test": "pnpm build:shared && pnpm -r test",
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
     "db:check": "pnpm --filter @board-batikh/server db:check",
     "db:indexes": "pnpm --filter @board-batikh/server db:indexes",
+    "db:indexes:real": "node scripts/run-with-data-set.mjs real pnpm db:indexes",
     "seed:synthetic": "pnpm build:shared && pnpm --filter @board-batikh/server seed:synthetic"
   },
   "devDependencies": {

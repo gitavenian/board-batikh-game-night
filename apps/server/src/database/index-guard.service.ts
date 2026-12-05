@@ -2,6 +2,7 @@ import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common'
 import { InjectConnection } from '@nestjs/mongoose';
 import type { Connection } from 'mongoose';
 import { AppConfigService } from '../config/app-config.service';
+import { DatabaseTargetService } from './database-target.service';
 import { MODEL_DEFINITIONS } from './models';
 import { autoIndexEnabled, formatIndexReport, inspectIndexes } from './index-verification';
 
@@ -14,6 +15,7 @@ import { autoIndexEnabled, formatIndexReport, inspectIndexes } from './index-ver
  *   (a failed build, e.g. due to duplicate data, is no longer silent), then checks.
  * - Production (autoIndex off): only checks. Missing indexes must be created with `pnpm db:indexes`.
  * Never creates, drops or changes indexes itself, and never touches documents.
+ * Step 1 verifies the live connection is the allowed database (DatabaseTargetService).
  */
 @Injectable()
 export class IndexGuardService implements OnApplicationBootstrap {
@@ -22,9 +24,13 @@ export class IndexGuardService implements OnApplicationBootstrap {
   constructor(
     @InjectConnection() private readonly connection: Connection,
     private readonly config: AppConfigService,
+    private readonly databaseTarget: DatabaseTargetService,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
+    // 1. Make sure we are really connected to the allowed database before anything else.
+    this.databaseTarget.verifyConnected();
+
     const nodeEnv = this.config.get('NODE_ENV');
     const buildErrors: string[] = [];
 

@@ -8,6 +8,17 @@ describe('validateEnv', () => {
     expect(env.SERVER_PORT).toBe(4000);
     expect(env.NIGHT_MODE).toBe('laptop');
     expect(env.WEB_ORIGINS).toEqual(['http://localhost:3000']);
+    expect(env.MONGODB_URI).toBe('mongodb://127.0.0.1:27017');
+    expect(env.DATA_SET).toBe('synthetic');
+    expect(env.MONGODB_DB).toBe('board_batikh_dev');
+    expect(env.DATABASE_KIND).toBe('synthetic');
+  });
+
+  it('rejects unsafe database selections', () => {
+    expect(() => validateEnv({ DATA_SET: 'real', MONGODB_URI: 'mongodb://127.0.0.1:27017/board_batikh_dev' })).toThrow(/conflicts/);
+    expect(() => validateEnv({ MONGODB_URI: 'mongodb://127.0.0.1:27017/jewellery' })).toThrow(/not a Board Batikh database/);
+    expect(() => validateEnv({ DATA_SET: 'production' })).toThrow(/DATA_SET/);
+    expect(() => validateEnv({ NODE_ENV: 'test' })).toThrow(/Automated tests must use/);
   });
 
   it('parses comma-separated origins and numeric port', () => {

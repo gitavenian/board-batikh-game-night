@@ -3,21 +3,22 @@ import { Test } from '@nestjs/testing';
 import { io, type Socket } from 'socket.io-client';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { CorsIoAdapter } from '../src/modules/realtime/cors-io.adapter';
-import { makeTestDbUri } from './helpers/mongo';
+import { allocateTestDbName, dropTestDatabase, TEST_SERVER_URI } from './helpers/mongo';
 import { getConnectionToken } from '@nestjs/mongoose';
-import mongoose, { type Connection } from 'mongoose';
+import type { Connection } from 'mongoose';
 
 const mongoUp = inject('mongoAvailable');
 
 describe.skipIf(!mongoUp)('server foundation (e2e, local MongoDB)', () => {
   let app: INestApplication;
   let baseUrl: string;
-  const dbUri = makeTestDbUri();
+  const testDbName = allocateTestDbName();
 
   beforeAll(async () => {
     // Config is validated when the app modules are imported, so set the isolated DB first,
     // then import the app (otherwise it would connect to the dev database from .env).
-    process.env.MONGODB_URI = dbUri;
+    process.env.MONGODB_URI = TEST_SERVER_URI; // server address only
+    process.env.MONGODB_TEST_DB = testDbName; // allocated throwaway database
     process.env.NODE_ENV = 'test';
     const { AppModule } = await import('../src/app.module');
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -30,14 +31,12 @@ describe.skipIf(!mongoUp)('server foundation (e2e, local MongoDB)', () => {
 
   afterAll(async () => {
     await app?.close();
-    const conn = await mongoose.createConnection(dbUri).asPromise();
-    await conn.dropDatabase();
-    await conn.close();
+    await dropTestDatabase(testDbName); // guarded: only databases allocated by this run
   });
 
   it('uses the isolated throwaway database, not the dev database', () => {
     const connection = app.get<Connection>(getConnectionToken());
-    expect(connection.name).toBe(new URL(dbUri).pathname.slice(1));
+    expect(connection.db?.databaseName).toBe(testDbName);
     expect(connection.name).toMatch(/^board_batikh_test_/);
   });
 
@@ -45,7 +44,7 @@ describe.skipIf(!mongoUp)('server foundation (e2e, local MongoDB)', () => {
     const res = await fetch(`${baseUrl}/health`);
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body).toMatchObject({ status: 'ok', service: 'board-batikh-server', database: { state: 'connected' } });
+    expect(body).toMatchObject({ status: 'ok', service: 'board-batikh-server', dataSet: 'test', database: { state: 'connected' } });
   });
 
   it('answers socket ping with pong', async () => {

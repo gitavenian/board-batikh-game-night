@@ -3,7 +3,7 @@ import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { AppConfigService } from './config/app-config.service';
-import { redactMongoUri } from './config/env.schema';
+import { describeMongoServer, describeTarget } from './config/database-target';
 import { CorsIoAdapter } from './modules/realtime/cors-io.adapter';
 
 async function bootstrap(): Promise<void> {
@@ -21,7 +21,10 @@ async function bootstrap(): Promise<void> {
 
   const logger = new Logger('Bootstrap');
   logger.log(`Board Batikh server on http://${host}:${port} (mode=${config.get('NIGHT_MODE')})`);
-  logger.log(`MongoDB: ${redactMongoUri(config.get('MONGODB_URI'))}`);
+  // Server address without credentials or query options; the data set is shown explicitly.
+  logger.log(
+    `MongoDB: ${describeMongoServer(config.get('MONGODB_URI'))} · DATA: ${describeTarget({ kind: config.get('DATABASE_KIND'), dbName: config.get('MONGODB_DB') })}`,
+  );
 }
 
 bootstrap().catch((error: unknown) => {
