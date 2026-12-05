@@ -1,0 +1,31 @@
+{
+  "name": "board-batikh",
+  "private": true,
+  "description": "Board Batikh — party game night (host projector + phone controllers). Local, private project.",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build:shared": "pnpm --filter @board-batikh/shared build",
+    "dev": "pnpm build:shared && pnpm --parallel --filter @board-batikh/shared --filter @board-batikh/server --filter @board-batikh/web dev",
+    "dev:server": "pnpm build:shared && pnpm --filter @board-batikh/server dev",
+    "dev:web": "pnpm build:shared && pnpm --filter @board-batikh/web dev",
+    "build": "pnpm -r build",
+    "lint": "eslint .",
+    "typecheck": "pnpm build:shared && pnpm -r typecheck",
+    "test": "pnpm build:shared && pnpm -r test",
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "db:check": "pnpm --filter @board-batikh/server db:check",
+    "seed:synthetic": "pnpm build:shared && pnpm --filter @board-batikh/server seed:synthetic"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "@next/eslint-plugin-next": "^16.5.0",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "typescript": "5.9.3",
+    "typescript-eslint": "^8.74.0"
+  }
+}

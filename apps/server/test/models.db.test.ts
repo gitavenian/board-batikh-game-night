@@ -1,0 +1,70 @@
+import mongoose, { type Connection, type Model } from 'mongoose';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { registerModels } from '../src/database/models';
+import { SYNTHETIC_CARDS, SYNTHETIC_PACKS, SYNTHETIC_PLAYERS } from './fixtures/synthetic';
+import { dropAndClose, openTestConnection } from './helpers/mongo';
+
+const mongoUp = inject('mongoAvailable');
+
+describe.skipIf(!mongoUp)('models against local MongoDB (throwaway DB)', () => {
+  let conn: Connection;
+  let M: Record<string, Model<any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+  beforeAll(async () => {
+    conn = registerModels(await openTestConnection());
+    M = conn.models as typeof M;
+    await Promise.all(Object.values(M).map((model) => model.init()));
+  });
+  afterAll(async () => {
+    if (conn) await dropAndClose(conn);
+  });
+
+  it('saves every synthetic player, pack and card', async () => {
+    await M.Player!.insertMany(SYNTHETIC_PLAYERS);
+    for (const packDef of SYNTHETIC_PACKS) {
+      const pack = await M.Pack!.create(packDef);
+      for (const card of SYNTHETIC_CARDS[packDef.name] ?? []) {
+        await M.Card!.create({ ...card, pack: pack._id, game: packDef.game });
+      }
+    }
+    expect(await M.Player!.countDocuments()).toBe(SYNTHETIC_PLAYERS.length);
+    expect(await M.Card!.countDocuments()).toBe(Object.values(SYNTHETIC_CARDS).flat().length);
+  });
+
+  it('card IDs are unique per pack but may repeat across packs', async () => {
+    const [p1, p2] = await M.Pack!.create([
+      { game: 'herd', language: 'en', style: 'A', name: 'Herd - English - A' },
+      { game: 'herd', language: 'ar', style: 'B', name: 'Herd - Arabic - B' },
+    ]);
+    await M.Card!.create({ cardId: 'XX-Q001', pack: p1._id, game: 'herd', cardType: 'question', text: 'one' });
+    await M.Card!.create({ cardId: 'XX-Q001', pack: p2._id, game: 'herd', cardType: 'question', text: 'two' });
+    await expect(M.Card!.create({ cardId: 'XX-Q001', pack: p1._id, game: 'herd', cardType: 'question', text: 'dup' })).rejects.toThrow(/duplicate key/);
+  });
+
+  it('only one open night at a time', async () => {
+    await M.Night!.create({ isTest: true });
+    await expect(M.Night!.create({ isTest: false })).rejects.toThrow(/duplicate key/);
+    await M.Night!.create({ isTest: false, status: 'ended', endedAt: new Date() });
+  });
+
+  it('one device session per player per night; one Seen per player+card', async () => {
+    const night = new mongoose.Types.ObjectId();
+    const player = new mongoose.Types.ObjectId();
+    await M.DeviceSession!.create({ tokenHash: 'a'.repeat(64), player, night });
+    await expect(M.DeviceSession!.create({ tokenHash: 'b'.repeat(64), player, night })).rejects.toThrow(/duplicate key/);
+    const card = new mongoose.Types.ObjectId();
+    await M.Seen!.create({ player, card });
+    await expect(M.Seen!.create({ player, card })).rejects.toThrow(/duplicate key/);
+  });
+
+  it('photo data is not loaded by normal queries', async () => {
+    const data = Buffer.alloc(16);
+    data.write('RIFF', 0, 'ascii');
+    data.write('WEBP', 8, 'ascii');
+    const photo = await M.Photo!.create({ data, kind: 'avatar', width: 512, height: 512, size: 16 });
+    const plain = await M.Photo!.findById(photo._id).lean();
+    expect(plain).not.toHaveProperty('data');
+    const withData = await M.Photo!.findById(photo._id).select('+data').lean();
+    expect(Buffer.from((withData as { data: { buffer: ArrayBuffer } }).data.buffer).length).toBe(16);
+  });
+});

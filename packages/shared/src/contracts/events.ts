@@ -1,0 +1,100 @@
+/**
+ * Socket event names (design.md Topic 8).
+ * Exact payloads are finalized incrementally in Code; only the names are fixed here.
+ * Clients send small commands; the server validates every one and answers with `view` / `rejected`.
+ */
+
+/** Server → device */
+export const SERVER_EVENTS = {
+  view: 'view',
+  rejected: 'rejected',
+  replaced: 'replaced',
+  removed: 'removed',
+  pong: 'pong',
+} as const;
+
+/** Phones: joining & identity */
+export const IDENTITY_EVENTS = {
+  hello: 'hello',
+  claimPlayer: 'claimPlayer',
+  confirmTakeover: 'confirmTakeover',
+  searchHidden: 'searchHidden',
+  newPlayer: 'newPlayer',
+  rename: 'rename',
+  leaveNight: 'leaveNight',
+} as const;
+
+/** Any phone: lobby, menu & setup */
+export const LOBBY_EVENTS = {
+  pickGame: 'pickGame',
+  changeSetting: 'changeSetting',
+  takeOverSetup: 'takeOverSetup',
+  backFromSetup: 'backFromSetup',
+  start: 'start',
+  startNow: 'startNow',
+  showScoreboard: 'showScoreboard',
+  hideScoreboard: 'hideScoreboard',
+} as const;
+
+/** Laptop only (/host + ⚙️) */
+export const HOST_EVENTS = {
+  hostHello: 'hostHello',
+  approvePlayer: 'approvePlayer',
+  pause: 'pause',
+  skipRound: 'skipRound',
+  kick: 'kick',
+  editScore: 'editScore',
+  endGame: 'endGame',
+  nightSettings: 'nightSettings',
+  endNight: 'endNight',
+} as const;
+
+/** Shared in-game (phones) */
+export const GAME_EVENTS = {
+  begin: 'begin',
+  resume: 'resume',
+  disconnectChoice: 'disconnectChoice',
+  addTime: 'addTime',
+  draft: 'draft',
+  submit: 'submit',
+  edit: 'edit',
+  next: 'next',
+  backToMenu: 'backToMenu',
+  gameAction: 'gameAction',
+} as const;
+
+/** Diagnostics (connection check screen). */
+export const DIAGNOSTIC_EVENTS = {
+  ping: 'ping',
+} as const;
+
+export const CLIENT_EVENTS = {
+  ...IDENTITY_EVENTS,
+  ...LOBBY_EVENTS,
+  ...HOST_EVENTS,
+  ...GAME_EVENTS,
+  ...DIAGNOSTIC_EVENTS,
+} as const;
+
+export type ServerEventName = (typeof SERVER_EVENTS)[keyof typeof SERVER_EVENTS];
+export type ClientEventName = (typeof CLIENT_EVENTS)[keyof typeof CLIENT_EVENTS];
+
+/** Disconnect popup choices (design.md Topic 1). */
+export const DISCONNECT_CHOICES = ['wait', 'skip', 'timeoutRules'] as const;
+export type DisconnectChoice = (typeof DISCONNECT_CHOICES)[number];
+
+/** End game early (⚙️). */
+export const END_GAME_MODES = ['leaderWins', 'cancel'] as const;
+export type EndGameMode = (typeof END_GAME_MODES)[number];
+
+/** Kick scope (⚙️). */
+export const KICK_SCOPES = ['game', 'night'] as const;
+export type KickScope = (typeof KICK_SCOPES)[number];
+
+export interface PingPayload {
+  clientSentAt: number;
+}
+export interface PongPayload {
+  clientSentAt: number;
+  serverTime: number;
+}

@@ -1,0 +1,157 @@
+# =====================================================================
+# Board Batikh — .gitignore
+# Local-only repository. Private content, people's data, photos and
+# reference archives must never be committed. When in doubt, ignore.
+# =====================================================================
+
+# ---------------------------------------------------------------------
+# 1. Private project content & reference material (stays local)
+# ---------------------------------------------------------------------
+# Original master-bundle copies and older review sets in the workspace
+/project-sources/
+/Board-Batikh-Meme-Photos-REVIEW/
+/working-references/
+/vscode-handoff/
+START_HERE.txt
+
+# docs/ = all specifications, content, progress log and archive. Local only.
+/docs/
+
+# AI assistant instruction files (kept locally, anywhere in the repo)
+CLAUDE.md
+AGENTS.md
+
+# Content workbooks and tabular exports (real content lives outside Git)
+*.xlsx
+*.xlsm
+*.xls
+*.ods
+*.csv
+*.tsv
+~$*
+
+# Mockups, decks, PDFs and archives
+*.pdf
+*.zip
+*.7z
+*.rar
+*.tar
+*.tar.gz
+*.tgz
+*.ppt
+*.pptx
+*.pptm
+*.key
+*.fig
+*.psd
+*.ai
+*.sketch
+
+# Photos and other media (avatars, meme photos, stickers, friend photos)
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.gif
+*.heic
+*.heif
+*.avif
+*.bmp
+*.tif
+*.tiff
+*.raw
+*.mp4
+*.mov
+*.webm
+*.mkv
+*.mp3
+*.wav
+*.ogg
+*.m4a
+*.flac
+# Asset folders (owner-supplied, added deliberately later if ever)
+/apps/web/public/images/**
+/apps/web/public/audio/**
+/originals/
+**/originals/
+
+# Database dumps / exports that could contain people's data
+*.bson
+*.archive
+dump/
+backups/
+*.sqlite
+*.db
+
+# Generated synthetic fixtures (rebuilt by tests)
+/apps/server/test/fixtures/generated/
+
+# ---------------------------------------------------------------------
+# 2. Secrets & environment
+# ---------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+*.pem
+*.p12
+*.pfx
+*.crt
+*.cer
+id_rsa*
+secrets/
+.claude/settings.local.json
+
+# ---------------------------------------------------------------------
+# 3. Dependencies
+# ---------------------------------------------------------------------
+node_modules/
+.pnpm-store/
+.pnpm-debug.log*
+
+# ---------------------------------------------------------------------
+# 4. Build outputs & caches
+# ---------------------------------------------------------------------
+dist/
+build/
+out/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+.turbo/
+.cache/
+.eslintcache
+.swc/
+coverage/
+.nyc_output/
+.vercel/
+.netlify/
+
+# ---------------------------------------------------------------------
+# 5. Logs & temporary files
+# ---------------------------------------------------------------------
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+tmp/
+temp/
+*.tmp
+*.temp
+*.bak
+*.swp
+*~
+
+# ---------------------------------------------------------------------
+# 6. OS / editor
+# ---------------------------------------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json

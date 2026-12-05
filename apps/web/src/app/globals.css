@@ -1,0 +1,21 @@
+/* Foundation placeholder styles. The real look (ux-ui.md) comes with the UI work. */
+:root {
+  color-scheme: dark;
+  --sky: #08083e;
+  --panel: #16155e;
+  --cream: #fff4d6;
+}
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--sky);
+  color: var(--cream);
+  font-family: system-ui, sans-serif;
+}
+main {
+  padding: 32px;
+}
+a {
+  color: #ffc94a;
+}

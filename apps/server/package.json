@@ -1,0 +1,44 @@
+{
+  "name": "@board-batikh/server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Board Batikh server — NestJS + Socket.IO + MongoDB. The only brain: rules, scores, secrets and timers live here.",
+  "scripts": {
+    "build": "nest build -p tsconfig.build.json",
+    "dev": "nest start --watch -p tsconfig.build.json --preserveWatchOutput",
+    "start": "node dist/main.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "db:check": "tsx --tsconfig tsconfig.json scripts/db-check.ts",
+    "seed:synthetic": "tsx --tsconfig tsconfig.json scripts/seed-synthetic.ts",
+    "make:synthetic-workbook": "tsx --tsconfig tsconfig.json scripts/make-synthetic-workbook.ts"
+  },
+  "dependencies": {
+    "@board-batikh/shared": "workspace:*",
+    "@nestjs/common": "^11.2.12",
+    "@nestjs/config": "^4.0.4",
+    "@nestjs/core": "^11.2.12",
+    "@nestjs/mongoose": "^11.0.4",
+    "@nestjs/platform-express": "^11.2.12",
+    "@nestjs/platform-socket.io": "^11.2.12",
+    "@nestjs/websockets": "^11.2.12",
+    "exceljs": "^4.4.0",
+    "mongoose": "^9.13.2",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "socket.io": "^4.8.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^11.0.0",
+    "@nestjs/testing": "^11.2.12",
+    "@swc/core": "^1.16.30",
+    "@types/node": "^22.20.7",
+    "socket.io-client": "^4.8.4",
+    "tsx": "^4.23.15",
+    "typescript": "5.9.3",
+    "unplugin-swc": "^2.0.0",
+    "vitest": "^5.1.2"
+  }
+}
