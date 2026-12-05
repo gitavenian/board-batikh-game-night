@@ -24,4 +24,8 @@ async function bootstrap(): Promise<void> {
   logger.log(`MongoDB: ${redactMongoUri(config.get('MONGODB_URI'))}`);
 }
 
-void bootstrap();
+bootstrap().catch((error: unknown) => {
+  // e.g. the index guard refused to start. Details were already logged; exit with a failure code.
+  new Logger('Bootstrap').error(`Server did not start: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`);
+  process.exit(1);
+});

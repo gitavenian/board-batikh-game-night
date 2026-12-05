@@ -44,5 +44,6 @@ pnpm typecheck        # type checks
 pnpm build            # production build
 pnpm check            # lint + typecheck + test + build
 pnpm db:check         # is MongoDB reachable?
+pnpm db:indexes       # create missing required indexes (never deletes); run before NODE_ENV=production
 pnpm seed:synthetic   # load made-up test data into the dev database
 ```

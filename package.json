@@ -17,6 +17,7 @@
     "test": "pnpm build:shared && pnpm -r test",
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
     "db:check": "pnpm --filter @board-batikh/server db:check",
+    "db:indexes": "pnpm --filter @board-batikh/server db:indexes",
     "seed:synthetic": "pnpm build:shared && pnpm --filter @board-batikh/server seed:synthetic"
   },
   "devDependencies": {
