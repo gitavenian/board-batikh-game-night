@@ -1,0 +1,7 @@
+{
+  // Use the project's TypeScript (5.9.3, from pnpm) instead of the version bundled with VS Code.
+  // The path is relative to the workspace folder.
+  "js/ts.tsdk.path": "node_modules/typescript/lib",
+  // Ask once to switch to the workspace version (VS Code requires your confirmation for security).
+  "js/ts.tsdk.promptToUseWorkspaceVersion": true
+}
