@@ -31,6 +31,29 @@ describe.skipIf(!mongoUp)('models against local MongoDB (throwaway DB)', () => {
     expect(await M.Card!.countDocuments()).toBe(Object.values(SYNTHETIC_CARDS).flat().length);
   });
 
+  it('Player: duplicate English names stay allowed', async () => {
+    await M.Player!.create([
+      { names: { en: 'Same Name' }, color: '#111111', pronoun: 'he' },
+      { names: { en: 'Same Name' }, color: '#222222', pronoun: 'she' },
+    ]);
+    expect(await M.Player!.countDocuments({ 'names.en': 'Same Name' })).toBe(2);
+  });
+
+  it('Player: normalization is stored in MongoDB, also through update queries', async () => {
+    const created = await M.Player!.create({ names: { en: 'Normalize Me', ar: '   ', hy: '' }, color: '#abcdef', pronoun: 'he' });
+    let raw = await conn.db!.collection('players').findOne({ _id: created._id });
+    expect(raw).toMatchObject({ names: { en: 'Normalize Me', ar: null, hy: null }, color: '#ABCDEF' });
+    expect(raw!.createdAt).toBeInstanceOf(Date);
+
+    await M.Player!.findOneAndUpdate(
+      { _id: created._id },
+      { $set: { 'names.ar': ' مختبر ', 'names.hy': '  ', color: '#0a0b0c' } },
+      { runValidators: true },
+    );
+    raw = await conn.db!.collection('players').findOne({ _id: created._id });
+    expect(raw).toMatchObject({ names: { ar: 'مختبر', hy: null }, color: '#0A0B0C' });
+  });
+
   it('card IDs are unique per pack but may repeat across packs', async () => {
     const [p1, p2] = await M.Pack!.create([
       { game: 'herd', language: 'en', style: 'A', name: 'Herd - English - A' },

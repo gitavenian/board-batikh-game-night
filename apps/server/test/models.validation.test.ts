@@ -41,6 +41,45 @@ describe('Player', () => {
     const errs = await errorsOf(new M.Player!({ names: { ar: 'x' }, color: 'red', pronoun: 'they' }));
     expect(errs).toEqual(expect.arrayContaining(['names.en', 'color', 'pronoun']));
   });
+
+  it('normalizes empty or whitespace-only Arabic/Armenian names to null', async () => {
+    for (const blank of ['', '   ', '\t \n', null, undefined]) {
+      const p = new M.Player!({ names: { en: 'Tester', ar: blank, hy: blank }, color: '#AABBCC', pronoun: 'he' });
+      expect(await errorsOf(p)).toEqual([]);
+      expect(p.names.ar).toBeNull();
+      expect(p.names.hy).toBeNull();
+    }
+    const omitted = new M.Player!({ names: { en: 'Tester' }, color: '#AABBCC', pronoun: 'she' });
+    expect(omitted.names.ar).toBeNull();
+    expect(omitted.names.hy).toBeNull();
+  });
+
+  it('keeps real Arabic/Armenian names, trimmed', async () => {
+    const p = new M.Player!({ names: { en: 'Tester', ar: '  مختبر ألف  ', hy: ' Փորձարկող Ա ' }, color: '#AABBCC', pronoun: 'he' });
+    expect(await errorsOf(p)).toEqual([]);
+    expect(p.names.ar).toBe('مختبر ألف');
+    expect(p.names.hy).toBe('Փորձարկող Ա');
+  });
+
+  it('normalizes valid hex colours to uppercase and still rejects invalid ones', async () => {
+    for (const [input, stored] of [['#aabbcc', '#AABBCC'], ['#e8302e', '#E8302E'], ['#0f6B47', '#0F6B47'], ['#FFC94A', '#FFC94A']]) {
+      const p = new M.Player!({ names: { en: 'Tester' }, color: input, pronoun: 'he' });
+      expect(await errorsOf(p)).toEqual([]);
+      expect(p.color).toBe(stored);
+    }
+    for (const bad of ['#abc', 'red', 'aabbcc', '#aabbccdd', '#ggg000', '']) {
+      expect(await errorsOf(new M.Player!({ names: { en: 'Tester' }, color: bad, pronoun: 'he' }))).toContain('color');
+    }
+  });
+
+  it('keeps the existing name limits and required fields', async () => {
+    const tooLong = 'x'.repeat(61);
+    const errs = await errorsOf(new M.Player!({ names: { en: tooLong, ar: tooLong, hy: tooLong }, color: '#AABBCC', pronoun: 'he' }));
+    expect(errs).toEqual(expect.arrayContaining(['names.en', 'names.ar', 'names.hy']));
+    expect(await errorsOf(new M.Player!({ names: { en: 'x'.repeat(60), ar: 'x'.repeat(60) }, color: '#AABBCC', pronoun: 'he' }))).toEqual([]);
+    expect(await errorsOf(new M.Player!({ names: { en: '   ' }, color: '#AABBCC', pronoun: 'he' }))).toContain('names.en');
+    expect(await errorsOf(new M.Player!({ names: { en: 'T' } }))).toEqual(expect.arrayContaining(['color', 'pronoun']));
+  });
 });
 
 describe('Night', () => {

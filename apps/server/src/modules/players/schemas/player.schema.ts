@@ -6,11 +6,19 @@ export const PLAYER_MODEL = 'Player';
 
 export const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
 
+/** Optional Arabic/Armenian name: trimmed; empty or whitespace-only becomes null (one kind of "empty"). */
+export function normalizeOptionalName(value: unknown): unknown {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') return value; // let Mongoose report the wrong type
+  const trimmed = value.trim();
+  return trimmed === '' ? null : trimmed;
+}
+
 const NamesSchema = new Schema(
   {
     en: { type: String, required: [true, 'English name is required'], trim: true, minlength: 1, maxlength: 60 },
-    ar: { type: String, trim: true, maxlength: 60, default: null },
-    hy: { type: String, trim: true, maxlength: 60, default: null },
+    ar: { type: String, trim: true, maxlength: 60, default: null, set: normalizeOptionalName },
+    hy: { type: String, trim: true, maxlength: 60, default: null, set: normalizeOptionalName },
   },
   { _id: false },
 );
@@ -20,7 +28,8 @@ export const PlayerSchema = new Schema(
     names: { type: NamesSchema, required: true },
     /** Avatar → Photo (512px WebP). Optional: new players get a photo later. */
     photo: { type: Schema.Types.ObjectId, ref: 'Photo', default: null },
-    color: { type: String, required: true, match: [HEX_COLOR, 'color must be #RRGGBB'] },
+    // Stored uppercase (#aabbcc → #AABBCC) so "colour already used tonight" comparisons are exact.
+    color: { type: String, required: true, uppercase: true, match: [HEX_COLOR, 'color must be #RRGGBB'] },
     pronoun: { type: String, enum: PRONOUNS, required: true },
     active: { type: Boolean, default: true },
     isAdmin: { type: Boolean, default: false },
