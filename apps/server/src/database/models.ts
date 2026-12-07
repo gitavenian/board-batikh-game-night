@@ -8,6 +8,7 @@ import { LIVE_STATE_MODEL, LiveStateSchema } from '../modules/night/schemas/live
 import { NIGHT_MODEL, NightSchema } from '../modules/night/schemas/night.schema';
 import { PHOTO_MODEL, PhotoSchema } from '../modules/photos/schemas/photo.schema';
 import { PLAYER_MODEL, PlayerSchema } from '../modules/players/schemas/player.schema';
+import { SETTINGS_MODEL, SettingsSchema } from '../modules/settings/schemas/settings.schema';
 
 /** Every documented model (design.md Topics 9–10 + Dataset). */
 export const MODEL_DEFINITIONS: ReadonlyArray<{ name: string; schema: Schema }> = [
@@ -21,6 +22,7 @@ export const MODEL_DEFINITIONS: ReadonlyArray<{ name: string; schema: Schema }> 
   { name: PHOTO_MODEL, schema: PhotoSchema },
   { name: PACK_MODEL, schema: PackSchema },
   { name: CARD_MODEL, schema: CardSchema },
+  { name: SETTINGS_MODEL, schema: SettingsSchema },
 ];
 
 /** Registers all models on a raw connection (scripts and tests outside Nest). */

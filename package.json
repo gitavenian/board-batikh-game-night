@@ -24,6 +24,8 @@
     "db:indexes:real": "node scripts/run-with-data-set.mjs real pnpm db:indexes",
     "import:players": "pnpm --filter @board-batikh/server import:players",
     "import:players:real": "node scripts/run-with-data-set.mjs real pnpm --filter @board-batikh/server import:players",
+    "import:games": "pnpm --filter @board-batikh/server import:games",
+    "import:games:real": "node scripts/run-with-data-set.mjs real pnpm --filter @board-batikh/server import:games",
     "seed:synthetic": "pnpm build:shared && pnpm --filter @board-batikh/server seed:synthetic"
   },
   "devDependencies": {

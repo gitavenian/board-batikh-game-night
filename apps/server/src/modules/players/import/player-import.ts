@@ -3,6 +3,7 @@ import { PRONOUNS } from '@board-batikh/shared';
 import { createMissingIndexes, formatIndexReport } from '../../../database/index-verification';
 import { registerModels } from '../../../database/models';
 import { acceptValidWebp, PhotoProcessingError, type ProcessedPhoto } from '../../photos/image-processing';
+import { isPhotoReferenced } from '../../photos/photo-references';
 import { PLAYER_KEY, PlayerSchema } from '../schemas/player.schema';
 
 /**
@@ -241,15 +242,6 @@ export interface ApplyResult {
   orphansRemoved: number;
   failed: { key: string; error: string } | null;
   verified: string[];
-}
-
-async function isPhotoReferenced(conn: Connection, id: Types.ObjectId): Promise<boolean> {
-  const db = conn.db!;
-  return (
-    (await db.collection('players').countDocuments({ photo: id }, { limit: 1 })) > 0 ||
-    (await db.collection('games').countDocuments({ sticker: id }, { limit: 1 })) > 0 ||
-    (await db.collection('cards').countDocuments({ photo: id }, { limit: 1 })) > 0
-  );
 }
 
 /** Writes a READY plan. `confirmDatabase` must equal the connected database name. */
