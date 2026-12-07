@@ -1,9 +1,10 @@
 import type { INestApplication } from '@nestjs/common';
 import { getConnectionToken } from '@nestjs/mongoose';
 import mongoose, { type Connection } from 'mongoose';
-import { afterAll, afterEach, describe, expect, inject, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import { registerModels } from '../src/database/models';
 import { createMissingIndexes, inspectIndexes, requiredIndexes } from '../src/database/index-verification';
+import { APP_WARMUP_TIMEOUT_MS, warmUpAppModules } from './helpers/app';
 import { dropAndClose, openTestConnection, TEST_SERVER_URI } from './helpers/mongo';
 
 /**
@@ -96,6 +97,7 @@ describe.skipIf(!mongoUp)('index verification + db:indexes logic', () => {
 });
 
 describe.skipIf(!mongoUp)('start-up guard (whole Nest app, isolated DB)', () => {
+  beforeAll(warmUpAppModules, APP_WARMUP_TIMEOUT_MS); // one-time module load (see helpers/app.ts)
   const savedEnv = { NODE_ENV: process.env.NODE_ENV, MONGODB_URI: process.env.MONGODB_URI, MONGODB_TEST_DB: process.env.MONGODB_TEST_DB };
   let app: INestApplication | undefined;
 

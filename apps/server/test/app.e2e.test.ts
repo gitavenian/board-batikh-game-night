@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { io, type Socket } from 'socket.io-client';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { CorsIoAdapter } from '../src/modules/realtime/cors-io.adapter';
+import { APP_WARMUP_TIMEOUT_MS } from './helpers/app';
 import { allocateTestDbName, dropTestDatabase, TEST_SERVER_URI } from './helpers/mongo';
 import { getConnectionToken } from '@nestjs/mongoose';
 import type { Connection } from 'mongoose';
@@ -27,7 +28,8 @@ describe.skipIf(!mongoUp)('server foundation (e2e, local MongoDB)', () => {
     await app.listen(0, '127.0.0.1');
     baseUrl = await app.getUrl();
     baseUrl = baseUrl.replace('[::1]', '127.0.0.1');
-  });
+  }, APP_WARMUP_TIMEOUT_MS); // first import of the whole app (see helpers/app.ts)
+
 
   afterAll(async () => {
     await app?.close();

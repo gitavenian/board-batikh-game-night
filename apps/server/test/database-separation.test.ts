@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import mongoose from 'mongoose';
-import { afterEach, describe, expect, inject, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import { assertAllowedKind, connectTarget } from '../scripts/connect-target';
+import { APP_WARMUP_TIMEOUT_MS, warmUpAppModules } from './helpers/app';
 import { allocateTestDbName, assertDroppable } from './helpers/mongo';
 
 /**
@@ -36,6 +37,8 @@ describe('cleanup only drops databases allocated by this test run', () => {
 });
 
 describe('the server refuses non-test databases while tests run', () => {
+  beforeAll(warmUpAppModules, APP_WARMUP_TIMEOUT_MS); // one-time module load (see helpers/app.ts)
+
   async function startApp(): Promise<void> {
     vi.resetModules();
     const { AppModule } = await import('../src/app.module');

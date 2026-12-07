@@ -142,7 +142,9 @@ describe('processImage — metadata, fingerprint and compression', () => {
 
   it('rejects an image that cannot fit the size limit even at the lowest quality', async () => {
     const tight = resolvePhotoLimits({ meme: { maxBytes: 20_000, targetBytes: 10_000 } });
-    await expectCode(processImage(await noise(1600, 1600), 'meme', tight), 'tooLarge');
+    // 800×800 random noise cannot reach 20 000 bytes even at the lowest quality → same rule as with a
+    // full-size image, at a quarter of the CPU cost (this test used to dominate parallel test runs).
+    await expectCode(processImage(await noise(800, 800), 'meme', tight), 'tooLarge');
   }, 30_000);
 });
 
