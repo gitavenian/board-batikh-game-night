@@ -14,8 +14,13 @@ export const PackSchema = new Schema(
     language: { type: String, enum: [...LANGUAGES, null], default: null },
     style: { type: String, required: true, trim: true },
     name: { type: String, required: true, trim: true, unique: true },
-    /** Licence credit, e.g. for CAH Classic (shown on the CAH intro when selected). */
+    /**
+     * Credit and licence of licensed sources, stored separately (approved 2026-12-07), e.g. CAH Classic:
+     * credit "Cards Against Humanity LLC", license "CC BY-NC-SA 2.0". The CAH intro shows
+     * "Cards Against Humanity LLC · CC BY-NC-SA 2.0" when Classic is selected.
+     */
     credit: { type: String, trim: true, default: null },
+    license: { type: String, trim: true, default: null },
     enabled: { type: Boolean, default: true },
   },
   { timestamps: true },

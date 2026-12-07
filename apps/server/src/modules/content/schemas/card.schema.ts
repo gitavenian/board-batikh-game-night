@@ -1,10 +1,11 @@
-import { CAH_TONES, FILL_TIMINGS, GAME_KEYS, type GameKey } from '@board-batikh/shared';
+import { FILL_TIMINGS, GAME_KEYS, TONES, type GameKey } from '@board-batikh/shared';
 import { Schema, type InferSchemaType, type Types } from 'mongoose';
 import { CARD_ID_PATTERN, cahPickFor, validateCardFields } from '../card-rules';
 
 /**
- * design.md Dataset — Card. Identity = (pack, cardId), e.g. EG-B001. Fields depend on the card type.
- * `game` is denormalized from the pack for validation and queries.
+ * design.md Dataset — Card. Identity = (game, cardId), e.g. cah EG-B001 — independent of the pack
+ * (approved 2026-12-07), so moving a card between packs keeps its _id and its Seen/Asked records.
+ * Fields depend on the card type. `game` is denormalized from the pack for validation and queries.
  */
 export const CARD_MODEL = 'Card';
 
@@ -37,8 +38,8 @@ export const CardSchema = new Schema(
     clue: { type: String, trim: true, default: null },
     targetPercent: { type: Number, default: null },
     photo: { type: Schema.Types.ObjectId, ref: 'Photo', default: null },
-    /** CAH only. Data only — never displayed on a card. */
-    tone: { type: String, enum: [...CAH_TONES, null], default: null },
+    /** Tone mark (required set per card type, card-rules.ts). Data only — never displayed on a card. */
+    tone: { type: String, enum: [...TONES, null], default: null },
     /** Hand cards: fill {player} when dealt (default) or at reveal. */
     fillTiming: { type: String, enum: [...FILL_TIMINGS, null], default: null },
     translationAr: { type: TranslationSchema, default: null },
@@ -67,8 +68,8 @@ CardSchema.pre('validate', function () {
   for (const issue of issues) this.invalidate(issue.field, issue.message);
 });
 
-/** Card IDs are unique per pack (safe card identity scoped by pack). */
-CardSchema.index({ pack: 1, cardId: 1 }, { unique: true });
+/** Card IDs are unique per GAME (stable identity independent of the pack). Replaces { pack, cardId }. */
+CardSchema.index({ game: 1, cardId: 1 }, { unique: true });
 CardSchema.index({ game: 1, cardType: 1, enabled: 1 });
 
 export type CardDoc = InferSchemaType<typeof CardSchema> & { _id: Types.ObjectId };

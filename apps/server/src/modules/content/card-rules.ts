@@ -1,4 +1,4 @@
-import { CAH_TONES, CARD_TYPES, type GameKey } from '@board-batikh/shared';
+import { CARD_TYPES, TONES, type GameKey, type Tone } from '@board-batikh/shared';
 import { countBlanks, parseTemplate } from './templates';
 
 /**
@@ -34,19 +34,24 @@ interface TypeRule {
   handCard?: boolean;
   /** Which text fields may contain {player} templates. */
   templated: CardField[];
+  /** Tone mark REQUIRED from this set (approved 2026-12-07). Absent = the card type has no tone. */
+  tones?: readonly Tone[];
 }
 
+/** EAY questions use three tones (content-eay.md). */
+const EAY_TONES: readonly Tone[] = ['family', 'general', 'dark'];
+
 const RULES: Record<string, TypeRule> = {
-  'cah:black': { required: ['text'], templated: ['text'] },
-  'cah:white': { required: ['text'], handCard: true, templated: ['text'] },
-  'meme:caption': { required: ['text'], handCard: true, templated: ['text'] },
+  'cah:black': { required: ['text'], templated: ['text'], tones: TONES },
+  'cah:white': { required: ['text'], handCard: true, templated: ['text'], tones: TONES },
+  'meme:caption': { required: ['text'], handCard: true, templated: ['text'], tones: TONES },
   'meme:photo': { required: ['photo'], templated: [] },
-  'quiplash:prompt': { required: ['text', 'safetyQuips'], templated: ['text'] },
-  'herd:question': { required: ['text'], templated: ['text'] },
+  'quiplash:prompt': { required: ['text', 'safetyQuips'], templated: ['text'], tones: TONES },
+  'herd:question': { required: ['text'], templated: ['text'], tones: TONES },
   'fishy:question': { required: ['text', 'answer'], templated: [] },
   'wavelength:spectrum': { required: ['leftEnd', 'rightEnd'], templated: ['leftEnd', 'rightEnd'] },
   'wavelength:warmup': { required: ['leftEnd', 'rightEnd', 'clue', 'targetPercent'], templated: [] },
-  'eay:question': { required: ['text'], templated: ['text'] },
+  'eay:question': { required: ['text'], templated: ['text'], tones: EAY_TONES },
   'eay:helpTopic': { required: ['text'], templated: [] },
 };
 
@@ -56,6 +61,17 @@ export const CARD_ID_PATTERN = /^[A-Z0-9]+(?:-[A-Z0-9]+)+$/;
 
 export function isValidCardType(game: GameKey, cardType: string): boolean {
   return (CARD_TYPES[game] as readonly string[]).includes(cardType);
+}
+
+/** The content fields a card type uses (required + optional). Empty for unknown types. */
+export function fieldsOf(game: GameKey, cardType: string): CardField[] {
+  const rule = RULES[`${game}:${cardType}`];
+  return rule ? [...rule.required, ...(rule.optional ?? [])] : [];
+}
+
+/** Tone marks a card type requires, or null when it has no tone. */
+export function tonesOf(game: GameKey, cardType: string): readonly Tone[] | null {
+  return RULES[`${game}:${cardType}`]?.tones ?? null;
 }
 
 function isBlank(value: unknown): boolean {
@@ -101,14 +117,14 @@ export function validateCardFields(game: GameKey, cardType: string, card: CardFi
     }
   }
 
-  // Game-specific checks
-  if (game === 'cah') {
-    if (isBlank(card.tone)) issues.push({ field: 'tone', message: 'CAH cards need a tone mark' });
-    else if (!(CAH_TONES as readonly string[]).includes(card.tone!)) {
-      issues.push({ field: 'tone', message: `tone must be one of ${CAH_TONES.join(', ')}` });
+  // Tone marks: required (from the type's set) or not allowed at all.
+  if (rule.tones) {
+    if (isBlank(card.tone)) issues.push({ field: 'tone', message: `${game} ${cardType} cards need a tone mark (${rule.tones.join(', ')})` });
+    else if (!(rule.tones as readonly string[]).includes(card.tone!)) {
+      issues.push({ field: 'tone', message: `tone must be one of ${rule.tones.join(', ')} for ${game} ${cardType} cards` });
     }
   } else if (!isBlank(card.tone)) {
-    issues.push({ field: 'tone', message: 'Tone marks are only defined for CAH cards' });
+    issues.push({ field: 'tone', message: `${game} ${cardType} cards have no tone mark` });
   }
 
   if (game === 'cah' && cardType === 'black' && typeof card.text === 'string') {

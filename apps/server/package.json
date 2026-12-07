@@ -14,6 +14,8 @@
     "db:indexes": "tsx --tsconfig tsconfig.json scripts/db-indexes.ts",
     "import:players": "tsx --tsconfig tsconfig.json scripts/import-players.ts",
     "import:games": "tsx --tsconfig tsconfig.json scripts/import-games.ts",
+    "import:content": "tsx --tsconfig tsconfig.json scripts/import-content.ts",
+    "import:meme-photos": "tsx --tsconfig tsconfig.json scripts/import-meme-photos.ts",
     "seed:synthetic": "tsx --tsconfig tsconfig.json scripts/seed-synthetic.ts",
     "make:synthetic-workbook": "tsx --tsconfig tsconfig.json scripts/make-synthetic-workbook.ts"
   },
@@ -27,6 +29,7 @@
     "@nestjs/platform-socket.io": "^11.2.12",
     "@nestjs/websockets": "^11.2.12",
     "exceljs": "^4.4.0",
+    "jszip": "3.10.2",
     "mongoose": "^9.13.2",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",

@@ -56,14 +56,16 @@ describe.skipIf(!mongoUp)('models against local MongoDB (throwaway DB)', () => {
     expect(raw).toMatchObject({ names: { ar: 'مختبر', hy: null }, color: '#0A0B0C' });
   });
 
-  it('card IDs are unique per pack but may repeat across packs', async () => {
-    const [p1, p2] = await M.Pack!.create([
+  it('card IDs are unique per GAME (any pack) but may repeat across games', async () => {
+    const [p1, p2, p3] = await M.Pack!.create([
       { game: 'herd', language: 'en', style: 'A', name: 'Herd - English - A' },
       { game: 'herd', language: 'ar', style: 'B', name: 'Herd - Arabic - B' },
+      { game: 'eay', language: 'en', style: 'C', name: 'EAY - English - C' },
     ]);
-    await M.Card!.create({ cardId: 'XX-Q001', pack: p1._id, game: 'herd', cardType: 'question', text: 'one' });
-    await M.Card!.create({ cardId: 'XX-Q001', pack: p2._id, game: 'herd', cardType: 'question', text: 'two' });
-    await expect(M.Card!.create({ cardId: 'XX-Q001', pack: p1._id, game: 'herd', cardType: 'question', text: 'dup' })).rejects.toThrow(/duplicate key/);
+    await M.Card!.create({ cardId: 'XX-Q001', pack: p1._id, game: 'herd', cardType: 'question', text: 'one', tone: 'general' });
+    await expect(M.Card!.create({ cardId: 'XX-Q001', pack: p2._id, game: 'herd', cardType: 'question', text: 'two', tone: 'general' })).rejects.toThrow(/duplicate key/);
+    await expect(M.Card!.create({ cardId: 'XX-Q001', pack: p1._id, game: 'herd', cardType: 'question', text: 'dup', tone: 'general' })).rejects.toThrow(/duplicate key/);
+    await M.Card!.create({ cardId: 'XX-Q001', pack: p3._id, game: 'eay', cardType: 'question', text: 'other game', tone: 'general' });
   });
 
   it('only one open night at a time', async () => {

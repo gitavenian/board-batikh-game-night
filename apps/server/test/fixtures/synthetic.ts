@@ -53,11 +53,11 @@ export const SYNTHETIC_CARDS: Record<string, Array<Record<string, unknown>>> = {
     { cardId: 'XT-W003', cardType: 'white', text: 'Another synthetic answer', tone: 'dark' },
   ],
   'Herd - English - Test': [
-    { cardId: 'XH-Q001', cardType: 'question', text: 'Name a synthetic fruit.' },
-    { cardId: 'XH-Q002', cardType: 'question', text: 'What would {player} name a test robot?' },
+    { cardId: 'XH-Q001', cardType: 'question', text: 'Name a synthetic fruit.', tone: 'family' },
+    { cardId: 'XH-Q002', cardType: 'question', text: 'What would {player} name a test robot?', tone: 'personal' },
   ],
   'Quiplash - English - Test': [
-    { cardId: 'XQ-P001', cardType: 'prompt', text: 'A synthetic slogan for a test product', safetyQuips: ['Test quip A', 'Test quip B'] },
+    { cardId: 'XQ-P001', cardType: 'prompt', text: 'A synthetic slogan for a test product', safetyQuips: ['Test quip A', 'Test quip B'], tone: 'general' },
   ],
   'Fishy - English - Test': [
     { cardId: 'XF-Q001', cardType: 'question', text: 'Synthetic question number one?', answer: 'Synthetic answer one' },
@@ -67,10 +67,10 @@ export const SYNTHETIC_CARDS: Record<string, Array<Record<string, unknown>>> = {
     { cardId: 'XW-U001', cardType: 'warmup', leftEnd: 'Test small', rightEnd: 'Test big', clue: 'test clue', targetPercent: 35 },
   ],
   'EAY - English - Test': [
-    { cardId: 'XE-Q001', cardType: 'question', text: "What is {player}'s synthetic favourite colour?" },
+    { cardId: 'XE-Q001', cardType: 'question', text: "What is {player}'s synthetic favourite colour?", tone: 'general' },
     { cardId: 'XE-H001', cardType: 'helpTopic', text: 'A synthetic topic' },
   ],
   'Meme - English - Test': [
-    { cardId: 'XM-C001', cardType: 'caption', text: 'When the synthetic test passes' },
+    { cardId: 'XM-C001', cardType: 'caption', text: 'When the synthetic test passes', tone: 'general' },
   ],
 };

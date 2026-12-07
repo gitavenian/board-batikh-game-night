@@ -20,9 +20,12 @@ export const CARD_TYPES = {
 export type CardTypeOf<G extends keyof typeof CARD_TYPES> = (typeof CARD_TYPES)[G][number];
 export type CardType = CardTypeOf<keyof typeof CARD_TYPES>;
 
-/** CAH tone mark — data only, never displayed on a card. */
-export const CAH_TONES = ['family', 'general', 'dark', 'personal'] as const;
-export type CahTone = (typeof CAH_TONES)[number];
+/**
+ * Tone marks — data only, never displayed on a card; used only for approved pack filtering in settings
+ * and in /admin. Which card types need one (and which subset) is a server rule (card-rules.ts).
+ */
+export const TONES = ['family', 'general', 'dark', 'personal'] as const;
+export type Tone = (typeof TONES)[number];
 
 /** When `{player}` names on hand cards are filled (design.md `{player}` templates). */
 export const FILL_TIMINGS = ['dealt', 'reveal'] as const;

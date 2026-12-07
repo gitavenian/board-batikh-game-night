@@ -1,26 +1,45 @@
 import { isGameKey, type GameKey, type Language } from '@board-batikh/shared';
-import { CARD_ID_PATTERN, validateCardFields, type CardFieldsInput } from '../card-rules';
+import { CARD_ID_PATTERN, fieldsOf, validateCardFields, type CardField, type CardFieldsInput } from '../card-rules';
 import {
   CARD_COLUMNS,
   CARD_SHEETS,
-  IGNORED_SHEETS,
+  FILL_TIMING_ALIASES,
+  IGNORED_CARD_COLUMNS,
   LANGUAGE_ALIASES,
   MULTI_VALUE_SEPARATOR,
+  normalizePackName,
   PACK_COLUMNS,
   PACKS_SHEET,
+  SKIPPED_SHEETS,
 } from './mapping';
 import { normalizeHeader, type CellValue, type RawRow, type RawSheet, type RawWorkbook } from './workbook-reader';
 
 /**
- * Excel import preview (ux-ui.md /admin "What will change": new / updated / unchanged / errors,
- * matched by card ID). Pure: takes the parsed workbook + existing data, returns a plan.
+ * Excel import preview (ux-ui.md /admin "What will change": new / updated / unchanged / errors).
+ * Pure: takes the parsed workbook + existing data of the game, returns a plan. No database access.
  *
- * Non-destructive rules implemented here:
- *  - Cards are matched by (pack name, card ID). Cards not in the file are left unchanged.
- *  - A blank optional cell never clears an existing value (only filled cells are compared/applied).
- *  - Duplicate (pack, card ID) rows inside the file are ambiguous → every such row is an error.
- *  - Rows with errors are skipped; nothing is deleted. There is no apply-to-database yet.
+ * Rules (approved 2026-12-07):
+ *  - Card identity = (game, card ID), independent of the pack. A card whose Pack cell changes is an
+ *    UPDATE (field "pack") that keeps the card — and its Seen/Asked records.
+ *  - Cards not in the file are left unchanged (never deleted).
+ *  - A blank cell never clears or changes an existing value (only filled cells are compared/applied).
+ *  - The same card ID twice in a workbook (any pack, any sheet) is ambiguous → every copy is an error.
+ *  - Rows with errors make the whole plan NOT ready; the apply step refuses unready plans.
+ *  - "Western Armenian" pack names are normalized to the internal "Armenian" naming.
+ *  - A photo pack (Meme, no language) is never enabled while it has no photos.
+ *  - Photos / Rejected photos / Photo ideas / Credits & legend sheets are skipped and counted.
  */
+
+/** Saved Arabic translation of an English card (only filled fields). */
+export interface TranslationData {
+  text?: string;
+  safetyQuips?: string[];
+  answer?: string;
+  leftEnd?: string;
+  rightEnd?: string;
+  clue?: string;
+}
+const TRANSLATION_FIELDS = ['text', 'safetyQuips', 'answer', 'leftEnd', 'rightEnd', 'clue'] as const;
 
 export interface CardData {
   text?: string;
@@ -32,7 +51,9 @@ export interface CardData {
   targetPercent?: number;
   tone?: string;
   fillTiming?: string;
-  translationAr?: string;
+  /** CAH black: checked against the blank count (derived and stored by the schema). */
+  pick?: number;
+  translationAr?: TranslationData;
   enabled?: boolean;
 }
 
@@ -43,6 +64,7 @@ export interface ExistingPack {
   language: Language | null;
   style: string;
   credit: string | null;
+  license: string | null;
   enabled: boolean;
 }
 
@@ -53,6 +75,7 @@ export interface ExistingCard {
   data: CardData;
 }
 
+/** Existing packs (ALL games, so name clashes are found) and the cards of THIS game. */
 export interface ExistingContent {
   packs: ExistingPack[];
   cards: ExistingCard[];
@@ -69,7 +92,10 @@ export interface FieldChange {
 export interface PackPreviewRow {
   sheet: string;
   row: number;
+  /** Normalized pack name (identity). */
   name: string;
+  /** Name as written in the workbook, when normalization changed it. */
+  sourceName?: string;
   status: RowStatus;
   changes: FieldChange[];
   issues: string[];
@@ -81,6 +107,7 @@ export interface CardPreviewRow {
   sheet: string;
   row: number;
   cardId: string;
+  /** Normalized pack name. */
   pack: string;
   cardType: string;
   status: RowStatus;
@@ -88,6 +115,8 @@ export interface CardPreviewRow {
   issues: string[];
   /** Filled cells from the row (what would be written). */
   data: CardData;
+  /** Created date from the file (ISO) — used only when the card is NEW; existing dates are kept. */
+  createdAt?: string;
 }
 
 export interface SheetSummary {
@@ -108,7 +137,15 @@ export interface ImportPreview {
     /** Existing cards of this game that the file does not mention (left unchanged). */
     untouchedExisting: number;
   };
+  /** Non-playable sheets that were skipped (row counts, header excluded). */
+  skippedSheets: { sheet: string; rows: number }[];
+  /** Columns present in card sheets that are deliberately not stored (e.g. Genre). */
+  ignoredColumns: { sheet: string; columns: string[] }[];
+  /** Pack names normalized to the internal naming (e.g. Western Armenian → Armenian). */
+  renamedPacks: { from: string; to: string }[];
   warnings: string[];
+  /** No error rows at all — the only state the apply step accepts. */
+  ready: boolean;
 }
 
 // ---------------------------------------------------------------------------- cell helpers
@@ -147,6 +184,18 @@ function parsePercent(value: CellValue): number | undefined | 'invalid' | 'fract
   return num;
 }
 
+function parseDate(value: CellValue): string | undefined | 'invalid' {
+  if (value === null) return undefined;
+  const text = String(value).trim();
+  if (text === '') return undefined;
+  const time = Date.parse(text);
+  return Number.isNaN(time) ? 'invalid' : new Date(time).toISOString();
+}
+
+function splitQuips(value: string | undefined): string[] {
+  return value ? value.split(MULTI_VALUE_SEPARATOR).filter(Boolean) : [];
+}
+
 function sameValue(a: unknown, b: unknown): boolean {
   return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 }
@@ -158,28 +207,45 @@ function tally(summary: SheetSummary, status: RowStatus): void {
   else summary[status] += 1;
 }
 
+const KNOWN_CARD_HEADERS = new Set<string>([...Object.values(CARD_COLUMNS).flat()]);
+
 // ---------------------------------------------------------------------------- packs
 
-function previewPacks(game: GameKey, sheet: RawSheet | undefined, existing: ExistingPack[]): PackPreviewRow[] {
+function previewPacks(
+  game: GameKey,
+  sheet: RawSheet | undefined,
+  existing: ExistingPack[],
+  photoCounts: Map<string, number>,
+  warnings: string[],
+): PackPreviewRow[] {
   if (!sheet) return [];
   const byName = new Map(existing.map((p) => [p.name, p]));
-  const seen = new Map<string, number>();
-  const rows: PackPreviewRow[] = sheet.rows.map((row) => previewPackRow(game, sheet.name, row, byName));
+  const rows: PackPreviewRow[] = sheet.rows.map((row) => previewPackRow(game, sheet.name, row, byName, photoCounts, warnings));
 
+  const seen = new Map<string, number>();
   for (const row of rows) if (row.name) seen.set(row.name, (seen.get(row.name) ?? 0) + 1);
   for (const row of rows) {
     if (row.name && (seen.get(row.name) ?? 0) > 1) {
       row.issues.push(`Pack "${row.name}" appears more than once in the Packs sheet`);
       row.status = 'error';
+      row.changes = [];
       delete row.result;
     }
   }
   return rows;
 }
 
-function previewPackRow(game: GameKey, sheetName: string, row: RawRow, byName: Map<string, ExistingPack>): PackPreviewRow {
+function previewPackRow(
+  game: GameKey,
+  sheetName: string,
+  row: RawRow,
+  byName: Map<string, ExistingPack>,
+  photoCounts: Map<string, number>,
+  warnings: string[],
+): PackPreviewRow {
   const v = row.values;
-  const name = asText(pick(v, PACK_COLUMNS.name)) ?? '';
+  const rawName = asText(pick(v, PACK_COLUMNS.name)) ?? '';
+  const name = normalizePackName(rawName);
   const issues: string[] = [];
   const existing = byName.get(name);
 
@@ -194,12 +260,16 @@ function previewPackRow(game: GameKey, sheetName: string, row: RawRow, byName: M
     }
   }
   const kindCell = asText(pick(v, PACK_COLUMNS.kind))?.toLowerCase();
-  const kind = kindCell === undefined ? undefined : kindCell.startsWith('photo') ? 'photos' : kindCell.startsWith('card') ? 'cards' : null;
+  let kind: ExistingPack['kind'] | null | undefined =
+    kindCell === undefined ? undefined : kindCell.startsWith('photo') ? 'photos' : kindCell.startsWith('card') ? 'cards' : null;
   if (kind === null) issues.push(`Unknown pack kind "${kindCell}"`);
+  // Meme photo packs have no language (design.md): a Meme pack without a language is a photo pack.
+  if (kind === undefined && !existing && game === 'meme' && (language === undefined || language === null)) kind = 'photos';
   const style = asText(pick(v, PACK_COLUMNS.style));
   const credit = asText(pick(v, PACK_COLUMNS.credit));
+  const license = asText(pick(v, PACK_COLUMNS.license));
   const enabled = parseBoolean(pick(v, PACK_COLUMNS.enabled));
-  if (enabled === 'invalid') issues.push('On/off must be on/off, yes/no or true/false');
+  if (enabled === 'invalid') issues.push('Enabled must be true/false, on/off or yes/no');
 
   if (!name) issues.push('Pack name is missing');
   if (existing && existing.game !== game) issues.push(`Pack "${name}" already belongs to ${existing.game}`);
@@ -211,6 +281,7 @@ function previewPackRow(game: GameKey, sheetName: string, row: RawRow, byName: M
     language: language !== undefined ? language : (existing?.language ?? null),
     style: style ?? existing?.style ?? '',
     credit: credit ?? existing?.credit ?? null,
+    license: license ?? existing?.license ?? null,
     enabled: typeof enabled === 'boolean' ? enabled : (existing?.enabled ?? true),
   };
   if (!result.style) issues.push('Style is missing');
@@ -218,41 +289,60 @@ function previewPackRow(game: GameKey, sheetName: string, row: RawRow, byName: M
   if (result.kind === 'photos' && game !== 'meme') issues.push('Only What Do You Meme has photo packs');
   if (result.kind === 'photos' && result.language) issues.push('Photo packs have no language');
   if (result.kind === 'cards' && !result.language) issues.push('Card packs need a language');
+  // Never silently enable an empty photo pack (approved 2026-12-07).
+  if (result.kind === 'photos' && result.enabled && (photoCounts.get(name) ?? 0) === 0) {
+    result.enabled = false;
+    warnings.push(`Photo pack "${name}" has no photos — ${existing ? 'kept' : 'created'} DISABLED (the workbook says enabled)`);
+  }
 
-  if (issues.length) return { sheet: sheetName, row: row.rowNumber, name, status: 'error', changes: [], issues };
+  const base = { sheet: sheetName, row: row.rowNumber, name, ...(rawName !== name ? { sourceName: rawName } : {}) };
+  if (issues.length) return { ...base, status: 'error', changes: [], issues };
 
   const changes: FieldChange[] = [];
   if (existing) {
-    for (const field of ['kind', 'language', 'style', 'credit', 'enabled'] as const) {
+    for (const field of ['kind', 'language', 'style', 'credit', 'license', 'enabled'] as const) {
+      // Blank cells keep existing values: only compare what the row (or a rule) actually set.
       if (!sameValue(existing[field], result[field])) changes.push({ field, from: existing[field], to: result[field] });
     }
   }
   const status: RowStatus = !existing ? 'new' : changes.length ? 'updated' : 'unchanged';
-  return { sheet: sheetName, row: row.rowNumber, name, status, changes, issues, result };
+  return { ...base, status, changes, issues, result };
 }
 
 // ---------------------------------------------------------------------------- cards
 
-function rowToCardData(row: RawRow, issues: string[]): { cardId: string; pack: string; data: CardData } {
+function rowToCard(row: RawRow, issues: string[]): { cardId: string; pack: string; rawPack: string; data: CardData; createdAt?: string } {
   const v = row.values;
   const data: CardData = {};
   const text = asText(pick(v, CARD_COLUMNS.text));
   if (text !== undefined) data.text = text;
-  for (const field of ['answer', 'leftEnd', 'rightEnd', 'clue', 'tone', 'fillTiming'] as const) {
+  for (const field of ['answer', 'leftEnd', 'rightEnd', 'clue'] as const) {
     const value = asText(pick(v, CARD_COLUMNS[field]));
-    if (value !== undefined) data[field] = field === 'tone' || field === 'fillTiming' ? value.toLowerCase() : value;
+    if (value !== undefined) data[field] = value;
   }
-  const arabic = asText(pick(v, CARD_COLUMNS.arabic));
-  if (arabic !== undefined) data.translationAr = arabic;
+  const tone = asText(pick(v, CARD_COLUMNS.tone));
+  if (tone !== undefined) data.tone = tone.toLowerCase();
 
-  const quips: string[] = [];
-  const combined = asText(pick(v, CARD_COLUMNS.safetyQuips));
-  if (combined) quips.push(...combined.split(MULTI_VALUE_SEPARATOR).filter(Boolean));
+  const fill = asText(pick(v, CARD_COLUMNS.fillTiming));
+  if (fill !== undefined) {
+    const mapped = FILL_TIMING_ALIASES[fill.toLowerCase()];
+    if (mapped) data.fillTiming = mapped;
+    else issues.push(`Fill timing "${fill}" must be "When dealt" or "At reveal"`);
+  }
+
+  const quips = [...splitQuips(asText(pick(v, CARD_COLUMNS.safetyQuips)))];
   for (const field of ['safetyQuip1', 'safetyQuip2', 'safetyQuip3'] as const) {
     const quip = asText(pick(v, CARD_COLUMNS[field]));
     if (quip) quips.push(quip);
   }
   if (quips.length) data.safetyQuips = quips;
+
+  const pickCell = pick(v, CARD_COLUMNS.pick);
+  if (pickCell !== null) {
+    const n = Number(String(pickCell).trim());
+    if (!Number.isInteger(n)) issues.push(`Pick "${String(pickCell)}" is not a whole number`);
+    else data.pick = n;
+  }
 
   const target = parsePercent(pick(v, CARD_COLUMNS.targetPercent));
   if (target === 'invalid') issues.push('Target % is not a number');
@@ -260,29 +350,40 @@ function rowToCardData(row: RawRow, issues: string[]): { cardId: string; pack: s
   else if (target !== undefined) data.targetPercent = target;
 
   const enabled = parseBoolean(pick(v, CARD_COLUMNS.enabled));
-  if (enabled === 'invalid') issues.push('On/off must be on/off, yes/no or true/false');
+  if (enabled === 'invalid') issues.push('Enabled must be true/false, on/off or yes/no');
   else if (enabled !== undefined) data.enabled = enabled;
 
+  const translation: TranslationData = {};
+  const arText = asText(pick(v, CARD_COLUMNS.arabicText));
+  if (arText !== undefined) translation.text = arText;
+  const arQuips = splitQuips(asText(pick(v, CARD_COLUMNS.arabicSafetyQuips)));
+  if (arQuips.length) translation.safetyQuips = arQuips;
+  for (const [field, column] of [
+    ['answer', CARD_COLUMNS.arabicAnswer],
+    ['leftEnd', CARD_COLUMNS.arabicLeftEnd],
+    ['rightEnd', CARD_COLUMNS.arabicRightEnd],
+    ['clue', CARD_COLUMNS.arabicClue],
+  ] as const) {
+    const value = asText(pick(v, column));
+    if (value !== undefined) translation[field] = value;
+  }
+  if (Object.keys(translation).length) data.translationAr = translation;
+
+  const created = parseDate(pick(v, CARD_COLUMNS.createdDate));
+  if (created === 'invalid') issues.push('Created date is not a valid date');
+
+  const rawPack = asText(pick(v, CARD_COLUMNS.pack)) ?? '';
   return {
-    cardId: asText(pick(v, CARD_COLUMNS.cardId)) ?? '',
-    pack: asText(pick(v, CARD_COLUMNS.pack)) ?? '',
+    cardId: (asText(pick(v, CARD_COLUMNS.cardId)) ?? '').toUpperCase(),
+    pack: normalizePackName(rawPack),
+    rawPack,
     data,
+    ...(created && created !== 'invalid' ? { createdAt: created } : {}),
   };
 }
 
-const COMPARED_FIELDS: (keyof CardData)[] = [
-  'text',
-  'safetyQuips',
-  'answer',
-  'leftEnd',
-  'rightEnd',
-  'clue',
-  'targetPercent',
-  'tone',
-  'fillTiming',
-  'translationAr',
-  'enabled',
-];
+/** Plain card fields compared for updates (translations are compared per sub-field). */
+const COMPARED_FIELDS = ['text', 'safetyQuips', 'answer', 'leftEnd', 'rightEnd', 'clue', 'targetPercent', 'tone', 'fillTiming', 'enabled'] as const;
 
 function toFieldsInput(data: CardData): CardFieldsInput {
   return {
@@ -295,7 +396,12 @@ function toFieldsInput(data: CardData): CardFieldsInput {
     targetPercent: data.targetPercent,
     tone: data.tone,
     fillTiming: data.fillTiming,
+    pick: data.pick,
   };
+}
+
+function hasTranslation(t: TranslationData | undefined): boolean {
+  return !!t && TRANSLATION_FIELDS.some((f) => t[f] !== undefined && !(Array.isArray(t[f]) && (t[f] as string[]).length === 0));
 }
 
 // ---------------------------------------------------------------------------- main
@@ -305,23 +411,35 @@ export function computeImportPreview(game: GameKey, workbook: RawWorkbook, exist
   const warnings: string[] = [];
   const cardSheets = CARD_SHEETS[game];
 
+  const gameCards = existing.cards;
+  const photoCounts = new Map<string, number>();
+  for (const c of gameCards) if (c.cardType === 'photo') photoCounts.set(c.packName, (photoCounts.get(c.packName) ?? 0) + 1);
+
   const packsSheet = workbook.sheets.find((s) => PACKS_SHEET.includes(normalizeHeader(s.name)));
-  // All packs (any game) so a name already used by another game is reported.
-  const packRows = previewPacks(game, packsSheet, existing.packs);
+  const packRows = previewPacks(game, packsSheet, existing.packs, photoCounts, warnings);
 
   // Packs available to cards: existing packs of this game + valid packs from the file.
   const packs = new Map<string, ExistingPack>();
   for (const p of existing.packs) if (p.game === game) packs.set(p.name, p);
   for (const row of packRows) if (row.result) packs.set(row.name, row.result);
   const otherGamePacks = new Set(existing.packs.filter((p) => p.game !== game).map((p) => p.name));
+  const invalidFilePacks = new Set(packRows.filter((r) => r.status === 'error').map((r) => r.name));
 
-  const existingCards = new Map(existing.cards.map((c) => [`${c.packName}\u0000${c.cardId}`, c]));
+  const existingCards = new Map(gameCards.map((c) => [c.cardId, c]));
   const cardRows: CardPreviewRow[] = [];
+  const skippedSheets: ImportPreview['skippedSheets'] = [];
+  const ignoredColumns: ImportPreview['ignoredColumns'] = [];
+  const renamed = new Map<string, string>();
+  for (const row of packRows) if (row.sourceName) renamed.set(row.sourceName, row.name);
   let recognizedCardSheets = 0;
 
   for (const sheet of workbook.sheets) {
     const key = normalizeHeader(sheet.name);
-    if (PACKS_SHEET.includes(key) || IGNORED_SHEETS.includes(key)) continue;
+    if (PACKS_SHEET.includes(key)) continue;
+    if (SKIPPED_SHEETS.includes(key)) {
+      skippedSheets.push({ sheet: sheet.name, rows: sheet.rows.length });
+      continue;
+    }
     const cardType = cardSheets[key];
     if (!cardType) {
       warnings.push(`Sheet "${sheet.name}" is not a ${game} card sheet — ignored`);
@@ -331,51 +449,67 @@ export function computeImportPreview(game: GameKey, workbook: RawWorkbook, exist
     if (!sheet.headers.some((h) => (CARD_COLUMNS.cardId as readonly string[]).includes(h))) {
       warnings.push(`Sheet "${sheet.name}" has no Card ID column`);
     }
+    const ignored = sheet.headers.filter((h) => h && IGNORED_CARD_COLUMNS.includes(h));
+    if (ignored.length) ignoredColumns.push({ sheet: sheet.name, columns: ignored });
+    const unknown = sheet.headers.filter((h) => h && !KNOWN_CARD_HEADERS.has(h) && !IGNORED_CARD_COLUMNS.includes(h));
+    if (unknown.length) warnings.push(`Sheet "${sheet.name}": unknown column(s) ${unknown.map((h) => `"${h}"`).join(', ')} — not imported`);
+    const usedFields = new Set<CardField>(fieldsOf(game, cardType));
 
     for (const row of sheet.rows) {
       const issues: string[] = [];
-      const { cardId, pack, data } = rowToCardData(row, issues);
+      const { cardId, pack, rawPack, data, createdAt } = rowToCard(row, issues);
+      if (rawPack && rawPack !== pack) renamed.set(rawPack, pack);
       if (!cardId) issues.push('Card ID is missing');
       else if (!CARD_ID_PATTERN.test(cardId)) issues.push(`Card ID "${cardId}" must look like EG-B001`);
       const packInfo = packs.get(pack);
       if (!pack) issues.push('Pack is missing');
       else if (!packInfo) {
-        issues.push(otherGamePacks.has(pack) ? `Pack "${pack}" belongs to another game` : `Unknown pack "${pack}"`);
-      } else {
-        if (packInfo.kind === 'photos') issues.push(`Pack "${pack}" is a photo pack`);
-        if (data.translationAr !== undefined && packInfo.language !== 'en') {
-          issues.push('Arabic translations are only for English cards');
-        }
-      }
+        issues.push(
+          otherGamePacks.has(pack) ? `Pack "${pack}" belongs to another game` : invalidFilePacks.has(pack) ? `Pack "${pack}" has errors in the Packs sheet` : `Unknown pack "${pack}"`,
+        );
+      } else if (packInfo.kind === 'photos') issues.push(`Pack "${pack}" is a photo pack`);
 
-      const before = existingCards.get(`${pack}\u0000${cardId}`);
+      const before = existingCards.get(cardId);
       if (before && before.cardType !== cardType) {
         issues.push(`Card ${cardId} is a ${before.cardType} card; it cannot become ${cardType}`);
       }
+
       // Validate the card as it would look after applying this row (blank cells keep old values).
       const merged: CardData = { ...(before?.data ?? {}), ...data };
-      for (const issue of validateCardFields(game, cardType, toFieldsInput(merged))) {
-        issues.push(`${issue.field}: ${issue.message}`);
+      const mergedTranslation: TranslationData = { ...(before?.data.translationAr ?? {}), ...(data.translationAr ?? {}) };
+      for (const issue of validateCardFields(game, cardType, toFieldsInput(merged))) issues.push(`${issue.field}: ${issue.message}`);
+      for (const field of TRANSLATION_FIELDS) {
+        if (data.translationAr?.[field] !== undefined && !usedFields.has(field)) issues.push(`Arabic ${field}: ${game} ${cardType} cards have no ${field}`);
+      }
+      if (packInfo && packInfo.language !== 'en' && hasTranslation(mergedTranslation)) {
+        issues.push('Arabic translations are only for English cards');
       }
 
       const changes: FieldChange[] = [];
       if (before && !issues.length) {
+        if (before.packName !== pack) changes.push({ field: 'pack', from: before.packName, to: pack });
         for (const field of COMPARED_FIELDS) {
           if (data[field] === undefined) continue;
           if (!sameValue(before.data[field], data[field])) changes.push({ field, from: before.data[field], to: data[field] });
         }
+        for (const field of TRANSLATION_FIELDS) {
+          const to = data.translationAr?.[field];
+          if (to === undefined) continue;
+          const from = before.data.translationAr?.[field];
+          if (!sameValue(from, to)) changes.push({ field: `translationAr.${field}`, from, to });
+        }
       }
       const status: RowStatus = issues.length ? 'error' : !before ? 'new' : changes.length ? 'updated' : 'unchanged';
-      cardRows.push({ sheet: sheet.name, row: row.rowNumber, cardId, pack, cardType, status, changes, issues, data });
+      cardRows.push({ sheet: sheet.name, row: row.rowNumber, cardId, pack, cardType, status, changes, issues, data, ...(createdAt ? { createdAt } : {}) });
     }
   }
 
-  // Ambiguous duplicates: the same (pack, card ID) more than once in the file.
+  // Ambiguous duplicates: the same card ID more than once in the workbook (any pack, any sheet).
   const counts = new Map<string, number>();
-  for (const row of cardRows) if (row.cardId && row.pack) counts.set(`${row.pack}\u0000${row.cardId}`, (counts.get(`${row.pack}\u0000${row.cardId}`) ?? 0) + 1);
+  for (const row of cardRows) if (row.cardId) counts.set(row.cardId, (counts.get(row.cardId) ?? 0) + 1);
   for (const row of cardRows) {
-    if ((counts.get(`${row.pack}\u0000${row.cardId}`) ?? 0) > 1) {
-      row.issues.push(`Card ID ${row.cardId} appears more than once in pack "${row.pack}" — fix the file`);
+    if ((counts.get(row.cardId) ?? 0) > 1) {
+      row.issues.push(`Card ID ${row.cardId} appears more than once in this workbook — fix the file`);
       row.status = 'error';
       row.changes = [];
     }
@@ -384,10 +518,8 @@ export function computeImportPreview(game: GameKey, workbook: RawWorkbook, exist
   if (recognizedCardSheets === 0) warnings.push(`No ${game} card sheets found — is this the right file?`);
   if (!packsSheet) warnings.push('No "Packs" sheet — cards can only use packs that already exist');
 
-  const mentioned = new Set(cardRows.map((r) => `${r.pack}\u0000${r.cardId}`));
-  const untouchedExisting = existing.cards.filter(
-    (c) => packs.has(c.packName) && packs.get(c.packName)!.game === game && !mentioned.has(`${c.packName}\u0000${c.cardId}`),
-  ).length;
+  const mentioned = new Set(cardRows.map((r) => r.cardId));
+  const untouchedExisting = gameCards.filter((c) => !mentioned.has(c.cardId)).length;
 
   const sheets: Record<string, SheetSummary> = {};
   const totals = emptySummary();
@@ -398,7 +530,17 @@ export function computeImportPreview(game: GameKey, workbook: RawWorkbook, exist
   const packSummary = emptySummary();
   for (const row of packRows) tally(packSummary, row.status);
 
-  return { game, packs: packRows, cards: cardRows, summary: { packs: packSummary, sheets, totals, untouchedExisting }, warnings };
+  return {
+    game,
+    packs: packRows,
+    cards: cardRows,
+    summary: { packs: packSummary, sheets, totals, untouchedExisting },
+    skippedSheets,
+    ignoredColumns,
+    renamedPacks: [...renamed].map(([from, to]) => ({ from, to })),
+    warnings,
+    ready: packSummary.errors === 0 && totals.errors === 0,
+  };
 }
 
 /**
@@ -409,13 +551,15 @@ export function applyPreviewInMemory(existing: ExistingContent, preview: ImportP
   const packs = new Map(existing.packs.map((p) => [p.name, { ...p }]));
   for (const row of preview.packs) if (row.result && row.status !== 'error') packs.set(row.name, { ...row.result });
 
-  const cards = new Map(existing.cards.map((c) => [`${c.packName}\u0000${c.cardId}`, { ...c, data: { ...c.data } }]));
+  const cards = new Map(existing.cards.map((c) => [c.cardId, { ...c, data: { ...c.data } }]));
   for (const row of preview.cards) {
     if (row.status === 'error' || row.status === 'unchanged') continue;
-    const key = `${row.pack}\u0000${row.cardId}`;
-    const current = cards.get(key);
-    const data: CardData = { ...(current?.data ?? { enabled: true }), ...row.data };
-    cards.set(key, { packName: row.pack, cardId: row.cardId, cardType: row.cardType, data });
+    const current = cards.get(row.cardId);
+    const { translationAr, pick: _pick, ...rest } = row.data;
+    void _pick;
+    const data: CardData = { ...(current?.data ?? { enabled: true }), ...rest };
+    if (translationAr) data.translationAr = { ...(current?.data.translationAr ?? {}), ...translationAr };
+    cards.set(row.cardId, { packName: row.pack, cardId: row.cardId, cardType: row.cardType, data });
   }
   return { packs: [...packs.values()], cards: [...cards.values()] };
 }

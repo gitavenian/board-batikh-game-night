@@ -58,10 +58,10 @@ describe.skipIf(!mongoUp)('index verification + db:indexes logic', () => {
     const cards = conn.db!.collection('cards');
     const packId = new mongoose.Types.ObjectId();
     await cards.insertMany([
-      { pack: packId, cardId: 'XX-W001' },
-      { pack: packId, cardId: 'XX-W002' },
+      { game: 'cah', pack: packId, cardId: 'XX-W001' },
+      { game: 'cah', pack: packId, cardId: 'XX-W002' },
     ]);
-    await cards.createIndex({ pack: 1, cardId: 1 }, { name: 'wrong_not_unique' }); // should be UNIQUE
+    await cards.createIndex({ game: 1, cardId: 1 }, { name: 'wrong_not_unique' }); // should be UNIQUE
 
     const { report, created } = await createMissingIndexes(conn);
     const bad = report.results.find((r) => r.status === 'misconfigured');
