@@ -3,7 +3,6 @@
   "compilerOptions": {
     "module": "CommonJS",
     "moduleResolution": "Node10",
-    "ignoreDeprecations": "6.0",
     "rootDir": ".",
     "outDir": "dist",
     "noEmit": true,
