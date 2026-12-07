@@ -11,7 +11,7 @@ import { dropAndClose, openTestConnection, TEST_SERVER_URI } from './helpers/mon
  * Connections here use autoIndex/autoCreate OFF so nothing is built behind our back.
  */
 const mongoUp = inject('mongoAvailable');
-const REQUIRED = 14;
+const REQUIRED = 15; // 14 + the non-unique photos.sha256 index
 const UNIQUE = 9;
 
 const opened: Connection[] = [];
@@ -27,7 +27,7 @@ afterAll(async () => {
 });
 
 describe.skipIf(!mongoUp)('index verification + db:indexes logic', () => {
-  it('reads the 14 required indexes (9 unique) from the schemas', async () => {
+  it('reads the 15 required indexes (9 unique) from the schemas', async () => {
     const conn = await freshDb();
     const required = requiredIndexes(conn);
     expect(required).toHaveLength(REQUIRED);

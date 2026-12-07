@@ -2,6 +2,9 @@ import mongoose, { type Connection, type Model } from 'mongoose';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { registerModels } from '../src/database/models';
 import { hashDeviceToken } from '../src/modules/night/schemas/device-session.schema';
+import { processImage, sha256Hex } from '../src/modules/photos/image-processing';
+import sharp from 'sharp';
+import { animated, cutout, garbage, noise, solid } from './fixtures/images';
 
 /** Pure schema validation — no database connection needed. */
 let conn: Connection;
@@ -21,12 +24,6 @@ async function errorsOf(doc: mongoose.Document): Promise<string[]> {
   }
 }
 
-const webp = (bytes = 32) => {
-  const b = Buffer.alloc(bytes);
-  b.write('RIFF', 0, 'ascii');
-  b.write('WEBP', 8, 'ascii');
-  return b;
-};
 const oid = () => new mongoose.Types.ObjectId();
 
 describe('Player', () => {
@@ -109,15 +106,49 @@ describe('Night', () => {
   });
 });
 
-describe('Photo', () => {
-  it('accepts a WebP within the size limit and hides data from queries', async () => {
-    const data = webp();
-    expect(await errorsOf(new M.Photo!({ data, kind: 'meme', width: 1600, height: 1200, size: data.length }))).toEqual([]);
+describe('Photo (schema checks the real image bytes)', () => {
+  it('accepts processed photos of every kind and hides data from queries', async () => {
+    for (const [kind, input] of [['avatar', await solid(800, 600, 'jpeg')], ['sticker', await cutout(300, 600)], ['meme', await solid(2000, 1000, 'png')]] as const) {
+      expect(await errorsOf(new M.Photo!(await processImage(input, kind)))).toEqual([]);
+    }
     expect((M.Photo!.schema.path('data') as unknown as { options: { select: boolean } }).options.select).toBe(false);
   });
-  it('rejects non-WebP data, wrong size and oversize widths', async () => {
-    const errs = await errorsOf(new M.Photo!({ data: Buffer.from('not an image'), kind: 'avatar', width: 1024, height: 10, size: 3 }));
-    expect(errs).toEqual(expect.arrayContaining(['data', 'size', 'width']));
+
+  it('rejects claims that do not match the bytes (width, height, size, alpha, fingerprint, mime)', async () => {
+    const p = await processImage(await solid(800, 600, 'jpeg'), 'avatar');
+    const errs = await errorsOf(new M.Photo!({ ...p, width: 400, height: 300, size: 10, hasAlpha: true, sha256: 'a'.repeat(64) }));
+    expect(errs).toEqual(expect.arrayContaining(['width', 'height', 'size', 'hasAlpha', 'sha256']));
+    expect(await errorsOf(new M.Photo!({ ...p, mime: 'image/png' }))).toContain('mime');
+  });
+
+  it('rejects non-WebP, corrupt and animated bytes', async () => {
+    const png = await solid(512, 512, 'png');
+    expect(await errorsOf(new M.Photo!({ kind: 'avatar', data: png, width: 512, height: 512, size: png.length, hasAlpha: false, sha256: sha256Hex(png) }))).toContain('data');
+    const junk = garbage();
+    expect(await errorsOf(new M.Photo!({ kind: 'meme', data: junk, width: 1, height: 1, size: junk.length, hasAlpha: false, sha256: sha256Hex(junk) }))).toContain('data');
+    const anim = await animated('webp');
+    expect(await errorsOf(new M.Photo!({ kind: 'meme', data: anim, width: 64, height: 64, size: anim.length, hasAlpha: false, sha256: sha256Hex(anim) }))).toContain('data');
+  });
+
+  it('enforces the kind rules on real WebP bytes', async () => {
+    const asPhoto = async (kind: string, data: Buffer) => {
+      const m = await sharp(data).metadata();
+      return new M.Photo!({ kind, data, width: m.width, height: m.height, size: data.length, hasAlpha: !!m.hasAlpha, sha256: sha256Hex(data) });
+    };
+    expect(await errorsOf(await asPhoto('avatar', await solid(512, 600, 'webp')))).toContain('width'); // not 512×512
+    expect(await errorsOf(await asPhoto('meme', await solid(1601, 1000, 'webp')))).toContain('width'); // over 1600
+    expect(await errorsOf(await asPhoto('meme', await solid(1000, 1601, 'webp')))).toContain('width'); // over 1600 tall
+    expect(await errorsOf(await asPhoto('sticker', await solid(512, 512, 'webp')))).toContain('hasAlpha'); // no transparency
+    const bigMeme = await sharp(await noise(1600, 1600)).webp({ quality: 100 }).toBuffer(); // > 1 000 000 bytes
+    expect(bigMeme.length).toBeGreaterThan(1_000_000);
+    expect(await errorsOf(await asPhoto('meme', bigMeme))).toContain('size');
+  });
+
+  it('requires hasAlpha and a 64-hex sha256', async () => {
+    const p = await processImage(await solid(100, 100, 'png'), 'avatar');
+    const { hasAlpha: _a, sha256: _s, ...rest } = p;
+    expect(await errorsOf(new M.Photo!(rest))).toEqual(expect.arrayContaining(['hasAlpha', 'sha256']));
+    expect(await errorsOf(new M.Photo!({ ...p, sha256: 'NOT-HEX' }))).toContain('sha256');
   });
 });
 

@@ -1,6 +1,8 @@
 import mongoose, { type Connection, type Model } from 'mongoose';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { registerModels } from '../src/database/models';
+import { processImage } from '../src/modules/photos/image-processing';
+import { solid } from './fixtures/images';
 import { SYNTHETIC_CARDS, SYNTHETIC_PACKS, SYNTHETIC_PLAYERS } from './fixtures/synthetic';
 import { dropAndClose, openTestConnection } from './helpers/mongo';
 
@@ -81,13 +83,11 @@ describe.skipIf(!mongoUp)('models against local MongoDB (throwaway DB)', () => {
   });
 
   it('photo data is not loaded by normal queries', async () => {
-    const data = Buffer.alloc(16);
-    data.write('RIFF', 0, 'ascii');
-    data.write('WEBP', 8, 'ascii');
-    const photo = await M.Photo!.create({ data, kind: 'avatar', width: 512, height: 512, size: 16 });
+    const processed = await processImage(await solid(600, 600, 'png'), 'avatar');
+    const photo = await M.Photo!.create(processed);
     const plain = await M.Photo!.findById(photo._id).lean();
     expect(plain).not.toHaveProperty('data');
     const withData = await M.Photo!.findById(photo._id).select('+data').lean();
-    expect(Buffer.from((withData as { data: { buffer: ArrayBuffer } }).data.buffer).length).toBe(16);
+    expect(Buffer.from((withData as { data: { buffer: ArrayBuffer } }).data.buffer).equals(processed.data)).toBe(true);
   });
 });

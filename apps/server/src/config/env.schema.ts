@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { resolvePhotoLimits } from '../modules/photos/photo-limits';
 import { DATA_SETS, resolveDatabaseTarget, type DatabaseKind } from './database-target';
 
 /** Validated server environment. Defaults are safe for local development (localhost, synthetic data). */
@@ -27,17 +28,30 @@ const baseSchema = z.object({
         .filter(Boolean),
     ),
   NIGHT_MODE: z.enum(['laptop', 'cloud']).default('laptop'),
+  /** Optional JSON overriding any photo limit, e.g. {"meme":{"maxBytes":800000}}. Defaults: photo-limits.ts. */
+  PHOTO_LIMITS: z.string().optional(),
 });
 
-/** Adds the resolved database (MONGODB_DB + DATABASE_KIND), rejecting unsafe combinations. */
+/**
+ * Adds the resolved database (MONGODB_DB + DATABASE_KIND) and the resolved photo limits,
+ * rejecting unsafe or invalid combinations.
+ */
 export const envSchema = baseSchema.transform((env, ctx) => {
+  let target;
   try {
-    const target = resolveDatabaseTarget(env);
-    return { ...env, MONGODB_DB: target.dbName, DATABASE_KIND: target.kind as DatabaseKind };
+    target = resolveDatabaseTarget(env);
   } catch (error) {
     ctx.addIssue({ code: 'custom', path: ['MONGODB_URI'], message: error instanceof Error ? error.message : String(error) });
     return z.NEVER;
   }
+  let photoLimits;
+  try {
+    photoLimits = resolvePhotoLimits(env.PHOTO_LIMITS);
+  } catch (error) {
+    ctx.addIssue({ code: 'custom', path: ['PHOTO_LIMITS'], message: error instanceof Error ? error.message : String(error) });
+    return z.NEVER;
+  }
+  return { ...env, MONGODB_DB: target.dbName, DATABASE_KIND: target.kind as DatabaseKind, PHOTO_LIMITS_RESOLVED: photoLimits };
 });
 
 export type Env = z.infer<typeof envSchema>;

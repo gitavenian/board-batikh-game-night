@@ -28,6 +28,7 @@
     "mongoose": "^9.13.2",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
+    "sharp": "0.35.6",
     "socket.io": "^4.8.4",
     "zod": "^4.6.7"
   },
