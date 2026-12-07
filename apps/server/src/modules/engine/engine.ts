@@ -496,6 +496,7 @@ export function restoreAfterCrash<S>(saved: LiveGame<S>): LiveGame<S> {
   if (live.timer.kind === 'running') live.timer = { kind: 'paused', remainingMs: Math.max(0, live.timer.endsAt - live.updatedAt) };
   live.countdown = null;
   live.paused = { reason: 'crashRecovery' };
+  live.version += 1; // a new state: saved as a NEWER version (live-state saves only accept newer versions)
   return live;
 }
 

@@ -13,6 +13,21 @@ const GamePlayedSchema = new Schema(
     teamName: { type: String, trim: true, default: null },
     cancelled: { type: Boolean, default: false },
     endedAt: { type: Date, default: () => new Date() },
+    /** Idempotency id of the recorded result (the game run): recording it twice changes nothing. */
+    resultId: { type: String, trim: true, default: null },
+  },
+  { _id: false },
+);
+
+/**
+ * Ending in progress (decided 2026-12-08): written atomically when End night begins, with the final
+ * real/test choice. The night stays status "open" (so the one-unfinished-night index still holds)
+ * until the last step marks it ended (real) or deletes it (test).
+ */
+const EndingSchema = new Schema(
+  {
+    startedAt: { type: Date, required: true },
+    isTest: { type: Boolean, required: true },
   },
   { _id: false },
 );
@@ -33,12 +48,17 @@ export const NightSchema = new Schema(
     date: { type: Date, required: true, default: () => new Date() },
     isTest: { type: Boolean, required: true },
     status: { type: String, enum: ['open', 'ended'], default: 'open' },
-    /** Players in join order. */
+    /** MEMBERS in join order: everyone who joined tonight. Never removed (history, join order, wins). */
     players: { type: [{ type: Schema.Types.ObjectId, ref: 'Player' }], default: [] },
+    /** Members who left / were removed from tonight → no longer ACTIVE (rejoining removes them here). */
+    departed: { type: [{ type: Schema.Types.ObjectId, ref: 'Player' }], default: [] },
+    /** Departed members who were KICKED FROM TONIGHT: returning needs host approval (2026-12-08). */
+    kicked: { type: [{ type: Schema.Types.ObjectId, ref: 'Player' }], default: [] },
     /** Rotating starter position (index into join order). */
     rotationIndex: { type: Number, default: 0, min: 0, validate: Number.isInteger },
     gamesPlayed: { type: [GamePlayedSchema], default: [] },
     endedAt: { type: Date, default: null },
+    ending: { type: EndingSchema, default: null },
   },
   { timestamps: true },
 );
@@ -48,6 +68,18 @@ NightSchema.pre('validate', function () {
   if (new Set(ids).size !== ids.length) this.invalidate('players', 'A player can only join a night once');
   if (this.status === 'ended' && !this.endedAt) this.invalidate('endedAt', 'An ended night needs endedAt');
   if (this.status === 'open' && this.endedAt) this.invalidate('endedAt', 'An open night has no endedAt');
+  if (this.status === 'ended' && this.ending) this.invalidate('ending', 'An ended night has no ending marker');
+  const members = new Set(ids);
+  const departed = this.departed.map(String);
+  if (new Set(departed).size !== departed.length) this.invalidate('departed', 'A player can only be listed once as departed');
+  if (departed.some((id) => !members.has(id))) this.invalidate('departed', 'Only members of the night can depart');
+  const kicked = this.kicked.map(String);
+  if (new Set(kicked).size !== kicked.length || kicked.some((id) => !departed.includes(id))) this.invalidate('kicked', 'Kicked players must be departed members, listed once');
+  this.gamesPlayed.forEach((g, i) => {
+    if (g.winners.some((w) => !members.has(String(w)))) this.invalidate(`gamesPlayed.${i}.winners`, 'Winners must be members of the night');
+  });
+  const results = this.gamesPlayed.map((g) => g.resultId).filter((r): r is string => !!r);
+  if (new Set(results).size !== results.length) this.invalidate('gamesPlayed', 'A result can only be recorded once');
 });
 
 /**

@@ -27,7 +27,7 @@ export class GameSession<S> {
     const saved = (await deps.store.load()) as LiveGame<S> | null;
     if (!saved) return null;
     const live = restoreAfterCrash(saved);
-    await deps.store.save(live);
+    if (live.version !== saved.version) await deps.store.save(live); // finished games are restored unchanged
     return new GameSession(module, live, deps.store, deps.clock, deps.rng);
   }
 

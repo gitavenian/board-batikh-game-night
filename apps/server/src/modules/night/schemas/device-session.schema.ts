@@ -34,10 +34,12 @@ export const DeviceSessionSchema = new Schema(
 DeviceSessionSchema.pre('validate', async function () {
   const db = (this.constructor as Model<unknown>).db;
   if (db.readyState !== 1) return;
-  const night = await db.collection('nights').findOne({ _id: this.night }, { projection: { status: 1, players: 1 } });
+  const night = await db.collection('nights').findOne({ _id: this.night }, { projection: { status: 1, players: 1, departed: 1, ending: 1 } });
   if (!night) this.invalidate('night', 'Night does not exist');
   else if (night.status !== 'open') this.invalidate('night', 'Device sessions only belong to the open night');
+  else if (night.ending) this.invalidate('night', 'The night is ending');
   else if (!(night.players as unknown[]).map(String).includes(String(this.player))) this.invalidate('player', 'The player has not joined this night');
+  else if (((night.departed as unknown[] | undefined) ?? []).map(String).includes(String(this.player))) this.invalidate('player', 'The player is no longer active tonight');
   if (!(await db.collection('players').countDocuments({ _id: this.player }, { limit: 1 }))) this.invalidate('player', 'Player does not exist');
 });
 
