@@ -50,12 +50,12 @@ const good = () => [row('WM-PG-901', 'a.webp'), row('WM-PG-902', 'b.png'), row('
 beforeAll(async () => {
   // A prepared 1600×1200 WebP (stored as-is) and other inputs that need conversion.
   files.set('a.webp', await sharp(await noise(400, 300)).resize(1600, 1200).webp({ quality: 70 }).toBuffer());
-  files.set('b.png', await noise(900, 700));
+  files.set('b.png', await noise(240, 180)); // small: conversion cost dominates test time
   files.set('p.jpg', await solid(640, 480, 'jpeg'));
-  files.set('c.png', await noise(500, 500));
+  files.set('c.png', await noise(200, 200));
   files.set('broken.png', garbage());
   files.set('a-copy.webp', files.get('a.webp')!);
-  files.set('a-v2.png', await noise(800, 600));
+  files.set('a-v2.png', await noise(220, 160));
 });
 
 describe('manifest + approvals parsing (no database)', () => {

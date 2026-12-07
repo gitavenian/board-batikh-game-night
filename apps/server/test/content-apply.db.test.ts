@@ -115,7 +115,7 @@ describe.skipIf(!mongoUp)('content import (isolated test databases)', () => {
     const { conn, M } = await freshDb();
     await applyContentImport(conn, await planContentImport(conn, await allThree()), confirm(conn));
     const q = await M.Card!.findOne({ cardId: 'ZE-EG-001' }).lean<{ _id: mongoose.Types.ObjectId; createdAt: Date }>();
-    const player = new mongoose.Types.ObjectId();
+    const player = (await M.Player!.create({ names: { en: 'Synthetic Subject' }, color: '#123456', pronoun: 'she' }))._id as mongoose.Types.ObjectId;
     await M.Asked!.create({ subject: player, card: q!._id });
 
     const eay = realLayoutEaySheets();

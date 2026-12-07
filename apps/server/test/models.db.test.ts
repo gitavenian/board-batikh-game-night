@@ -75,11 +75,12 @@ describe.skipIf(!mongoUp)('models against local MongoDB (throwaway DB)', () => {
   });
 
   it('one device session per player per night; one Seen per player+card', async () => {
-    const night = new mongoose.Types.ObjectId();
-    const player = new mongoose.Types.ObjectId();
+    await M.Night!.deleteMany({});
+    const player = (await M.Player!.create({ names: { en: 'Synthetic Session' }, color: '#654321', pronoun: 'he' }))._id;
+    const night = (await M.Night!.create({ isTest: true, players: [player] }))._id;
     await M.DeviceSession!.create({ tokenHash: 'a'.repeat(64), player, night });
     await expect(M.DeviceSession!.create({ tokenHash: 'b'.repeat(64), player, night })).rejects.toThrow(/duplicate key/);
-    const card = new mongoose.Types.ObjectId();
+    const card = (await M.Card!.findOne({ game: 'fishy', cardType: 'question' }).lean<{ _id: mongoose.Types.ObjectId }>())!._id;
     await M.Seen!.create({ player, card });
     await expect(M.Seen!.create({ player, card })).rejects.toThrow(/duplicate key/);
   });

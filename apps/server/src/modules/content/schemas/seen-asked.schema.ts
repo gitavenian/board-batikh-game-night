@@ -1,4 +1,4 @@
-import { Schema, type InferSchemaType } from 'mongoose';
+import { Schema, type InferSchemaType, type Model, type Types } from 'mongoose';
 
 /**
  * design.md Topic 4 + 9 — Seen (Sounds Fishy) and Asked (Enough About You), saved across nights,
@@ -21,6 +21,24 @@ export const AskedSchema = new Schema({
   askedAt: { type: Date, default: () => new Date() },
 });
 AskedSchema.index({ subject: 1, card: 1 }, { unique: true });
+
+/**
+ * Reference checks on every real write: the player exists and the card is the right kind —
+ * Seen → a Sounds Fishy question; Asked → an Enough About You QUESTION (help topics are not asked
+ * about a subject). Skipped when not connected (pure validation).
+ */
+function referenceCheck(playerField: 'player' | 'subject', game: 'fishy' | 'eay', label: string) {
+  return async function (this: InstanceType<Model<{ card: unknown; player?: unknown; subject?: unknown }>>) {
+    const db = (this.constructor as Model<unknown>).db;
+    if (db.readyState !== 1) return;
+    const card = await db.collection('cards').findOne({ _id: this.get('card') as Types.ObjectId }, { projection: { game: 1, cardType: 1 } });
+    if (!card) this.invalidate('card', 'Card does not exist');
+    else if (card.game !== game || card.cardType !== 'question') this.invalidate('card', `Must be a ${label} question card`);
+    if (!(await db.collection('players').countDocuments({ _id: this.get(playerField) as Types.ObjectId }, { limit: 1 }))) this.invalidate(playerField, 'Player does not exist');
+  };
+}
+SeenSchema.pre('validate', referenceCheck('player', 'fishy', 'Sounds Fishy'));
+AskedSchema.pre('validate', referenceCheck('subject', 'eay', 'Enough About You'));
 
 export type SeenDoc = InferSchemaType<typeof SeenSchema>;
 export type AskedDoc = InferSchemaType<typeof AskedSchema>;

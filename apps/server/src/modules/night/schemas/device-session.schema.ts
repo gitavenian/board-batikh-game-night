@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { Schema, type InferSchemaType } from 'mongoose';
+import { Schema, type InferSchemaType, type Model } from 'mongoose';
 
 /** design.md Topic 9 — DeviceSession: which phone is which player tonight (per night only). */
 export const DEVICE_SESSION_MODEL = 'DeviceSession';
@@ -11,13 +11,35 @@ export function hashDeviceToken(token: string): string {
 
 export const DeviceSessionSchema = new Schema(
   {
-    tokenHash: { type: String, required: true, unique: true, match: /^[0-9a-f]{64}$/ },
+    /**
+     * SHA-256 of the phone's token. Never returned by normal queries (select: false) and never
+     * serialized (toJSON/toObject) — look sessions up BY the hash, never send it anywhere.
+     */
+    tokenHash: { type: String, required: true, unique: true, match: /^[0-9a-f]{64}$/, select: false },
     player: { type: Schema.Types.ObjectId, ref: 'Player', required: true },
     night: { type: Schema.Types.ObjectId, ref: 'Night', required: true },
     lastSeenAt: { type: Date, default: () => new Date() },
   },
-  { timestamps: { createdAt: true, updatedAt: false } },
+  {
+    timestamps: { createdAt: true, updatedAt: false },
+    toJSON: { transform: (_doc, ret) => ({ ...ret, tokenHash: undefined }) },
+    toObject: { transform: (_doc, ret) => ({ ...ret, tokenHash: undefined }) },
+  },
 );
+
+/**
+ * Reference checks on every real write: the night exists and is OPEN (device memory is per night
+ * only), the player exists and has joined that night (design.md Topic 3/9).
+ */
+DeviceSessionSchema.pre('validate', async function () {
+  const db = (this.constructor as Model<unknown>).db;
+  if (db.readyState !== 1) return;
+  const night = await db.collection('nights').findOne({ _id: this.night }, { projection: { status: 1, players: 1 } });
+  if (!night) this.invalidate('night', 'Night does not exist');
+  else if (night.status !== 'open') this.invalidate('night', 'Device sessions only belong to the open night');
+  else if (!(night.players as unknown[]).map(String).includes(String(this.player))) this.invalidate('player', 'The player has not joined this night');
+  if (!(await db.collection('players').countDocuments({ _id: this.player }, { limit: 1 }))) this.invalidate('player', 'Player does not exist');
+});
 
 /** "Take over" moves the player to the new token → one session per player per night. */
 DeviceSessionSchema.index({ night: 1, player: 1 }, { unique: true });
