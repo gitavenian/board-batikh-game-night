@@ -22,6 +22,8 @@
     "db:check": "pnpm --filter @board-batikh/server db:check",
     "db:indexes": "pnpm --filter @board-batikh/server db:indexes",
     "db:indexes:real": "node scripts/run-with-data-set.mjs real pnpm db:indexes",
+    "import:players": "pnpm --filter @board-batikh/server import:players",
+    "import:players:real": "node scripts/run-with-data-set.mjs real pnpm --filter @board-batikh/server import:players",
     "seed:synthetic": "pnpm build:shared && pnpm --filter @board-batikh/server seed:synthetic"
   },
   "devDependencies": {

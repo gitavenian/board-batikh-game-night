@@ -29,7 +29,8 @@ export type PhotoErrorCode =
   | 'corrupt'
   | 'animated'
   | 'tooLarge'
-  | 'noTransparency';
+  | 'noTransparency'
+  | 'notStorableAsIs';
 
 export class PhotoProcessingError extends Error {
   constructor(
@@ -157,6 +158,38 @@ export async function processImage(input: Buffer, kind: PhotoKind, limits: Photo
   const issues = await verifyStoredPhoto(processed, limits);
   if (issues.length) throw new PhotoProcessingError('corrupt', `Processed image failed verification: ${issues.join('; ')}`);
   return processed;
+}
+
+/**
+ * Accepts an image that is ALREADY a valid stored photo, keeping its exact bytes (no re-encoding,
+ * no quality loss). Every field is derived from the bytes and the full Photo validation is run
+ * (WebP, static, no metadata, kind dimensions/size/transparency). Anything that would need
+ * conversion is rejected with the reasons — use processImage() for those instead.
+ */
+export async function acceptValidWebp(data: Buffer, kind: PhotoKind, limits: PhotoLimits = getPhotoLimits()): Promise<ProcessedPhoto> {
+  if (!Buffer.isBuffer(data) || data.length === 0) throw new PhotoProcessingError('empty', 'No image data');
+  if (data.length > limits.input.maxBytes) {
+    throw new PhotoProcessingError('inputTooLarge', `Image is ${data.length} bytes; the limit is ${limits.input.maxBytes}`);
+  }
+  let meta: Metadata;
+  try {
+    meta = await sharp(data, { limitInputPixels: limits.input.maxPixels, failOn: 'warning' }).metadata();
+  } catch (error) {
+    throw decodeError(error, limits);
+  }
+  const photo: ProcessedPhoto = {
+    kind,
+    data,
+    mime: 'image/webp',
+    width: meta.width ?? 0,
+    height: meta.height ?? 0,
+    size: data.length,
+    hasAlpha: !!meta.hasAlpha,
+    sha256: sha256Hex(data),
+  };
+  const issues = await verifyStoredPhoto(photo, limits);
+  if (issues.length) throw new PhotoProcessingError('notStorableAsIs', `Cannot be stored as-is: ${issues.join('; ')}`);
+  return photo;
 }
 
 export interface StoredPhotoFields {

@@ -12,6 +12,7 @@
     "test:watch": "vitest",
     "db:check": "tsx --tsconfig tsconfig.json scripts/db-check.ts",
     "db:indexes": "tsx --tsconfig tsconfig.json scripts/db-indexes.ts",
+    "import:players": "tsx --tsconfig tsconfig.json scripts/import-players.ts",
     "seed:synthetic": "tsx --tsconfig tsconfig.json scripts/seed-synthetic.ts",
     "make:synthetic-workbook": "tsx --tsconfig tsconfig.json scripts/make-synthetic-workbook.ts"
   },
