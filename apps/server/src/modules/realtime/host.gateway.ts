@@ -9,6 +9,7 @@ import { hostSessionKey, HostSessionService } from '../auth/host-session.service
 import { RateLimiter } from '../auth/rate-limiter';
 import { HOST_COOKIE, isLoopback, parseCookies } from '../auth/request-security';
 import { NightError, NightService } from '../night/night.service';
+import type { HostBridge, HostGameEvent } from './bridge';
 import { HOST_SCHEMAS } from './command-schemas';
 import { PlayGateway } from './play.gateway';
 
@@ -141,10 +142,50 @@ export class HostGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     for (const s of this.liveSockets()) s.emit(SERVER_EVENTS.view, view);
   }
 
+  /** Set by the gameplay bridge (realtime module). */
+  bridge?: HostBridge;
+
   @SubscribeMessage(HOST_EVENTS.hostHello)
   async hostHello(@ConnectedSocket() socket: HostSocket, @MessageBody() body: unknown): Promise<void> {
     if (!this.parse(socket, 'hostHello', HOST_SCHEMAS.hostHello, body)) return;
     socket.emit(SERVER_EVENTS.hostView, await this.hostView());
+    this.bridge?.changed(); // the projector also gets the current public view
+  }
+
+  /** ⚙️ game commands (pause, skip round, score edit, end game, kick from this game) → the running game. */
+  private async gameCommand(socket: HostSocket, event: HostGameEvent, body: Record<string, unknown>): Promise<void> {
+    const name = event === 'kickGame' ? 'kick' : event;
+    if (!this.bridge) return this.reject(socket, name, 'noActiveGame');
+    try {
+      const refusal = await this.bridge.hostCommand(event, body);
+      if (refusal) this.reject(socket, name, refusal.code, refusal.message);
+    } catch (error) {
+      this.fail(socket, name, error);
+    }
+  }
+
+  @SubscribeMessage(HOST_EVENTS.pause)
+  async pause(@ConnectedSocket() socket: HostSocket, @MessageBody() body: unknown): Promise<void> {
+    const cmd = this.parse(socket, 'pause', HOST_SCHEMAS.pause, body);
+    if (cmd) await this.gameCommand(socket, 'pause', cmd);
+  }
+
+  @SubscribeMessage(HOST_EVENTS.skipRound)
+  async skipRound(@ConnectedSocket() socket: HostSocket, @MessageBody() body: unknown): Promise<void> {
+    const cmd = this.parse(socket, 'skipRound', HOST_SCHEMAS.skipRound, body);
+    if (cmd) await this.gameCommand(socket, 'skipRound', cmd);
+  }
+
+  @SubscribeMessage(HOST_EVENTS.editScore)
+  async editScore(@ConnectedSocket() socket: HostSocket, @MessageBody() body: unknown): Promise<void> {
+    const cmd = this.parse(socket, 'editScore', HOST_SCHEMAS.editScore, body);
+    if (cmd) await this.gameCommand(socket, 'editScore', cmd);
+  }
+
+  @SubscribeMessage(HOST_EVENTS.endGame)
+  async endGame(@ConnectedSocket() socket: HostSocket, @MessageBody() body: unknown): Promise<void> {
+    const cmd = this.parse(socket, 'endGame', HOST_SCHEMAS.endGame, body);
+    if (cmd) await this.gameCommand(socket, 'endGame', cmd);
   }
 
   @SubscribeMessage(HOST_EVENTS.openNight)
@@ -154,6 +195,7 @@ export class HostGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     try {
       await this.night.openNight({ isTest: cmd.isTest });
       await this.broadcastHostView();
+      this.bridge?.changed();
     } catch (error) {
       this.fail(socket, 'openNight', error);
     }
@@ -188,13 +230,16 @@ export class HostGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   async kick(@ConnectedSocket() socket: HostSocket, @MessageBody() body: unknown): Promise<void> {
     const cmd = this.parse(socket, 'kick', HOST_SCHEMAS.kick, body);
     if (!cmd) return;
-    if (cmd.scope === 'game') return this.reject(socket, 'kick', 'noActiveGame'); // engine-level, not wired yet
+    if (cmd.scope === 'game') return this.gameCommand(socket, 'kickGame', { playerId: cmd.playerId }); // engine-level
     try {
       const n = await this.night.unfinishedNight();
       if (!n) return this.reject(socket, 'kick', 'notAllowed', 'noOpenNight');
-      await this.night.leave(n._id, cmd.playerId, { kickedTonight: true });
+      // In the running game: removed through the engine first (role passes on); its effect records the kick on the night.
+      const viaGame = (await this.bridge?.kickTonight(cmd.playerId)) ?? false;
+      if (!viaGame) await this.night.leave(n._id, cmd.playerId, { kickedTonight: true });
       await this.play.removePlayer(cmd.playerId, 'kicked');
       await this.broadcastHostView();
+      this.bridge?.changed();
     } catch (error) {
       this.fail(socket, 'kick', error);
     }
@@ -207,8 +252,10 @@ export class HostGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     try {
       const n = await this.night.unfinishedNight();
       if (!n) return this.reject(socket, 'nightSettings', 'notAllowed', 'noOpenNight');
-      await this.night.setTestMode(n._id, cmd.isTest);
+      if (cmd.isTest !== undefined) await this.night.setTestMode(n._id, cmd.isTest);
+      if (cmd.allowEdits !== undefined) this.bridge?.nightSettings({ allowEdits: cmd.allowEdits });
       await this.broadcastHostView();
+      this.bridge?.changed();
     } catch (error) {
       this.fail(socket, 'nightSettings', error);
     }
@@ -221,6 +268,7 @@ export class HostGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
       const n = await this.night.unfinishedNight();
       if (!n) return this.reject(socket, 'endNight', 'notAllowed', 'noOpenNight');
       await this.night.endNight(n._id);
+      this.bridge?.nightEnded(); // the night's live game (if any) ended with it
       await this.play.removePlayer(null, 'nightEnded');
       await this.broadcastHostView();
     } catch (error) {

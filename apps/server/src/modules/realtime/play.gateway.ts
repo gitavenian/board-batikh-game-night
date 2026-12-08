@@ -9,6 +9,7 @@ import { RateLimiter } from '../auth/rate-limiter';
 import type { HostApproval } from '../night/host-authorizer';
 import { NightError, NightService } from '../night/night.service';
 import { SessionService } from '../night/session.service';
+import type { PlayBridge } from './bridge';
 import { DEVICE_TOKEN, PLAY_SCHEMAS } from './command-schemas';
 
 /**
@@ -21,7 +22,7 @@ import { DEVICE_TOKEN, PLAY_SCHEMAS } from './command-schemas';
  *  - Host commands are never accepted here (the admin player's phone is still just a player).
  */
 
-type PlaySocket = Socket & { data: { token: string; tokenHash: string; identity?: string } };
+type PlaySocket = Socket & { data: { token: string; tokenHash: string; identity?: string; presence?: string } };
 const GAMEPLAY = new Set<string>([...Object.values(GAME_EVENTS), ...Object.values(LOBBY_EVENTS)]);
 const HOST_ONLY = new Set<string>(Object.values(HOST_EVENTS));
 const HANDLED = new Set<string>([IDENTITY_EVENTS.claimPlayer, IDENTITY_EVENTS.confirmTakeover, IDENTITY_EVENTS.approveTakeover, IDENTITY_EVENTS.rejectTakeover, IDENTITY_EVENTS.leaveNight, 'ping']);
@@ -55,18 +56,23 @@ export class PlayGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
 
   async handleConnection(socket: PlaySocket): Promise<void> {
     void socket.join(`device:${socket.data.tokenHash}`);
-    socket.onAny((event: string) => {
+    socket.onAny((event: string, body: unknown) => {
       if (HANDLED.has(event)) return;
       if (!this.rate.hit(socket.id)) return this.reject(socket, event, 'rateLimited');
       if (HOST_ONLY.has(event)) return this.reject(socket, event, 'notAllowed'); // no role escalation
-      if (GAMEPLAY.has(event)) void this.gameplay(socket, event);
+      if (GAMEPLAY.has(event)) void this.gameplay(socket, event, body);
     });
     await this.refresh(socket);
   }
 
   handleDisconnect(socket: PlaySocket): void {
     this.rate.reset(socket.id);
+    if (socket.data.presence) this.bridge?.presence(socket.data.presence, false);
+    socket.data.presence = undefined;
   }
+
+  /** Set by the gameplay bridge (realtime module). Without it, gameplay answers `noActiveGame`. */
+  bridge?: PlayBridge;
 
   // ───────────────────────────── helpers
 
@@ -93,6 +99,14 @@ export class PlayGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     for (const room of socket.rooms) if (room.startsWith('player:') || room.startsWith('return:')) void socket.leave(room);
     if (who?.status === 'active') void socket.join(`player:${who.playerId}`);
     if (who?.status === 'returnOnly') void socket.join(`return:${who.playerId}`);
+    // Presence counts sockets of ACTIVE sessions only (return-only / anonymous / revoked never count).
+    const active = who?.status === 'active' ? who.playerId : undefined;
+    if (socket.data.presence !== active) {
+      const before = socket.data.presence;
+      socket.data.presence = active;
+      if (before) this.bridge?.presence(before, false);
+      if (active) this.bridge?.presence(active, true);
+    }
     const identity = who ? { status: who.status, playerId: who.playerId } : { status: 'anonymous' };
     const key = JSON.stringify(identity);
     if (socket.data.identity !== key) {
@@ -111,10 +125,22 @@ export class PlayGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     return `${deviceTokenHash}|${playerId}|${action}`;
   }
 
-  private async gameplay(socket: PlaySocket, event: string): Promise<void> {
+  /** Every gameplay / lobby command: fresh session check, then the gameplay layer decides (server-authoritative). */
+  private async gameplay(socket: PlaySocket, event: string, body: unknown): Promise<void> {
     const who = await this.refresh(socket);
     if (who?.status !== 'active') return this.reject(socket, event, 'notAllowed'); // anonymous / return-only / revoked
-    this.reject(socket, event, 'noActiveGame'); // engine not wired yet
+    if (!this.bridge) return this.reject(socket, event, 'noActiveGame');
+    try {
+      const refusal = await this.bridge.gameplay(who.playerId, event, body);
+      if (refusal) this.reject(socket, event, refusal.code, refusal.message);
+    } catch (error) {
+      this.fail(socket, event, error);
+    }
+  }
+
+  /** Refusal to one device (used by the bridge for its own checks). */
+  sendRejected(socket: Socket, event: string, code: RejectionCode, message?: string): void {
+    this.reject(socket, event, code, message);
   }
 
   private fail(socket: Socket, event: string, error: unknown): void {
@@ -142,6 +168,7 @@ export class PlayGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
       if (need.hostAction) this.waiting.delete(this.key(socket.data.tokenHash, cmd.playerId, need.hostAction));
       if (result.status === 'claimed' || result.status === 'resumed') {
         await this.refresh(socket);
+        this.bridge?.changed();
         return;
       }
       if (result.status === 'approvalRequired') {
@@ -213,8 +240,12 @@ export class PlayGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     try {
       const who = await this.refresh(socket);
       if (who?.status !== 'active') return this.reject(socket, 'leaveNight', 'notAllowed');
-      await this.night.leave(who.nightId, who.playerId);
+      // In a running game: leave cleanly through the engine (no pause; key role passes on; the
+      // engine's effect then records the leave on the night). Otherwise: leave the night directly.
+      const viaGame = (await this.bridge?.leaveNight(who.playerId)) ?? false;
+      if (!viaGame) await this.night.leave(who.nightId, who.playerId);
       await this.refreshDevicesOf(who.playerId);
+      this.bridge?.changed();
     } catch (error) {
       this.fail(socket, 'leaveNight', error);
     }
@@ -254,6 +285,7 @@ export class PlayGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
       }
     }
     await this.refresh(requester);
+    this.bridge?.changed();
   }
 
   /** Host approved a request: complete it for the requesting device (or keep the proof until it returns). */
@@ -269,7 +301,10 @@ export class PlayGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
       return 'waitingForDevice';
     }
     const result = await this.sessions.claim(request.nightId, request.playerId, requester.data.token, proof);
-    if (result.status === 'claimed' || result.status === 'resumed') await this.refresh(requester);
+    if (result.status === 'claimed' || result.status === 'resumed') {
+      await this.refresh(requester);
+      this.bridge?.changed();
+    }
     return 'completed';
   }
 
@@ -298,7 +333,12 @@ export class PlayGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     for (const remote of await this.nsp.in(`player:${playerId}`).fetchSockets()) {
       const socket = this.nsp.sockets.get(remote.id) as PlaySocket | undefined;
       if (!socket) continue;
-      const who = await this.refresh(socket); // also moves the socket out of stale rooms
+      // Read-only session check (2026-12-08): delivering views must never change a socket's
+      // identity or rooms — a check that lands in the middle of a leave/kick/take-over would
+      // otherwise briefly un-identify the phone. Anything not ACTIVE right now simply gets nothing
+      // (fail closed); identity and rooms change only through the device's own commands and the
+      // explicit refreshes after joins, leaves, kicks and take-overs.
+      const who = this.night.isReady ? await this.sessions.hello(socket.data.token) : null;
       if (who?.status === 'active' && who.playerId === playerId) socket.emit(SERVER_EVENTS.view, view);
     }
   }

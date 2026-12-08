@@ -377,6 +377,30 @@ describe.skipIf(!mongoUp)('night and session services (isolated test database)',
     expect(await M.LiveState!.countDocuments()).toBe(0);
   });
 
+  it('leave / return in-between states answer return-only (never active, never a stranger) — corrected 2026-12-08', async () => {
+    const s = services();
+    await s.night.recoverOnStartup();
+    const open = await s.night.unfinishedNight();
+    if (open) await s.night.endNight(open._id);
+    const n = await s.night.openNight({ isTest: true });
+    await admit(s, n._id, P.c!, token(61));
+    // (1) a voluntary leave between its two writes: departed, session not yet return-only
+    await M.Night!.updateOne({ _id: n._id }, { $addToSet: { departed: new mongoose.Types.ObjectId(P.c) } });
+    expect(await s.session.hello(token(61))).toMatchObject({ status: 'returnOnly', playerId: P.c });
+    await M.DeviceSession!.updateMany({ night: n._id, player: P.c }, { $set: { returnOnly: true } });
+    expect(await s.session.hello(token(61))).toMatchObject({ status: 'returnOnly' });
+    // (2) a voluntary return between its two writes: no longer departed, session still return-only
+    await M.Night!.updateOne({ _id: n._id }, { $pull: { departed: new mongoose.Types.ObjectId(P.c) } });
+    expect(await s.session.hello(token(61))).toMatchObject({ status: 'returnOnly' });
+    // an interrupted return heals itself: the same device's next claim re-activates it
+    expect(await s.session.claim(n._id, P.c!, token(61))).toMatchObject({ status: 'claimed', rejoined: true });
+    expect(await s.session.hello(token(61))).toMatchObject({ status: 'active', playerId: P.c });
+    // kicked stays refused in every state
+    await s.night.leave(n._id, P.c!, { kickedTonight: true });
+    expect(await s.session.hello(token(61))).toBeNull();
+    await s.night.endNight(n._id);
+  });
+
   it('tracking: picked question Seen by everyone playing (not the other option); Guesser/tiebreak eligibility; Asked per subject', async () => {
     const { tracking } = services();
     expect(await tracking.markSeen(C.f1!, [P.a!, P.b!, P.c!])).toEqual({ added: 3 }); // Guesser A picked f1 (f2 was the other option)

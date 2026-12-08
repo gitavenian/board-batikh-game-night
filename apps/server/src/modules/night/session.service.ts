@@ -196,8 +196,12 @@ export class SessionService {
     const id = String(session.player);
     if ((n.kicked ?? []).map(String).includes(id)) return null;
     const departed = (n.departed ?? []).map(String).includes(id);
-    if (departed && !session.returnOnly) return null;
-    if (!departed && session.returnOnly) return null; // inconsistent — never grant play
+    // Voluntary leave writes "departed" and then marks the session return-only; a voluntary return
+    // clears "departed" and then re-activates the session. A device checked between the two writes
+    // sees one of these in-between states: answer RETURN-ONLY (least privilege — never playable, and
+    // the phone is not briefly treated as a stranger). Corrected 2026-12-08. An interrupted return
+    // heals itself: the same device's next claim re-activates the session.
+    if (departed !== !!session.returnOnly) return { status: 'returnOnly', sessionId: String(session._id), nightId: String(session.night), playerId: id };
     return { status: departed ? 'returnOnly' : 'active', sessionId: String(session._id), nightId: String(session.night), playerId: id };
   }
 

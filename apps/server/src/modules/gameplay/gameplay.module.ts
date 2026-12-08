@@ -41,6 +41,6 @@ class GameRunnerShutdown implements OnModuleDestroy {
     },
     GameRunnerShutdown,
   ],
-  exports: [PresenceService, GameRunner],
+  exports: [PresenceService, GameRunner, GAME_MODULES],
 })
 export class GameplayModule {}

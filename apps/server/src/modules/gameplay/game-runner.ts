@@ -263,6 +263,26 @@ export class GameRunner {
     });
   }
 
+  /** True when the player takes part in the running (not finished) game. */
+  isPlaying(playerId: string): boolean {
+    const live = this.session?.current;
+    return !!live && !live.finished && live.players.includes(playerId) && !live.excluded.includes(playerId);
+  }
+
+  /**
+   * End night removed the night (and its LiveState) — forget the in-memory game without writing
+   * anything. An unfinished game is simply not recorded (it never completed).
+   */
+  abandon(): Promise<void> {
+    return this.serialize(async () => {
+      this.clearTimer();
+      this.session = null;
+      this.module = null;
+      this.store = null;
+      this.notify();
+    });
+  }
+
   // ------------------------------------------------------------------ presence
 
   private async onPresence(change: PresenceChange): Promise<void> {
