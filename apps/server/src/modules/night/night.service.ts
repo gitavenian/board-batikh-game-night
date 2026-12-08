@@ -160,15 +160,20 @@ export class NightService {
    * return with host approval): no longer active, session revoked; membership, join order and earned
    * wins are kept. Idempotent. "Kick → From this game" is engine-level and does not come here.
    */
-  async leave(nightId: string | Types.ObjectId, playerId: string | Types.ObjectId, options: { kickedTonight?: boolean } = {}): Promise<{ sessionRevoked: boolean }> {
+  async leave(nightId: string | Types.ObjectId, playerId: string | Types.ObjectId, options: { kickedTonight?: boolean } = {}): Promise<{ sessionRevoked: boolean; returnCredentialKept: boolean }> {
     this.assertReady();
     const id = oid(nightId);
     const p = oid(playerId);
     const night = await this.activeNight(id);
     if (!night.players.map(String).includes(String(p))) throw new NightError('notMember', 'The player is not a member of this night');
     await this.nights.updateOne({ _id: id, status: 'open', ending: null, players: p }, { $addToSet: options.kickedTonight ? { departed: p, kicked: p } : { departed: p } });
-    const revoked = await this.sessions.deleteMany({ night: id, player: p });
-    return { sessionRevoked: revoked.deletedCount > 0 };
+    if (options.kickedTonight) {
+      const revoked = await this.sessions.deleteMany({ night: id, player: p });
+      return { sessionRevoked: revoked.deletedCount > 0, returnCredentialKept: false };
+    }
+    // Voluntary leave: the original device's session becomes a return-only credential (2-A).
+    const kept = await this.sessions.updateMany({ night: id, player: p }, { $set: { returnOnly: true } });
+    return { sessionRevoked: false, returnCredentialKept: kept.matchedCount > 0 };
   }
 
   // ─────────────────────────────────────────── rotation, results, test mode

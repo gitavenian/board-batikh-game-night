@@ -50,7 +50,7 @@ describe.skipIf(!mongoUp)('server foundation (e2e, local MongoDB)', () => {
   });
 
   it('answers socket ping with pong', async () => {
-    const socket: Socket = io(baseUrl, { path: '/socket.io', transports: ['websocket'] });
+    const socket: Socket = io(baseUrl, { path: '/socket.io', transports: ['websocket'], extraHeaders: { origin: 'http://localhost:3000' } }); // origin is required
     const pong = await new Promise<{ clientSentAt: number; serverTime: number }>((resolve, reject) => {
       socket.on('connect', () => socket.emit('ping', { clientSentAt: 123 }));
       socket.on('pong', resolve);

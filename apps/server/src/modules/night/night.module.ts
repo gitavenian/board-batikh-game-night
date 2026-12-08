@@ -1,6 +1,8 @@
 import { Injectable, Logger, Module, type OnApplicationBootstrap } from '@nestjs/common';
 import { HistoryService } from './history.service';
-import { DenyAllHostAuthorizer, HOST_AUTHORIZER } from './host-authorizer';
+import { AuthModule } from '../auth/auth.module';
+import { ApprovalService } from '../auth/approval.service';
+import { HOST_AUTHORIZER } from './host-authorizer';
 import { NightService } from './night.service';
 import { SessionService } from './session.service';
 import { TrackingService } from './tracking.service';
@@ -24,8 +26,10 @@ export class NightRecovery implements OnApplicationBootstrap {
 
 /** Internal Night/session services. No controllers or socket handlers are registered (auth blocker). */
 @Module({
-  // Host approvals are DENIED until host authentication exists (no temporary bypass).
-  providers: [NightService, SessionService, TrackingService, HistoryService, NightRecovery, { provide: HOST_AUTHORIZER, useClass: DenyAllHostAuthorizer }],
+  imports: [AuthModule],
+  // Host approvals are the ApprovalService's single-use, device-bound approvals, which only an
+  // authenticated laptop host (or the currently authorized phone, for take-over) can create.
+  providers: [NightService, SessionService, TrackingService, HistoryService, NightRecovery, { provide: HOST_AUTHORIZER, useExisting: ApprovalService }],
   exports: [NightService, SessionService, TrackingService, HistoryService],
 })
 export class NightModule {}

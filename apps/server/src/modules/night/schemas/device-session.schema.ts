@@ -19,6 +19,11 @@ export const DeviceSessionSchema = new Schema(
     player: { type: Schema.Types.ObjectId, ref: 'Player', required: true },
     night: { type: Schema.Types.ObjectId, ref: 'Night', required: true },
     lastSeenAt: { type: Date, default: () => new Date() },
+    /**
+     * Voluntary leave (decided 2026-12-08, 2-A): the original device keeps a RETURN-ONLY credential —
+     * it can only be used to come back; no gameplay actions or private information while departed.
+     */
+    returnOnly: { type: Boolean, default: false },
   },
   {
     timestamps: { createdAt: true, updatedAt: false },

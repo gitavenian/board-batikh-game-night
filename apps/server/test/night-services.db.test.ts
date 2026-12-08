@@ -5,7 +5,8 @@ import { registerModels } from '../src/database/models';
 import { restoreAfterCrash, type LiveGame } from '../src/modules/engine/engine';
 import { MongoLiveStateStore, StaleLiveStateError } from '../src/modules/engine/live-state-store';
 import { DELETED_PLAYER_LABEL, HistoryService, nightChampions } from '../src/modules/night/history.service';
-import { DenyAllHostAuthorizer, type HostAction, type HostApproval, type HostAuthorizer } from '../src/modules/night/host-authorizer';
+import { ApprovalService } from '../src/modules/auth/approval.service';
+import { DenyAllHostAuthorizer, type HostActionType, type HostApproval, type HostAuthorizer } from '../src/modules/night/host-authorizer';
 import { NightError, NightService, type EndStep } from '../src/modules/night/night.service';
 import { SessionService } from '../src/modules/night/session.service';
 import { TrackingService } from '../src/modules/night/tracking.service';
@@ -14,23 +15,19 @@ import { dropAndClose, openTestConnection } from './helpers/mongo';
 /** Night / Session / Tracking / History services — SYNTHETIC data on an isolated test database. */
 const mongoUp = inject('mongoAvailable');
 
-/** TEST-ONLY authorizer: approves only a proof bound to exactly this action, night and player. */
-class BoundTestHostAuthorizer implements HostAuthorizer {
-  async verify(approval: HostApproval | undefined, action: HostAction): Promise<boolean> {
-    return approval?.proof === BoundTestHostAuthorizer.proofFor(action);
-  }
-  static proofFor(action: HostAction): string {
-    return `synthetic-host:${action.type}:${action.nightId}:${action.playerId}`;
-  }
-}
-const host = (type: HostAction['type'], nightId: unknown, playerId: unknown): HostApproval => ({ proof: BoundTestHostAuthorizer.proofFor({ type, nightId: String(nightId), playerId: String(playerId) }) });
+/** The REAL approval service (single-use, device-bound); the test plays the authenticated host. */
+let approvals: ApprovalService;
+const host = (type: HostActionType, nightId: unknown, playerId: unknown, deviceToken: string): HostApproval => {
+  const request = approvals.createRequest({ action: type, nightId: String(nightId), playerId: String(playerId), deviceTokenHash: SessionService.hash(deviceToken) });
+  return approvals.approve(request.id)!;
+};
 
 describe.skipIf(!mongoUp)('night and session services (isolated test database)', () => {
   let conn: Connection;
   let M: Record<string, Model<any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
   const P: Record<string, string> = {};
   const C: Record<string, string> = {};
-  const services = (authorizer: HostAuthorizer = new BoundTestHostAuthorizer()) => {
+  const services = (authorizer: HostAuthorizer = approvals) => {
     const night = new NightService(M.Night!, M.DeviceSession!, M.LiveState!, M.Player!, M.Game!);
     return { night, session: new SessionService(M.DeviceSession!, M.Night!, night, authorizer), tracking: new TrackingService(M.Seen!, M.Asked!), history: new HistoryService(M.Night!, M.Player!, M.Game!) };
   };
@@ -45,7 +42,7 @@ describe.skipIf(!mongoUp)('night and session services (isolated test database)',
   const token = (n: number) => `synthetic-device-token-${String(n).padStart(4, '0')}-xxxxxxxxxxxx`;
   const live = (version: number): LiveGame => ({ version, updatedAt: Date.now(), timer: { kind: 'none' } } as unknown as LiveGame);
   /** Host-approved first claim (the normal way a player enters a night). */
-  const admit = (s: ReturnType<typeof services>, nightId: unknown, playerId: string, t: string) => s.session.claim(String(nightId), playerId, t, host('claimProfile', nightId, playerId));
+  const admit = (s: ReturnType<typeof services>, nightId: unknown, playerId: string, t: string) => s.session.claim(String(nightId), playerId, t, host('claimProfile', nightId, playerId, t));
 
   beforeAll(async () => {
     conn = registerModels(await openTestConnection());
@@ -68,6 +65,7 @@ describe.skipIf(!mongoUp)('night and session services (isolated test database)',
     ] as const) C[k] = String((await M.Card!.create(doc))._id);
   });
   beforeEach(async () => {
+    approvals = new ApprovalService(60_000);
     for (const m of ['Night', 'DeviceSession', 'LiveState', 'Seen', 'Asked']) await M[m]!.deleteMany({});
   });
   afterAll(async () => {
@@ -89,35 +87,90 @@ describe.skipIf(!mongoUp)('night and session services (isolated test database)',
     const n = await s.night.openNight({ isTest: false });
     expect(await s.session.claim(n._id, P.a!, token(1))).toEqual({ status: 'approvalRequired', reason: 'firstClaim' });
     expect(await s.session.claim(n._id, P.a!, token(1), { proof: 'forged' })).toEqual({ status: 'approvalRequired', reason: 'firstClaim' });
-    expect(await s.session.claim(n._id, P.a!, token(1), host('claimProfile', n._id, P.b))).toEqual({ status: 'approvalRequired', reason: 'firstClaim' }); // approval for someone else
+    expect(await s.session.claim(n._id, P.a!, token(1), host('claimProfile', n._id, P.b, token(1)))).toEqual({ status: 'approvalRequired', reason: 'firstClaim' }); // approval for someone else
+    expect(await s.session.claim(n._id, P.a!, token(1), host('claimProfile', n._id, P.a, token(7)))).toEqual({ status: 'approvalRequired', reason: 'firstClaim' }); // approval for another DEVICE
+    expect(await s.session.claim(n._id, P.a!, token(1), host('rejoinKicked', n._id, P.a, token(1)))).toEqual({ status: 'approvalRequired', reason: 'firstClaim' }); // wrong action
     expect(await M.DeviceSession!.countDocuments()).toBe(0);
     expect((await M.Night!.findById(n._id).lean<{ players: unknown[] }>())!.players).toHaveLength(0);
     expect(await code(s.night.join(n._id, P.a!, { hostApproved: false }))).toBe('approvalRequired');
-    expect(await admit(s, n._id, P.a!, token(1))).toMatchObject({ status: 'claimed', joinIndex: 0, rejoined: false });
-    expect(await s.session.hello(token(1))).toMatchObject({ playerId: P.a }); // valid token reconnects automatically
 
-    // The production authorizer denies everything until host authentication exists.
+    const proof = host('claimProfile', n._id, P.a, token(1));
+    expect(await s.session.claim(n._id, P.a!, token(1), proof)).toMatchObject({ status: 'claimed', joinIndex: 0, rejoined: false });
+    expect(await s.session.hello(token(1))).toMatchObject({ status: 'active', playerId: P.a }); // valid token reconnects automatically
+    // Replay of the same (already used) approval for another first claim fails.
+    expect(await s.session.claim(n._id, P.b!, token(2), proof)).toEqual({ status: 'approvalRequired', reason: 'firstClaim' });
+    // Concurrent use of ONE approval: only one claim can succeed.
+    const once = host('claimProfile', n._id, P.c, token(3));
+    const both = await Promise.all([s.session.claim(n._id, P.c!, token(3), once), s.session.claim(n._id, P.c!, token(3), once)]);
+    expect(both.map((r) => r.status).sort()).toEqual(['approvalRequired', 'claimed']);
+    // An approval can't be approved twice, and expires.
+    const req = approvals.createRequest({ action: 'claimProfile', nightId: String(n._id), playerId: P.d!, deviceTokenHash: SessionService.hash(token(4)) });
+    expect(approvals.approve(req.id)).toBeTruthy();
+    expect(approvals.approve(req.id)).toBeNull();
+    let t = 0;
+    const timed = new ApprovalService(1000, () => t);
+    const r2 = timed.createRequest({ action: 'claimProfile', nightId: String(n._id), playerId: P.d!, deviceTokenHash: SessionService.hash(token(4)) });
+    const late = timed.approve(r2.id)!;
+    t = 5000;
+    expect(await timed.verify(late, { type: 'claimProfile', nightId: String(n._id), playerId: P.d!, deviceTokenHash: SessionService.hash(token(4)) })).toBe(false);
+
+    // Where no approvals may exist, everything is denied.
     const prod = services(new DenyAllHostAuthorizer());
     await prod.night.recoverOnStartup();
-    expect(await prod.session.claim(n._id, P.b!, token(2), host('claimProfile', n._id, P.b))).toEqual({ status: 'approvalRequired', reason: 'firstClaim' });
+    expect(await prod.session.claim(n._id, P.d!, token(4), host('claimProfile', n._id, P.d, token(4)))).toEqual({ status: 'approvalRequired', reason: 'firstClaim' });
   });
 
-  it('voluntary leave: free return in the original join order; kicked from tonight: host approval needed; history kept', async () => {
+  it('partial write / lost race: an active member WITHOUT a session can only be claimed with a device-bound host approval', async () => {
+    const s = services();
+    await s.night.recoverOnStartup();
+    const n = await s.night.openNight({ isTest: false });
+    await s.night.join(n._id, P.a!, { hostApproved: true }); // joined, but the session write never happened
+    expect(await s.session.claim(n._id, P.a!, token(1))).toEqual({ status: 'approvalRequired', reason: 'firstClaim' });
+    expect(await s.session.claim(n._id, P.a!, token(1), host('claimProfile', n._id, P.a, token(2)))).toEqual({ status: 'approvalRequired', reason: 'firstClaim' }); // other device's approval
+    expect(await M.DeviceSession!.countDocuments()).toBe(0);
+    expect(await s.session.claim(n._id, P.a!, token(1), host('claimProfile', n._id, P.a, token(1)))).toMatchObject({ status: 'claimed', joinIndex: 0 });
+
+    // Two devices racing for one profile, both approved: exactly one session; the other gets nothing.
+    const [r1, r2] = await Promise.all([admit(s, n._id, P.b!, token(3)), admit(s, n._id, P.b!, token(4))]);
+    expect([r1.status, r2.status].sort()).toEqual(['claimed', 'takeoverRequired']);
+    expect(await M.DeviceSession!.countDocuments({ player: P.b })).toBe(1);
+    // A token already used by another session is refused before anything is written.
+    expect(await code(admit(s, n._id, P.c!, token(1)))).toBe('invalid');
+    expect((await M.Night!.findById(n._id).lean<{ players: unknown[] }>())!.players.map(String)).not.toContain(P.c);
+  });
+
+  it('voluntary leave: return-only credential on the original device; other devices need transfer/host; kicked → host; history kept', async () => {
     const s = services();
     await s.night.recoverOnStartup();
     const n = await s.night.openNight({ isTest: false });
     for (const [i, p] of [P.a!, P.b!, P.c!].entries()) await admit(s, n._id, p, token(i));
     await s.night.recordGame(n._id, { resultId: 'w1', gameKey: 'cah', winners: [P.b!] });
 
-    expect(await s.night.leave(n._id, P.b!)).toEqual({ sessionRevoked: true }); // voluntary
-    expect(await s.session.hello(token(1))).toBeNull(); // revoked
-    expect(await s.session.claim(n._id, P.b!, token(11))).toMatchObject({ status: 'claimed', joinIndex: 1, rejoined: true }); // no approval needed
+    // Voluntary leave → the original device keeps a RETURN-ONLY credential (no gameplay).
+    expect(await s.night.leave(n._id, P.b!)).toEqual({ sessionRevoked: false, returnCredentialKept: true });
+    expect(await s.session.hello(token(1))).toMatchObject({ status: 'returnOnly', playerId: P.b });
+    expect(await s.session.claim(n._id, P.b!, token(1))).toMatchObject({ status: 'claimed', joinIndex: 1, rejoined: true }); // same device: free return
+    expect(await s.session.hello(token(1))).toMatchObject({ status: 'active' });
 
-    expect(await s.night.leave(n._id, P.c!, { kickedTonight: true })).toEqual({ sessionRevoked: true });
-    expect(await s.session.claim(n._id, P.c!, token(12))).toEqual({ status: 'approvalRequired', reason: 'kickedTonight' });
-    expect(await s.session.claim(n._id, P.c!, token(12), host('claimProfile', n._id, P.c))).toEqual({ status: 'approvalRequired', reason: 'kickedTonight' }); // wrong action
+    // Return from ANOTHER device: transfer approved on the original device (or by the host).
+    await s.night.leave(n._id, P.b!);
+    expect(await s.session.claim(n._id, P.b!, token(11))).toEqual({ status: 'transferRequired' }); // nothing created
+    expect(await code(s.session.takeOver(n._id, P.b!, token(11), { currentDeviceToken: token(9) }))).toBe('notAuthorized');
+    expect(await s.session.takeOver(n._id, P.b!, token(11), { currentDeviceToken: token(1) })).toMatchObject({ transfer: true });
+    expect(await s.session.hello(token(1))).toBeNull(); // original credential gone
+    expect(await s.session.hello(token(11))).toMatchObject({ status: 'returnOnly' }); // still return-only until it comes back
+    expect(await s.session.claim(n._id, P.b!, token(11))).toMatchObject({ status: 'claimed', joinIndex: 1, rejoined: true });
+    await s.night.leave(n._id, P.b!);
+    expect(await s.session.takeOver(n._id, P.b!, token(21), { host: host('returnTransfer', n._id, P.b, token(21)) })).toMatchObject({ transfer: true }); // host-approved transfer
+    await s.session.claim(n._id, P.b!, token(21));
+
+    // Kicked from tonight: credential revoked; host approval (for this device + action) needed.
+    expect(await s.night.leave(n._id, P.c!, { kickedTonight: true })).toEqual({ sessionRevoked: true, returnCredentialKept: false });
+    expect(await s.session.hello(token(2))).toBeNull();
+    expect(await s.session.claim(n._id, P.c!, token(2))).toEqual({ status: 'approvalRequired', reason: 'kickedTonight' });
+    expect(await s.session.claim(n._id, P.c!, token(12), host('claimProfile', n._id, P.c, token(12)))).toEqual({ status: 'approvalRequired', reason: 'kickedTonight' }); // wrong action
     expect(await code(s.night.join(n._id, P.c!, { hostApproved: false }))).toBe('approvalRequired');
-    expect(await s.session.claim(n._id, P.c!, token(12), host('rejoinKicked', n._id, P.c))).toMatchObject({ status: 'claimed', joinIndex: 2, rejoined: true });
+    expect(await s.session.claim(n._id, P.c!, token(12), host('rejoinKicked', n._id, P.c, token(12)))).toMatchObject({ status: 'claimed', joinIndex: 2, rejoined: true });
 
     const doc = await M.Night!.findById(n._id).lean<{ players: unknown[]; departed: unknown[]; kicked: unknown[]; gamesPlayed: { winners: unknown[] }[] }>();
     expect(doc!.players.map(String)).toEqual([P.a, P.b, P.c]); // membership + join order
@@ -264,7 +317,8 @@ describe.skipIf(!mongoUp)('night and session services (isolated test database)',
 
     expect(await code(s.session.takeOver(n._id, P.a!, t2, { currentDeviceToken: t3 }))).toBe('notAuthorized'); // not the current phone
     expect(await code(s.session.takeOver(n._id, P.a!, t2, { host: { proof: 'forged' } }))).toBe('notAuthorized');
-    expect(await code(s.session.takeOver(n._id, P.a!, t2, { host: host('claimProfile', n._id, P.a) }))).toBe('notAuthorized'); // wrong action
+    expect(await code(s.session.takeOver(n._id, P.a!, t2, { host: host('claimProfile', n._id, P.a, t2) }))).toBe('notAuthorized'); // wrong action
+    expect(await code(s.session.takeOver(n._id, P.a!, t2, { host: host('takeover', n._id, P.a, t3) }))).toBe('notAuthorized'); // approval for another device
     expect(await s.session.hello(t1)).toMatchObject({ playerId: P.a }); // still the old phone
 
     await s.session.takeOver(n._id, P.a!, t2, { currentDeviceToken: t1 }); // approved by the current phone
@@ -272,16 +326,17 @@ describe.skipIf(!mongoUp)('night and session services (isolated test database)',
     expect(await s.session.hello(t2)).toMatchObject({ playerId: P.a, nightId: String(n._id) });
     expect(await code(s.session.takeOver(n._id, P.a!, t3, { currentDeviceToken: t1 }))).toBe('notAuthorized'); // a replaced phone can't approve anymore
 
-    await s.session.takeOver(n._id, P.a!, t3, { host: host('takeover', n._id, P.a) }); // old phone unavailable → host
+    await s.session.takeOver(n._id, P.a!, t3, { host: host('takeover', n._id, P.a, t3) }); // old phone unavailable → host
     expect(await s.session.hello(t2)).toBeNull();
     expect(await s.session.hello(t3)).toMatchObject({ playerId: P.a });
     expect(await M.DeviceSession!.countDocuments({ player: P.a })).toBe(1);
     const stored = await M.DeviceSession!.findOne({}).select('+tokenHash').lean<{ tokenHash: string }>();
     expect(stored!.tokenHash).not.toContain(t3);
-    expect(await code(s.session.takeOver(n._id, P.b!, t1, { currentDeviceToken: t3 }))).toBe('noSession'); // B has no session
+    expect(await code(s.session.takeOver(n._id, P.b!, t1, { currentDeviceToken: t3 }))).toBe('notMember'); // B never joined
     const prod = services(new DenyAllHostAuthorizer());
     await prod.night.recoverOnStartup();
-    expect(await code(prod.session.takeOver(n._id, P.a!, SessionService.newToken(), { host: host('takeover', n._id, P.a) }))).toBe('notAuthorized');
+    const t4 = SessionService.newToken();
+    expect(await code(prod.session.takeOver(n._id, P.a!, t4, { host: host('takeover', n._id, P.a, t4) }))).toBe('notAuthorized');
     expect(await s.session.hello('short')).toBeNull();
     await s.night.endNight(n._id);
     expect(await s.session.hello(t3)).toBeNull();

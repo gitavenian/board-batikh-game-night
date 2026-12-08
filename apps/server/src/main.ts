@@ -11,7 +11,8 @@ async function bootstrap(): Promise<void> {
   const config = app.get(AppConfigService);
   const origins = config.get('WEB_ORIGINS');
 
-  app.enableCors({ origin: origins });
+  // Credentials are allowed only for the configured origins (host cookie); every other origin is refused.
+  app.enableCors({ origin: origins, credentials: true });
   app.useWebSocketAdapter(new CorsIoAdapter(app, origins));
   app.enableShutdownHooks();
 

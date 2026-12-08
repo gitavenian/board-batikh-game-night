@@ -13,6 +13,7 @@ export const REJECTION_CODES = [
   'invalidPayload',
   'alreadyTaken',
   'noActiveGame',
+  'rateLimited',
 ] as const;
 export type RejectionCode = (typeof REJECTION_CODES)[number];
 

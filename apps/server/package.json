@@ -15,6 +15,7 @@
     "import:players": "tsx --tsconfig tsconfig.json scripts/import-players.ts",
     "import:games": "tsx --tsconfig tsconfig.json scripts/import-games.ts",
     "import:content": "tsx --tsconfig tsconfig.json scripts/import-content.ts",
+    "host:passphrase": "tsx --tsconfig tsconfig.json scripts/host-passphrase.ts",
     "import:meme-photos": "tsx --tsconfig tsconfig.json scripts/import-meme-photos.ts",
     "seed:synthetic": "tsx --tsconfig tsconfig.json scripts/seed-synthetic.ts",
     "make:synthetic-workbook": "tsx --tsconfig tsconfig.json scripts/make-synthetic-workbook.ts"

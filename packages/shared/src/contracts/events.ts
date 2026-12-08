@@ -11,6 +11,18 @@ export const SERVER_EVENTS = {
   replaced: 'replaced',
   removed: 'removed',
   pong: 'pong',
+  /** Who this device is now: anonymous / active player / return-only (voluntary leaver). */
+  identity: 'identity',
+  /** Claim waiting for laptop approval (first claim, kicked return, return from another device). */
+  claimPending: 'claimPending',
+  claimRejected: 'claimRejected',
+  /** The player is on another device: ask "Take over?" (or a transfer for a voluntary leaver). */
+  takeoverRequired: 'takeoverRequired',
+  transferRequired: 'transferRequired',
+  /** Sent to the currently authorized device: another device asks to take over. */
+  takeoverRequest: 'takeoverRequest',
+  /** Laptop only: pending approvals + public night state. */
+  hostView: 'hostView',
 } as const;
 
 /** Phones: joining & identity */
@@ -22,6 +34,9 @@ export const IDENTITY_EVENTS = {
   newPlayer: 'newPlayer',
   rename: 'rename',
   leaveNight: 'leaveNight',
+  /** Current device approves / rejects a take-over or return transfer. */
+  approveTakeover: 'approveTakeover',
+  rejectTakeover: 'rejectTakeover',
 } as const;
 
 /** Any phone: lobby, menu & setup */
@@ -39,7 +54,9 @@ export const LOBBY_EVENTS = {
 /** Laptop only (/host + ⚙️) */
 export const HOST_EVENTS = {
   hostHello: 'hostHello',
+  openNight: 'openNight',
   approvePlayer: 'approvePlayer',
+  rejectPlayer: 'rejectPlayer',
   pause: 'pause',
   skipRound: 'skipRound',
   kick: 'kick',
