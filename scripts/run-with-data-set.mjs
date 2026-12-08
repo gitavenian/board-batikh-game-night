@@ -19,10 +19,16 @@ if (process.env.MONGODB_TEST_DB || process.env.VITEST) {
   process.exit(2);
 }
 
-const label = dataSet === 'real' ? 'REAL data → board_batikh' : 'SYNTHETIC data → board_batikh_dev';
-console.log(`▶ DATA_SET=${dataSet} (${label}) — ${command.join(' ')}`);
+// The arguments are joined into one shell command line: quote every argument that contains spaces or
+// shell characters, so a folder path containing spaces stays ONE argument (fixed 2026-12-08).
+// Arguments that are already wrapped in double quotes are passed through unchanged.
+const quote = (arg) => (/^[\w@%+=:,./\\-]+$/.test(arg) || /^".*"$/s.test(arg) ? arg : `"${arg.replace(/"/g, '\\"')}"`);
+const commandLine = command.map(quote).join(' ');
 
-const child = spawn(command.join(' '), {
+const label = dataSet === 'real' ? 'REAL data → board_batikh' : 'SYNTHETIC data → board_batikh_dev';
+console.log(`▶ DATA_SET=${dataSet} (${label}) — ${commandLine}`);
+
+const child = spawn(commandLine, {
   stdio: 'inherit',
   shell: true,
   env: { ...process.env, DATA_SET: dataSet },

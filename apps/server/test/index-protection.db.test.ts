@@ -12,8 +12,8 @@ import { dropAndClose, openTestConnection, TEST_SERVER_URI } from './helpers/mon
  * Connections here use autoIndex/autoCreate OFF so nothing is built behind our back.
  */
 const mongoUp = inject('mongoAvailable');
-const REQUIRED = 17; // 14 + photos.sha256 (non-unique) + players.key (unique, partial) + settings.key (unique)
-const UNIQUE = 11;
+const REQUIRED = 23; // 17 + restrictions (key unique, kind+card) + playthroughs (game+startedAt, night+game) + cardshowns (playthrough+card unique) + cardnamehistories (card unique) — 2026-12-08
+const UNIQUE = 14;
 
 const opened: Connection[] = [];
 async function freshDb(): Promise<Connection> {
@@ -28,7 +28,7 @@ afterAll(async () => {
 });
 
 describe.skipIf(!mongoUp)('index verification + db:indexes logic', () => {
-  it('reads the 17 required indexes (11 unique) from the schemas', async () => {
+  it('reads the 23 required indexes (14 unique) from the schemas', async () => {
     const conn = await freshDb();
     const required = requiredIndexes(conn);
     expect(required).toHaveLength(REQUIRED);

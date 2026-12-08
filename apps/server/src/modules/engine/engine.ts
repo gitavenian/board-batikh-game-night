@@ -1,4 +1,5 @@
 import type { DisconnectChoice, EndGameMode, KickScope, RejectionCode } from '@board-batikh/shared';
+import type { ContentSnapshot } from '../selection/types';
 import type { GameContext, GameModule, PhaseInfo, SubmissionEntry } from './contract';
 import { shuffle, type Rng } from './random';
 import type { SettingsValues } from './settings';
@@ -97,6 +98,8 @@ export type EngineCommand =
 export interface EngineDeps {
   now: number;
   rng: Rng;
+  /** Server-only content snapshot (rebuilt from the database after a crash; the deck state lives in the game state). */
+  content?: ContentSnapshot;
 }
 
 export type EngineEffect = { type: 'removeFromNight'; playerId: string } | { type: 'gameFinished'; finished: FinishedInfo };
@@ -121,7 +124,7 @@ export function createLiveGame<S>(
   },
   deps: EngineDeps,
 ): LiveGame<S> {
-  const ctx: GameContext = { now: deps.now, rng: deps.rng, settings: input.settings, players: input.players, joinOrder: input.joinOrder };
+  const ctx: GameContext = { now: deps.now, rng: deps.rng, settings: input.settings, players: input.players, joinOrder: input.joinOrder, ...(deps.content ? { content: deps.content } : {}) };
   const state = module.setup({ ...ctx, starter: input.starter });
   const scores = Object.fromEntries(module.scoreKeys(state).map((key) => [key, 0]));
   const live: LiveGame<S> = {
@@ -170,7 +173,7 @@ export function activePlayers(live: LiveGame): string[] {
 }
 
 function contextOf(live: LiveGame, deps: EngineDeps): GameContext {
-  return { now: deps.now, rng: deps.rng, settings: live.settings, players: activePlayers(live), joinOrder: live.joinOrder };
+  return { now: deps.now, rng: deps.rng, settings: live.settings, players: activePlayers(live), joinOrder: live.joinOrder, ...(deps.content ? { content: deps.content } : {}) };
 }
 
 /** Submitters who still count for "everyone submitted" (not excluded, not absent). */

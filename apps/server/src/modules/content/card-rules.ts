@@ -69,6 +69,11 @@ export function fieldsOf(game: GameKey, cardType: string): CardField[] {
   return rule ? [...rule.required, ...(rule.optional ?? [])] : [];
 }
 
+/** Fields of a card type that may contain {player} templates. Empty for unknown types. */
+export function templatedFieldsOf(game: GameKey, cardType: string): CardField[] {
+  return [...(RULES[`${game}:${cardType}`]?.templated ?? [])];
+}
+
 /** Tone marks a card type requires, or null when it has no tone. */
 export function tonesOf(game: GameKey, cardType: string): readonly Tone[] | null {
   return RULES[`${game}:${cardType}`]?.tones ?? null;

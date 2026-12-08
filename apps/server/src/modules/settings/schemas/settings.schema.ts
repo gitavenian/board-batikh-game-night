@@ -16,6 +16,12 @@ export const SettingsSchema = new Schema(
     key: { type: String, enum: [GLOBAL_SETTINGS_KEY], required: true, default: GLOBAL_SETTINGS_KEY, unique: true },
     championSticker: { type: Schema.Types.ObjectId, ref: 'Photo', default: null },
     championStickerChangedAt: { type: Date, default: null },
+    /**
+     * Avoid repeating cards shown in the last N playthroughs of the same mini-game (approved
+     * 2026-12-08: default 3, configurable; 0 = only the no-repeat-within-a-playthrough rule).
+     * Absent in older records → the default applies on read; nothing is written.
+     */
+    repetitionAvoidPlaythroughs: { type: Number, default: 3, min: 0, max: 20, validate: { validator: Number.isInteger, message: 'must be a whole number' } },
   },
   { timestamps: true, collection: SETTINGS_COLLECTION },
 );

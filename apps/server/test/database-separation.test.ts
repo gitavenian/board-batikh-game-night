@@ -111,6 +111,15 @@ describe('run-with-data-set launcher (pnpm dev:real / start:real / db:indexes:re
     return env;
   };
 
+  it('keeps an argument containing spaces as ONE argument (e.g. a backup folder path)', () => {
+    const run = spawnSync(process.execPath, [launcher, 'synthetic', 'node', '-e', '"console.log(JSON.stringify(process.argv.slice(1)))"', 'C:/synthetic folder/with spaces', 'plain'], {
+      env: cleanEnv(),
+      encoding: 'utf8',
+    });
+    expect(run.status).toBe(0);
+    expect(run.stdout).toContain('["C:/synthetic folder/with spaces","plain"]');
+  });
+
   it('sets DATA_SET for the child command only', () => {
     const run = spawnSync(process.execPath, [launcher, 'real', 'node', '-e', '"console.log(\'child sees DATA_SET=\'+process.env.DATA_SET)"'], {
       env: cleanEnv(),

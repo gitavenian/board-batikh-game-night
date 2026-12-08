@@ -31,7 +31,13 @@
     "host:passphrase": "pnpm --filter @board-batikh/server host:passphrase",
     "import:meme-photos": "pnpm --filter @board-batikh/server import:meme-photos",
     "import:meme-photos:real": "node scripts/run-with-data-set.mjs real pnpm --filter @board-batikh/server import:meme-photos",
-    "seed:synthetic": "pnpm build:shared && pnpm --filter @board-batikh/server seed:synthetic"
+    "seed:synthetic": "pnpm build:shared && pnpm --filter @board-batikh/server seed:synthetic",
+    "db:backup": "pnpm --filter @board-batikh/server db:backup",
+    "db:backup:real": "node scripts/run-with-data-set.mjs real pnpm --filter @board-batikh/server db:backup",
+    "seen:admin": "pnpm --filter @board-batikh/server seen:admin",
+    "seen:admin:real": "node scripts/run-with-data-set.mjs real pnpm --filter @board-batikh/server seen:admin",
+    "import:restrictions": "pnpm --filter @board-batikh/server import:restrictions",
+    "import:restrictions:real": "node scripts/run-with-data-set.mjs real pnpm --filter @board-batikh/server import:restrictions"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

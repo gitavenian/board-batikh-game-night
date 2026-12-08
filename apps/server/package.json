@@ -18,7 +18,10 @@
     "host:passphrase": "tsx --tsconfig tsconfig.json scripts/host-passphrase.ts",
     "import:meme-photos": "tsx --tsconfig tsconfig.json scripts/import-meme-photos.ts",
     "seed:synthetic": "tsx --tsconfig tsconfig.json scripts/seed-synthetic.ts",
-    "make:synthetic-workbook": "tsx --tsconfig tsconfig.json scripts/make-synthetic-workbook.ts"
+    "make:synthetic-workbook": "tsx --tsconfig tsconfig.json scripts/make-synthetic-workbook.ts",
+    "db:backup": "tsx --tsconfig tsconfig.json scripts/db-backup.ts",
+    "seen:admin": "tsx --tsconfig tsconfig.json scripts/seen-admin.ts",
+    "import:restrictions": "tsx --tsconfig tsconfig.json scripts/import-restrictions.ts"
   },
   "dependencies": {
     "@board-batikh/shared": "workspace:*",

@@ -1,4 +1,5 @@
 import type { DisconnectChoice, GameKey, RejectionCode } from '@board-batikh/shared';
+import type { ContentSnapshot } from '../selection/types';
 import type { Rng } from './random';
 import type { SettingsSpec, SettingsValues } from './settings';
 import type { TimerSetting } from './timer';
@@ -17,6 +18,12 @@ export interface GameContext {
   players: readonly string[];
   /** Full join order tonight (for passing roles on). */
   joinOrder: readonly string[];
+  /**
+   * Server-only content snapshot for this playthrough (shared content selection, 2026-12-08).
+   * Modules draw from it with the pure deck functions and keep the DeckState in their own state.
+   * Absent for games without content (Hues) and in engine tests that need none.
+   */
+  content?: ContentSnapshot;
 }
 
 export interface SetupContext extends GameContext {
