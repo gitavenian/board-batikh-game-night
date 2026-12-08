@@ -65,6 +65,16 @@ describe('validateCardFields', () => {
 
   it('warm-up target must be 0–100', () => {
     expect(fields(validateCardFields('wavelength', 'warmup', { leftEnd: 'a', rightEnd: 'b', clue: 'c', targetPercent: 120 }))).toContain('targetPercent');
+    expect(fields(validateCardFields('wavelength', 'warmup', { leftEnd: 'a', rightEnd: 'b', clue: 'c', targetPercent: -1 }))).toContain('targetPercent');
+  });
+
+  it('warm-up target must be a whole number (0 and 100 allowed)', () => {
+    const warm = (targetPercent: number) => fields(validateCardFields('wavelength', 'warmup', { leftEnd: 'a', rightEnd: 'b', clue: 'c', targetPercent }));
+    expect(warm(35.5)).toContain('targetPercent');
+    expect(warm(Number.NaN)).toContain('targetPercent');
+    expect(warm(0)).toEqual([]);
+    expect(warm(100)).toEqual([]);
+    expect(warm(42)).toEqual([]);
   });
 
   it('fill timing only on hand cards', () => {

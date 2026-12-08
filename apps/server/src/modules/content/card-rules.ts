@@ -146,8 +146,9 @@ export function validateCardFields(game: GameKey, cardType: string, card: CardFi
 
   if (cardType === 'warmup' && card.targetPercent != null) {
     const t = card.targetPercent;
-    if (typeof t !== 'number' || Number.isNaN(t) || t < 0 || t > 100) {
-      issues.push({ field: 'targetPercent', message: 'targetPercent must be between 0 and 100' });
+    // Fixed target position: a whole number from 0 to 100 (decided 2026-12-08).
+    if (typeof t !== 'number' || !Number.isInteger(t) || t < 0 || t > 100) {
+      issues.push({ field: 'targetPercent', message: 'targetPercent must be a whole number between 0 and 100' });
     }
   }
 

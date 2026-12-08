@@ -412,4 +412,52 @@ describe('Quiplash + Sounds Fishy compatibility (approved 2026-12-08)', () => {
     expect(p.skippedSheets).toEqual([{ sheet: 'Credits & legend', rows: 1 }]); // editorial research not imported
     expect(p.warnings.join()).not.toMatch(/unknown column/);
   });
+
+  it('Wavelength layout: independent Arabic endpoints + clue on the ENGLISH card, whole-number text targets, templates only in spectrums', async () => {
+    const EN = 'Wavelength - English - Synthetic';
+    const AR = 'Wavelength - Arabic - Synthetic';
+    const HY = 'Wavelength - Western Armenian - Synthetic';
+    const p = await preview(
+      {
+        Packs: [
+          ['Pack', 'Game', 'Language', 'Style', 'On', 'Credit'],
+          [EN, 'Wavelength', 'English', 'General', 'true', 'Synthetic credit'],
+          [AR, 'Wavelength', 'Arabic', 'General', 'true', 'Synthetic credit'],
+          [HY, 'Wavelength', 'Western Armenian', 'General', 'true', 'Synthetic credit'],
+        ],
+        Spectrums: [
+          ['Card ID', 'Pack', 'Left end', 'Right end', 'Arabic left end', 'Arabic right end', 'On', 'Created date'],
+          ['SW-S-EN901', EN, 'Synthetic cold', 'Synthetic hot', 'بارد', 'حار', 'true', '2026-12-08'],
+          ['SW-S-EN902', EN, 'Not {player}', 'Very {player:him|her}', 'ليس {player}', 'جداً {player}', 'true', '2026-12-08'],
+          ['SW-S-AR901', AR, 'يسار', 'يمين', '', '', 'true', '2026-12-08'],
+          ['SW-S-HY901', HY, 'Synthetic left', 'Synthetic right', '', '', 'false', '2026-12-08'],
+        ],
+        'Warm-up cards': [
+          ['Card ID', 'Pack', 'Left end', 'Right end', 'Clue', 'Target position (%)', 'Arabic left end', 'Arabic right end', 'Arabic clue', 'On', 'Created date'],
+          ['SW-W-EN901', EN, 'Synthetic small', 'Synthetic big', 'Synthetic clue', '72', 'صغير', 'كبير', 'دليل', 'true', '2026-12-08'],
+          ['SW-W-EN902', EN, 'Synthetic small', 'Synthetic big', 'Synthetic clue', '0', '', '', '', 'true', '2026-12-08'],
+          ['SW-W-EN903', EN, 'Synthetic small', 'Synthetic big', 'Synthetic clue', '35.5', '', '', '', 'true', '2026-12-08'],
+          ['SW-W-AR901', AR, 'صغير', 'كبير', 'دليل', '100', '', '', '', 'true', '2026-12-08'],
+          ['SW-W-EN904', EN, 'Synthetic small', 'Synthetic big', 'Clue for {player}', '50', '', '', '', 'true', '2026-12-08'],
+        ],
+        'Credits & legend': [['Item', 'Value'], ['Synthetic item', 'Synthetic value']],
+      },
+      EMPTY,
+      'wavelength',
+    );
+    const by = (id: string) => p.cards.find((c) => c.cardId === id)!;
+    expect(p.packs.map((x) => x.name)).toContain('Wavelength - Armenian - Synthetic'); // Western Armenian naming normalized
+    expect(by('SW-S-HY901')).toMatchObject({ pack: 'Wavelength - Armenian - Synthetic', data: { enabled: false } });
+    expect(by('SW-S-EN901')).toMatchObject({ status: 'new', cardType: 'spectrum', createdAt: '2026-12-08T00:00:00.000Z', data: { leftEnd: 'Synthetic cold', rightEnd: 'Synthetic hot', translationAr: { leftEnd: 'بارد', rightEnd: 'حار' } } });
+    expect(by('SW-S-EN902').issues).toEqual([]); // placeholders + gender switch allowed in spectrum ends
+    expect(by('SW-S-AR901').data.translationAr).toBeUndefined();
+    expect(by('SW-W-EN901')).toMatchObject({ cardType: 'warmup', data: { targetPercent: 72, translationAr: { leftEnd: 'صغير', rightEnd: 'كبير', clue: 'دليل' } } });
+    expect(by('SW-W-EN902').data.targetPercent).toBe(0);
+    expect(by('SW-W-AR901').data.targetPercent).toBe(100);
+    expect(by('SW-W-EN903').issues.join()).toMatch(/whole number/);
+    expect(by('SW-W-EN904').issues.join()).toMatch(/placeholders are not allowed/);
+    expect(p.cards).toHaveLength(9); // translations never become extra cards
+    expect(p.skippedSheets).toEqual([{ sheet: 'Credits & legend', rows: 1 }]);
+    expect(p.warnings.join()).not.toMatch(/unknown column/);
+  });
 });
