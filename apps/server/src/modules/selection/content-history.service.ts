@@ -27,8 +27,9 @@ export class ContentHistoryService {
     private readonly tracking: TrackingService,
   ) {}
 
-  async startPlaythrough(input: { game: GameKey; night: string; players: string[] }): Promise<string> {
-    const doc = await this.playthroughs.create({ game: input.game, night: oid(input.night), players: input.players.map(oid) });
+  /** The id may be pre-allocated (the snapshot is built before the playthrough is recorded). */
+  async startPlaythrough(input: { game: GameKey; night: string; players: string[]; id?: string }): Promise<string> {
+    const doc = await this.playthroughs.create({ ...(input.id ? { _id: oid(input.id) } : {}), game: input.game, night: oid(input.night), players: input.players.map(oid) });
     return String(doc._id);
   }
 

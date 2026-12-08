@@ -1,0 +1,46 @@
+import { Module, type OnModuleDestroy, Inject, Injectable } from '@nestjs/common';
+import { getModelToken } from '@nestjs/mongoose';
+import type { Model } from 'mongoose';
+import { systemClock } from '../engine/clock';
+import { cryptoRng } from '../engine/random';
+import { NightModule } from '../night/night.module';
+import { NightService } from '../night/night.service';
+import { LIVE_STATE_MODEL, type LiveStateDoc } from '../night/schemas/live-state.schema';
+import { NIGHT_MODEL } from '../night/schemas/night.schema';
+import { ContentHistoryService } from '../selection/content-history.service';
+import { ContentSnapshotService } from '../selection/content-snapshot.service';
+import { SelectionModule } from '../selection/selection.module';
+import { GameRunner, realTimers } from './game-runner';
+import { PresenceService } from './presence.service';
+
+/** Registered game modules. Empty until the individual games are implemented (not part of this milestone). */
+export const GAME_MODULES = Symbol('GAME_MODULES');
+
+@Injectable()
+class GameRunnerShutdown implements OnModuleDestroy {
+  constructor(@Inject(GameRunner) private readonly runner: GameRunner) {}
+  onModuleDestroy(): void {
+    this.runner.dispose();
+  }
+}
+
+/**
+ * Shared gameplay infrastructure: lobby readiness, presence and the game runner. No controllers or
+ * socket handlers yet (engine ↔ realtime wiring comes with the first game / frontend milestone).
+ */
+@Module({
+  imports: [NightModule, SelectionModule],
+  providers: [
+    PresenceService,
+    { provide: GAME_MODULES, useValue: [] },
+    {
+      provide: GameRunner,
+      inject: [getModelToken(LIVE_STATE_MODEL), getModelToken(NIGHT_MODEL), NightService, ContentSnapshotService, ContentHistoryService, PresenceService, GAME_MODULES],
+      useFactory: (liveStates: Model<LiveStateDoc>, nights: Model<unknown>, night: NightService, snapshots: ContentSnapshotService, history: ContentHistoryService, presence: PresenceService, modules: []) =>
+        new GameRunner({ liveStates, nights, night, snapshots, history, presence, modules, clock: systemClock, rng: cryptoRng, timers: realTimers }),
+    },
+    GameRunnerShutdown,
+  ],
+  exports: [PresenceService, GameRunner],
+})
+export class GameplayModule {}

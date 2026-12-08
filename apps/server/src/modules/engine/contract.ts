@@ -1,5 +1,5 @@
 import type { DisconnectChoice, GameKey, RejectionCode } from '@board-batikh/shared';
-import type { ContentSnapshot } from '../selection/types';
+import type { ContentSnapshot, DeckState } from '../selection/types';
 import type { Rng } from './random';
 import type { SettingsSpec, SettingsValues } from './settings';
 import type { TimerSetting } from './timer';
@@ -93,4 +93,20 @@ export interface GameModule<S = unknown> {
   playerView(state: S, playerId: string): unknown;
   /** Admin player's extras (e.g. Herd merge check). */
   adminExtras?(state: S, playerId: string): unknown;
+  /**
+   * Shared content selection (approved 2026-12-08, decision 4): true when NO valid round can proceed
+   * with the eligible content (the deck returned `exhausted` and the game cannot offer fewer
+   * choices). The engine then pauses for the authenticated laptop host's decision (⚙️ Skip round
+   * = try a fresh card, or End game). Games without content omit it.
+   */
+  contentExhausted?(state: S): boolean;
+  /** The game's content deck state (persisted to the repetition/Seen/Asked history after every save). */
+  deck?(state: S): DeckState | null;
+  /**
+   * Setup eligibility checked before Start (e.g. Wavelength: ≥1 warm-up + enough spectrums for the
+   * option count). Returns a generic code — never a restriction reason.
+   */
+  checkSetup?(ctx: SetupContext): RejectionCode | null;
+  /** Team games (Wavelength): the winning team's name for the night history. */
+  teamName?(state: S, winners: readonly string[]): string | null;
 }

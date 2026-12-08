@@ -9,9 +9,10 @@ import { NightModule } from './modules/night/night.module';
 import { PhotosModule } from './modules/photos/photos.module';
 import { RealtimeModule } from './modules/realtime/realtime.module';
 import { SelectionModule } from './modules/selection/selection.module';
+import { GameplayModule } from './modules/gameplay/gameplay.module';
 
 @Module({
-  imports: [AppConfigModule, PhotosModule, DatabaseModule, ModelsModule, ContentModule, AuthModule, NightModule, SelectionModule, RealtimeModule],
+  imports: [AppConfigModule, PhotosModule, DatabaseModule, ModelsModule, ContentModule, AuthModule, NightModule, SelectionModule, GameplayModule, RealtimeModule],
   controllers: [HealthController],
 })
 export class AppModule {}

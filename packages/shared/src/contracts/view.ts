@@ -8,7 +8,8 @@ export type ViewAudience = (typeof VIEW_AUDIENCES)[number];
 /** Shared overlay state shown on top of any game (pause / disconnect / countdown). */
 export type OverlayView =
   | { kind: 'none' }
-  | { kind: 'paused'; reason: 'host' | 'settingsOpen' | 'crashRecovery' }
+  /** contentExhausted: no valid round can proceed — only the laptop host can continue (skip round / end game). */
+  | { kind: 'paused'; reason: 'host' | 'settingsOpen' | 'crashRecovery' | 'contentExhausted' }
   | {
       kind: 'disconnected';
       playerId: string;

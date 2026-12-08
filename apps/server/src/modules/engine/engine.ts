@@ -26,7 +26,20 @@ export interface EngineSettings {
 
 export const DEFAULT_ENGINE_SETTINGS: EngineSettings = { allowEdits: false, countdownMs: 3000, addTimeMs: 30_000 };
 
-export type PauseReason = 'host' | 'settingsOpen' | 'crashRecovery' | 'disconnect';
+/**
+ * contentExhausted (approved 2026-12-08): no valid round can proceed with the eligible content.
+ * Only the laptop host continues it (⚙️ Skip round = fresh attempt, or End game); phones cannot Resume
+ * while the game still reports exhaustion.
+ */
+export type PauseReason = 'host' | 'settingsOpen' | 'crashRecovery' | 'disconnect' | 'contentExhausted';
+
+/** Server-only facts about this playthrough, kept with the saved game (crash recovery rebuilds content from them). */
+export interface GameMeta {
+  night: string;
+  playthrough: string;
+  /** Selected packs (content games), as validated at setup. */
+  packs?: { pack: string; tones?: string[] }[];
+}
 
 export interface DisconnectPopup {
   playerId: string;
@@ -67,6 +80,8 @@ export interface LiveGame<S = unknown> {
   /** Disconnected with "continue with timeout rules" — still in the game, timeout rules apply. */
   absent: string[];
   finished: FinishedInfo | null;
+  /** Night + playthrough (+ packs) — absent in engine-only tests. */
+  meta?: GameMeta;
   updatedAt: number;
   version: number;
 }
@@ -74,15 +89,19 @@ export interface LiveGame<S = unknown> {
 /** host = laptop /host + ⚙️; player = a phone; system = the server itself (ticks, connection events). */
 export type Actor = { kind: 'host' } | { kind: 'player'; playerId: string } | { kind: 'system' };
 
+/**
+ * `phaseId` (optional on phase-bound phone commands): the phase the phone was looking at. When it no
+ * longer matches, the command is refused as `stalePhase` (double taps, slow networks, old screens).
+ */
 export type EngineCommand =
   | { type: 'pause'; reason?: 'host' | 'settingsOpen' }
   | { type: 'resume' }
-  | { type: 'draft'; payload: unknown }
-  | { type: 'submit'; payload: unknown }
-  | { type: 'edit' }
-  | { type: 'addTime' }
-  | { type: 'next' }
-  | { type: 'gameAction'; action: unknown }
+  | { type: 'draft'; payload: unknown; phaseId?: string }
+  | { type: 'submit'; payload: unknown; phaseId?: string }
+  | { type: 'edit'; phaseId?: string }
+  | { type: 'addTime'; phaseId?: string }
+  | { type: 'next'; phaseId?: string }
+  | { type: 'gameAction'; action: unknown; phaseId?: string }
   | { type: 'disconnectChoice'; choice: DisconnectChoice }
   | { type: 'editScore'; scoreKey: string; delta: number }
   | { type: 'skipRound' }
@@ -121,6 +140,7 @@ export function createLiveGame<S>(
     starter: string | null;
     settings: SettingsValues;
     engine?: Partial<EngineSettings>;
+    meta?: GameMeta;
   },
   deps: EngineDeps,
 ): LiveGame<S> {
@@ -148,10 +168,13 @@ export function createLiveGame<S>(
     excluded: [],
     absent: [],
     finished: null,
+    ...(input.meta ? { meta: input.meta } : {}),
     updatedAt: deps.now,
     version: 0,
   };
-  return enterPhase(module, live, deps.now, true);
+  enterPhase(module, live, deps.now, true);
+  checkExhausted(module, live, deps.now);
+  return live;
 }
 
 // ============================================================================ helpers
@@ -233,7 +256,14 @@ function applyGameResult<S>(
   for (const [key, delta] of Object.entries(result.awards ?? {})) live.scores[key] = (live.scores[key] ?? 0) + delta;
   checkWinner(module, live, effects);
   enterPhase(module, live, now);
+  checkExhausted(module, live, now);
   maybeStartCountdown(module, live, now);
+}
+
+/** Content exhaustion → pause for the laptop host (never silently continues, never relaxes rules). */
+function checkExhausted<S>(module: GameModule<S>, live: LiveGame<S>, now: number): void {
+  if (live.finished || !module.contentExhausted?.(live.state)) return;
+  if (live.paused?.reason !== 'contentExhausted') pause(live, 'contentExhausted', now);
 }
 
 /** Ends the phase: drafts are auto-submitted on timeout; anonymous entries are shuffled. */
@@ -269,16 +299,23 @@ function removePlayer<S>(module: GameModule<S>, live: LiveGame<S>, playerId: str
   live.state = module.onPlayerLeft(live.state, playerId, mode, contextOf(live, deps));
   if (module.phase(live.state).id !== before) enterPhase(module, live, deps.now);
   checkWinner(module, live, effects);
+  checkExhausted(module, live, deps.now);
   maybeStartCountdown(module, live, deps.now);
 }
 
 function pause(live: LiveGame, reason: PauseReason, now: number): void {
-  live.countdown = null; // a countdown never survives a pause (restarts after Resume if still valid)
+  // Approved 2026-12-08: a pause cancels any countdown. The all-submitted countdown restarts on Resume
+  // (maybeStartCountdown); a Next countdown must be requested again.
+  live.countdown = null;
   live.timer = pauseTimer(live.timer, now);
   live.paused = { reason };
 }
 
 function unpause<S>(module: GameModule<S>, live: LiveGame<S>, now: number): void {
+  if (module.contentExhausted?.(live.state)) {
+    live.paused = { reason: 'contentExhausted' }; // no path around the host's decision
+    return;
+  }
   live.paused = null;
   live.timer = resumeTimer(live.timer, now);
   maybeStartCountdown(module, live, now);
@@ -300,11 +337,18 @@ export function dispatch<S>(module: GameModule<S>, current: LiveGame<S>, actor: 
   }
   if (current.finished && command.type !== 'tick') return reject('noActiveGame');
 
+  // Phone commands tied to a phase: refuse ones meant for a phase that already ended.
+  const expectedPhase = (command as { phaseId?: unknown }).phaseId;
+  if (expectedPhase !== undefined && expectedPhase !== current.phaseId) return reject('stalePhase');
+
   const live = clone(current);
   const effects: EngineEffect[] = [];
   const now = deps.now;
   const playerId = actor.kind === 'player' ? actor.playerId : null;
   const info = module.phase(live.state);
+  // The server's deadline is final: once the phase timer has run out, nothing more is accepted
+  // for this phase — the pending tick closes it (drafts already saved are auto-submitted).
+  const timeUp = isExpired(live.timer, now) && !live.countdown;
 
   switch (command.type) {
     case 'tick': {
@@ -336,11 +380,13 @@ export function dispatch<S>(module: GameModule<S>, current: LiveGame<S>, actor: 
     case 'resume': {
       if (!live.paused) return reject('notAllowed');
       if (live.disconnects.length > 0) return reject('notAllowed'); // the disconnect popup needs a choice
+      if (live.paused.reason === 'contentExhausted') return reject('contentExhausted'); // laptop host decides
       unpause(module, live, now);
       break;
     }
 
     case 'draft': {
+      if (timeUp) return reject('timeUp');
       if (!info.submitters.includes(playerId!)) return reject('wrongPhase');
       if (playerId! in live.submissions) return reject('alreadySubmitted');
       live.drafts[playerId!] = command.payload;
@@ -353,6 +399,7 @@ export function dispatch<S>(module: GameModule<S>, current: LiveGame<S>, actor: 
       if (!info.submitters.includes(playerId!)) return reject('notYourTurn');
       if (playerId! in live.submissions) return reject('alreadySubmitted');
       if (live.countdown) return reject('wrongPhase');
+      if (timeUp) return reject('timeUp');
       const invalid = module.validateSubmission(live.state, playerId!, command.payload);
       if (invalid) return reject(invalid);
       live.submissions = sortedRecord({ ...live.submissions, [playerId!]: command.payload });
@@ -367,6 +414,7 @@ export function dispatch<S>(module: GameModule<S>, current: LiveGame<S>, actor: 
       if (!live.engine.allowEdits) return reject('editNotAllowed');
       if (!(playerId! in live.submissions)) return reject('wrongPhase');
       if (live.countdown || allSubmitted(live, info)) return reject('editNotAllowed'); // everyone's in
+      if (timeUp) return reject('timeUp');
       const left = remainingMs(live.timer, now);
       if (left !== null && left <= 0) return reject('editNotAllowed');
       live.drafts[playerId!] = live.submissions[playerId!];
@@ -415,7 +463,8 @@ export function dispatch<S>(module: GameModule<S>, current: LiveGame<S>, actor: 
       live.absent = live.absent.filter((p) => p !== id); // "timeout rules" players rejoin immediately
       if (hadPopup) {
         live.disconnects = live.disconnects.filter((d) => d.playerId !== id);
-        // PROVISIONAL: the game stays paused until someone taps Resume (see CODE_PROGRESS.md).
+        // Approved 2026-12-08: the popup is resolved once every missing player is back, but the game
+        // stays paused until someone taps Resume.
         if (live.disconnects.length === 0 && live.paused?.reason === 'disconnect') live.paused = { reason: 'host' };
       }
       break;
@@ -438,6 +487,7 @@ export function dispatch<S>(module: GameModule<S>, current: LiveGame<S>, actor: 
         const before = module.phase(live.state).id;
         live.state = module.onPlayerLeft(live.state, popup.playerId, 'timeoutRules', contextOf(live, deps));
         if (module.phase(live.state).id !== before) enterPhase(module, live, now);
+        checkExhausted(module, live, now);
       }
       if (live.disconnects.length === 0 && !live.finished) unpause(module, live, now); // "continue"
       break;
@@ -467,6 +517,10 @@ export function dispatch<S>(module: GameModule<S>, current: LiveGame<S>, actor: 
     case 'skipRound': {
       live.state = module.skipRound(live.state, contextOf(live, deps));
       enterPhase(module, live, now, true);
+      if (live.paused?.reason === 'contentExhausted' && !module.contentExhausted?.(live.state)) {
+        live.paused = { reason: 'host' }; // a fresh round is possible again: anyone may Resume
+      }
+      checkExhausted(module, live, now);
       break;
     }
 
@@ -477,7 +531,8 @@ export function dispatch<S>(module: GameModule<S>, current: LiveGame<S>, actor: 
         const values = Object.values(live.scores);
         const best = values.length ? Math.max(...values) : 0;
         const leaders = Object.keys(live.scores).filter((k) => live.scores[k] === best);
-        // PROVISIONAL: tied leaders all win (shared win), see CODE_PROGRESS.md.
+        // Approved 2026-12-08: "Leader wins" gives tied leaders a shared win (normal completion uses
+        // each game's own tiebreaker rules via checkWinner).
         const winners = [...new Set(leaders.flatMap((k) => module.membersOf(live.state, k)))];
         finish(live, { winners, cancelled: false, reason: 'leaderWins' }, effects);
       }

@@ -14,6 +14,14 @@ export const REJECTION_CODES = [
   'alreadyTaken',
   'noActiveGame',
   'rateLimited',
+  /** The command was meant for a phase that has already ended (double tap, slow network). */
+  'stalePhase',
+  /** The phase timer already ran out; the server is closing the phase. */
+  'timeUp',
+  /** Start: not every lobby player is connected yet (use Start now to start with those present). */
+  'waitingForPlayers',
+  /** No valid round can proceed with the eligible content — the laptop host decides (skip round / end game). */
+  'contentExhausted',
 ] as const;
 export type RejectionCode = (typeof REJECTION_CODES)[number];
 

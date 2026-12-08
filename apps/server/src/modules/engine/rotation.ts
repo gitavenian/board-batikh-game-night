@@ -22,7 +22,7 @@ export interface StarterPick {
  * @param rotationIndex current rotation position (Night.rotationIndex)
  * @param inGame      players taking part in this game (Start now may leave someone out)
  *
- * PROVISIONAL edge case (not settled in the docs — see CODE_PROGRESS.md): if the player whose
+ * Decided 2026-12-08 (eligible = active and taking part in this game): if the player whose
  * turn it is is not in this game, the next player in join order who is in the game starts, and
  * the rotation moves on past them.
  */

@@ -99,7 +99,7 @@ export function buildViews<S>(
       editing: live.editing.includes(id),
       canEdit: live.engine.allowEdits && submitted && !everyoneIn && !live.countdown && left > 0,
       canNext: !live.paused && !live.countdown && (info.nextBy === 'anyone' ? isIn : info.nextBy === id),
-      canResume: isIn && !!live.paused && live.disconnects.length === 0,
+      canResume: isIn && !!live.paused && live.disconnects.length === 0 && live.paused.reason !== 'contentExhausted',
       canChooseDisconnect: isIn && live.disconnects.length > 0 && !live.disconnects.some((d) => d.playerId === id),
       finished: live.finished,
     };
