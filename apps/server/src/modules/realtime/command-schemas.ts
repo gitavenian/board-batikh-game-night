@@ -15,6 +15,16 @@ export const PLAY_SCHEMAS = {
   approveTakeover: z.object({ requestId }).strict(),
   rejectTakeover: z.object({ requestId }).strict(),
   leaveNight: z.object({}).strict(),
+  searchHidden: z.object({ name: z.string().trim().min(2).max(40) }).strict(),
+  newPlayer: z
+    .object({
+      en: z.string().trim().min(1).max(60),
+      ar: z.string().max(60).optional(),
+      hy: z.string().max(60).optional(),
+      pronoun: z.enum(['he', 'she']),
+    })
+    .strict(),
+  cancelClaim: z.object({ requestId }).strict(),
 };
 
 /**
@@ -54,6 +64,7 @@ export const HOST_SCHEMAS = {
   kick: z.object({ playerId: objectId, scope: z.enum(['game', 'tonight']) }).strict(),
   nightSettings: z.object({ isTest: z.boolean().optional(), allowEdits: z.boolean().optional() }).strict().refine((v) => v.isTest !== undefined || v.allowEdits !== undefined),
   endNight: z.object({}).strict(),
+  cancelNight: z.object({}).strict(),
   /** ⚙️ Pause (opening the ⚙️ overlay sends reason "settingsOpen"). */
   pause: z.object({ reason: z.enum(['host', 'settingsOpen']).default('host') }).strict(),
   skipRound: z.object({}).strict(),

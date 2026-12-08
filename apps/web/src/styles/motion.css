@@ -1,0 +1,170 @@
+/* Board Batikh — motion library
+   One file for every animation in the game. Class names are what the screens use;
+   timings are defaults (change freely). Pair with motion.md for the sequences. */
+
+:root{
+  /* durations */
+  --dur-instant: 120ms;   /* button press, toggle */
+  --dur-fast:    200ms;   /* chip/badge pop, hover */
+  --dur-base:    320ms;   /* card in/out, panel slide */
+  --dur-slow:    500ms;   /* reveal items, stamp, flip half */
+  --dur-hero:    800ms;   /* winner, QUIPLASH, champion */
+  /* easing */
+  --ease-out:    cubic-bezier(.2,.8,.2,1);       /* things arriving */
+  --ease-in:     cubic-bezier(.4,0,1,1);         /* things leaving */
+  --ease-inout:  cubic-bezier(.45,0,.2,1);       /* moving across the screen */
+  --ease-pop:    cubic-bezier(.34,1.56,.64,1);   /* overshoot: pops, stickers, badges */
+  --ease-slap:   cubic-bezier(.2,1.8,.4,1);      /* sticker landing */
+  /* stagger between items in a reveal */
+  --stagger: 120ms;
+}
+
+/* ---------- 1. Ambient (loops, always on) ---------- */
+@keyframes bb-snow-fall { from{transform:translateY(-30px) rotate(0)} to{transform:translateY(calc(100vh + 30px)) rotate(180deg)} }
+.bb-snow{position:absolute;top:0;pointer-events:none;animation:bb-snow-fall var(--fall,9s) linear var(--delay,0s) infinite}
+/* Each flake: random left %, --fall 7–12s, --delay negative random, size 10–22px, opacity .5–.9.
+   Projector ~40 flakes, phone ~16. Meme uses steps(36) on the same keyframes for a pixel feel. */
+
+@keyframes bb-twinkle { 0%,100%{opacity:1} 50%{opacity:.4} }
+.bb-twinkle{animation:bb-twinkle 2s ease-in-out var(--delay,0s) infinite}   /* stars, fairy lights, marquee bulbs */
+
+@keyframes bb-bob { 0%,100%{transform:translateY(0) rotate(var(--r,0deg))} 50%{transform:translateY(-8px) rotate(var(--r,0deg))} }
+.bb-bob{animation:bb-bob 4s ease-in-out var(--delay,0s) infinite}            /* Fishy bubbles, Herd avatars, pink cow idle */
+
+@keyframes bb-sway { 0%,100%{transform:rotate(-3deg)} 50%{transform:rotate(3deg)} }
+.bb-sway{animation:bb-sway 3s ease-in-out infinite}                           /* Wavelength stars, decorative fish */
+
+@keyframes bb-sweep { from{transform:rotate(-14deg)} to{transform:rotate(14deg)} }
+.bb-spotlight{transform-origin:top center;animation:bb-sweep 4s ease-in-out infinite alternate} /* Quiplash */
+
+/* ---------- 2. Screen + phase transitions ---------- */
+@keyframes bb-screen-in  { from{opacity:0;transform:scale(1.02)} to{opacity:1;transform:none} }
+@keyframes bb-screen-out { from{opacity:1} to{opacity:0;transform:scale(.98)} }
+.bb-screen-enter{animation:bb-screen-in var(--dur-base) var(--ease-out) both}
+.bb-screen-leave{animation:bb-screen-out var(--dur-fast) var(--ease-in) both}
+/* Phone view changes: same, but slide 24px up instead of scale. */
+@keyframes bb-phone-in { from{opacity:0;transform:translateY(24px)} to{opacity:1;transform:none} }
+.bb-phone-enter{animation:bb-phone-in var(--dur-base) var(--ease-out) both}
+
+@keyframes bb-sheet-up { from{transform:translateY(100%)} to{transform:none} }
+.bb-sheet{animation:bb-sheet-up var(--dur-base) var(--ease-out) both}        /* phone menu, pause banner */
+@keyframes bb-drawer-in { from{transform:translateX(100%)} to{transform:none} }
+.bb-drawer{animation:bb-drawer-in var(--dur-base) var(--ease-out) both}      /* laptop settings drawer */
+
+/* ---------- 3. Small feedback ---------- */
+.bb-press:active{transform:translateY(4px);box-shadow:0 2px 0 var(--bb-outline,#0E0F24);transition:transform var(--dur-instant)}
+@keyframes bb-pop { 0%{transform:scale(.3) rotate(var(--r,0deg));opacity:0} 70%{transform:scale(1.1) rotate(var(--r,0deg));opacity:1} 100%{transform:scale(1) rotate(var(--r,0deg))} }
+.bb-pop{animation:bb-pop var(--dur-slow) var(--ease-pop) var(--delay,0s) both} /* ✓ badges, chips, answers popping in */
+@keyframes bb-pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.08)} }
+.bb-pulse{animation:bb-pulse 1s ease-in-out infinite}                         /* waiting dots, "your turn" */
+@keyframes bb-blink { 0%,49%{opacity:1} 50%,100%{opacity:0} }
+.bb-caret{animation:bb-blink 1s steps(1) infinite}                            /* Meme "typing_" */
+@keyframes bb-glow-ring { 0%,100%{box-shadow:0 0 0 0 var(--glow,rgba(62,159,198,.6))} 50%{box-shadow:0 0 0 18px rgba(0,0,0,0)} }
+.bb-speaking{animation:bb-glow-ring 1.4s ease-out infinite}                   /* Fishy talking bubble, active team */
+
+/* Timer: last 10 s */
+@keyframes bb-timer-warn { 0%,100%{transform:scale(1);color:inherit} 50%{transform:scale(1.12);color:#E8302E} }
+.bb-timer.is-warning{animation:bb-timer-warn 1s ease-in-out infinite}
+
+/* ---------- 4. Everyone submitted: 3·2·1 ---------- */
+@keyframes bb-count { 0%{transform:scale(1.6);opacity:0} 20%{transform:scale(1);opacity:1} 80%{transform:scale(1);opacity:1} 100%{transform:scale(.6);opacity:0} }
+.bb-count-digit{animation:bb-count 1s var(--ease-out) both}                  /* swap the digit every 1s: 3,2,1 */
+@keyframes bb-ring { from{stroke-dashoffset:0} to{stroke-dashoffset:var(--ring-len,600)} }
+.bb-count-ring{animation:bb-ring 3s linear both}
+
+/* ---------- 5. Cards ---------- */
+@keyframes bb-deal { from{transform:translateY(60px) rotate(var(--r,0deg));opacity:0} to{transform:rotate(var(--r,0deg));opacity:1} }
+.bb-deal{animation:bb-deal var(--dur-base) var(--ease-out) var(--delay,0s) both}   /* hand dealt: --delay = i * 60ms */
+
+/* 3D flip: parent has perspective:1200px; card has two faces with backface-visibility:hidden */
+.bb-flip{transform-style:preserve-3d;transition:transform 600ms var(--ease-inout)}
+.bb-flip.is-flipped{transform:rotateY(180deg)}
+@keyframes bb-flip-in { from{transform:rotateY(180deg)} to{transform:rotateY(0)} }
+.bb-flip-in{animation:bb-flip-in 600ms var(--ease-inout) both}
+
+@keyframes bb-lift { to{transform:translateY(-14px) rotate(-3deg)} }
+.bb-card.is-selected{animation:bb-lift var(--dur-fast) var(--ease-out) both}  /* chosen card in hand */
+
+@keyframes bb-shuffle { 0%,100%{transform:translateX(0) rotate(0)} 25%{transform:translateX(-30px) rotate(-6deg)} 75%{transform:translateX(30px) rotate(6deg)} }
+.bb-shuffle{animation:bb-shuffle 500ms var(--ease-inout) 2}                   /* face-down pile shuffles before reading */
+
+/* ---------- 6. Reveals ---------- */
+/* Rubber stamp (EAY LIE / TRUTH / CASE CLOSED) */
+@keyframes bb-stamp { 0%{transform:scale(2.4) rotate(var(--r,-8deg));opacity:0} 60%{transform:scale(.92) rotate(var(--r,-8deg));opacity:1} 100%{transform:scale(1) rotate(var(--r,-8deg))} }
+.bb-stamp{animation:bb-stamp 450ms var(--ease-out) var(--delay,0s) both}
+@keyframes bb-shake { 0%,100%{transform:translate(0)} 25%{transform:translate(-4px,2px)} 75%{transform:translate(4px,-2px)} }
+.bb-stamp-hit{animation:bb-shake 180ms linear var(--delay,0s) 1}             /* card under the stamp, start at stamp's 60% */
+
+/* Avatar flies to what they voted for (Quiplash podiums, EAY answers, Herd groups) */
+@keyframes bb-fly { from{transform:translate(var(--from-x,0),var(--from-y,200px)) scale(.4);opacity:0} to{transform:none;opacity:1} }
+.bb-fly{animation:bb-fly 500ms var(--ease-out) var(--delay,0s) both}         /* --from-x/y = start offset from the voter's spot */
+
+/* Percent / points count up: JS tween over 700ms with --ease-out, then .bb-pop on the number */
+
+/* Herd groups pop smallest → biggest; biggest glows */
+@keyframes bb-herd-glow { 0%,100%{box-shadow:0 0 0 0 rgba(94,211,194,.8)} 50%{box-shadow:0 0 0 22px rgba(94,211,194,0)} }
+.bb-herd-win{animation:bb-herd-glow 1.4s ease-out 3}
+
+/* Pink cow runs to the new holder: JS sets --dx/--dy */
+@keyframes bb-cow-run { 0%{transform:translate(0,0) rotate(0)} 20%{transform:translate(calc(var(--dx)*.2),-12px) rotate(-6deg)} 40%{transform:translate(calc(var(--dx)*.4),0) rotate(6deg)} 60%{transform:translate(calc(var(--dx)*.6),-12px) rotate(-6deg)} 80%{transform:translate(calc(var(--dx)*.8),0) rotate(6deg)} 100%{transform:translate(var(--dx),var(--dy)) rotate(0)} }
+.bb-cow-run{animation:bb-cow-run 1200ms var(--ease-inout) both}
+
+/* Fishy bubble pop → fish appears */
+@keyframes bb-bubble-pop { 0%{transform:scale(1);opacity:1} 40%{transform:scale(1.25);opacity:1} 100%{transform:scale(1.5);opacity:0} }
+.bb-bubble-pop{animation:bb-bubble-pop 350ms var(--ease-out) both}
+@keyframes bb-fish-in { from{transform:translateY(-20px) scale(.6);opacity:0} to{transform:none;opacity:1} }
+.bb-fish-in{animation:bb-fish-in 400ms var(--ease-pop) 250ms both}
+
+/* Hues: 3x3 frame drops onto the board, then squares light 3 → 2 → 1 */
+@keyframes bb-frame-drop { 0%{transform:translateY(-80px) scale(1.2);opacity:0} 70%{transform:translateY(4px) scale(1);opacity:1} 100%{transform:none} }
+.bb-frame-drop{animation:bb-frame-drop 500ms var(--ease-out) both}
+@keyframes bb-light { from{filter:brightness(.4)} to{filter:brightness(1)} }
+.bb-light{animation:bb-light 300ms var(--ease-out) var(--delay,0s) both}
+
+/* Wavelength: cover spins on Spin; slides open on Reveal */
+@keyframes bb-cover-spin { to{transform:rotate(720deg)} }
+.bb-cover-spin{animation:bb-cover-spin 2000ms cubic-bezier(.2,.6,.2,1) both}
+@keyframes bb-cover-open { from{transform:rotate(0)} to{transform:rotate(-180deg)} }
+.bb-cover-open{transform-origin:50% 100%;animation:bb-cover-open 900ms var(--ease-inout) both}
+/* Needle follows the dial holder live: transition:transform 80ms linear (no keyframes) */
+
+/* ---------- 7. Big moments ---------- */
+@keyframes bb-boom { 0%{transform:scale(.2) rotate(-8deg);opacity:0} 60%{transform:scale(1.12) rotate(3deg);opacity:1} 100%{transform:scale(1) rotate(-2deg)} }
+.bb-boom{animation:bb-boom var(--dur-hero) var(--ease-pop) both}             /* QUIPLASH!, EVERYONE'S IN!, TIE! */
+@keyframes bb-rays { to{transform:rotate(360deg)} }
+.bb-rays{animation:bb-rays 12s linear infinite}
+
+/* Sticker slap (every winner screen) — ~1.2s total */
+@keyframes bb-slap {
+  0%   {transform:translate(-220px,-260px) rotate(-40deg) scale(1.6);opacity:0}
+  15%  {opacity:1}
+  60%  {transform:translate(0,0) rotate(18deg) scale(1.15)}
+  72%  {transform:translate(0,0) rotate(6deg) scale(.92)}   /* SLAP — play sound here */
+  84%  {transform:rotate(12deg) scale(1.04)}
+  100% {transform:rotate(10deg) scale(1)}
+}
+.bb-slap{animation:bb-slap 1200ms var(--ease-out) var(--delay,600ms) both}
+@keyframes bb-slap-word { 0%{transform:scale(0) rotate(-12deg);opacity:0} 50%{transform:scale(1.2) rotate(-6deg);opacity:1} 100%{transform:scale(1) rotate(-6deg);opacity:0} }
+.bb-slap-word{animation:bb-slap-word 700ms var(--ease-pop) 1460ms both}
+@keyframes bb-avatar-hit { 0%,100%{transform:scale(1)} 40%{transform:scale(.94)} }
+.bb-avatar-hit{animation:bb-avatar-hit 260ms ease-out 1460ms 1}
+
+/* Winner screen */
+@keyframes bb-winner-in { 0%{transform:scale(.5);opacity:0} 70%{transform:scale(1.08);opacity:1} 100%{transform:scale(1)} }
+.bb-winner{animation:bb-winner-in var(--dur-hero) var(--ease-pop) 200ms both}
+@keyframes bb-confetti { 0%{transform:translateY(-40px) rotate(0);opacity:1} 100%{transform:translateY(110vh) rotate(720deg);opacity:.8} }
+.bb-confetti{position:absolute;top:0;width:12px;height:12px;animation:bb-confetti var(--fall,2.8s) cubic-bezier(.3,.6,.4,1) var(--delay,0s) both}
+
+/* Crown drops onto the champion */
+@keyframes bb-crown { 0%{transform:translateY(-160px) rotate(10deg);opacity:0} 70%{transform:translateY(6px) rotate(35deg);opacity:1} 100%{transform:rotate(35deg)} }
+.bb-crown{animation:bb-crown 700ms var(--ease-pop) 600ms both}
+
+/* End of night: game cards land one by one */
+@keyframes bb-timeline-in { from{transform:translateY(80px) rotate(var(--r,0deg)) scale(.8);opacity:0} to{transform:rotate(var(--r,0deg));opacity:1} }
+.bb-timeline-card{animation:bb-timeline-in 600ms var(--ease-pop) calc(var(--i,0) * 700ms + 400ms) both}
+
+/* ---------- Accessibility ---------- */
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important}
+  .bb-snow,.bb-confetti,.bb-rays{display:none}
+}

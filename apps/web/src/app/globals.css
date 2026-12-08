@@ -1,21 +1,65 @@
-/* Foundation placeholder styles. The real look (ux-ui.md) comes with the UI work. */
+/*
+ * Board Batikh — shared shell tokens (ux-ui.md "Shared shell", 2026-12-02 / 2026-12-05).
+ * Hex values follow the approved export; the exact final palette remains an owner decision.
+ */
 :root {
   color-scheme: dark;
-  --sky: #08083e;
-  --panel: #16155e;
-  --cream: #fff4d6;
+  --bb-sky: #08083e;
+  --bb-panel: #16155e;
+  --bb-red: #e8302e;
+  --bb-red-text-safe: #cf2e2e;
+  --bb-green: #38d17a;
+  --bb-green-dark: #0b5b3c;
+  --bb-gold: #ffc94a;
+  --bb-cream: #fff4d6;
+  --bb-cream-2: #fbede3;
+  --bb-ice: #c9c6f0;
+  --bb-ice-2: #b7c3ee;
+  --bb-outline: #0e0f24;
+  --bb-text: #f4f7ff;
+  --font-title-stack: var(--font-title), 'Lilita One', system-ui, sans-serif;
+  --font-body-stack: var(--font-body), 'Nunito', system-ui, sans-serif;
 }
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 html,
 body {
   margin: 0;
-  min-height: 100%;
-  background: var(--sky);
-  color: var(--cream);
-  font-family: system-ui, sans-serif;
+  height: 100%;
+  background: var(--bb-sky);
+  color: var(--bb-text);
+  font-family: var(--font-body-stack);
+  font-weight: 700;
 }
-main {
-  padding: 32px;
+
+button,
+input {
+  font: inherit;
 }
+
 a {
-  color: #ffc94a;
+  color: var(--bb-gold);
+}
+
+/* Visible keyboard focus everywhere (never removed, only restyled). */
+:focus-visible {
+  outline: 4px solid var(--bb-gold);
+  outline-offset: 6px;
+}
+
+.bb-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }

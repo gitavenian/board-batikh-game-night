@@ -29,6 +29,12 @@ const baseSchema = z.object({
     ),
   NIGHT_MODE: z.enum(['laptop', 'cloud']).default('laptop'),
   /**
+   * LAN testing (2026-12-08): the address phones open, e.g. http://192.168.1.20:3000 — used for the
+   * lobby QR code and "or open" text. Unset → the laptop page's own address (localhost).
+   * Must be one of WEB_ORIGINS and, in laptop mode, a private Wi-Fi address (never public).
+   */
+  PHONE_WEB_URL: z.string().trim().optional(),
+  /**
    * Host/admin sign-in (decided 2026-12-08): salted scrypt hash of the passphrase, made with
    * `pnpm host:passphrase`. Never the passphrase itself. Unset → host sign-in is disabled.
    */
@@ -68,10 +74,42 @@ export const envSchema = baseSchema.transform((env, ctx) => {
     ctx.addIssue({ code: 'custom', path: ['PHOTO_LIMITS'], message: error instanceof Error ? error.message : String(error) });
     return z.NEVER;
   }
-  return { ...env, MONGODB_DB: target.dbName, DATABASE_KIND: target.kind as DatabaseKind, PHOTO_LIMITS_RESOLVED: photoLimits };
+  let phoneWebUrl: string | null = null;
+  if (env.PHONE_WEB_URL) {
+    const problem = phoneWebUrlProblem(env.PHONE_WEB_URL, env.WEB_ORIGINS, env.NIGHT_MODE);
+    if (problem) {
+      ctx.addIssue({ code: 'custom', path: ['PHONE_WEB_URL'], message: problem });
+      return z.NEVER;
+    }
+    phoneWebUrl = new URL(env.PHONE_WEB_URL).origin;
+  }
+  return { ...env, PHONE_WEB_ORIGIN: phoneWebUrl, MONGODB_DB: target.dbName, DATABASE_KIND: target.kind as DatabaseKind, PHOTO_LIMITS_RESOLVED: photoLimits };
 });
 
 export type Env = z.infer<typeof envSchema>;
+
+/** True for private (RFC 1918) IPv4 addresses — a home Wi-Fi, never the internet. */
+export function isPrivateIPv4(host: string): boolean {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (!m) return false;
+  const [a, b] = [Number(m[1]), Number(m[2])];
+  if ([m[1], m[2], m[3], m[4]].some((x) => Number(x) > 255)) return false;
+  return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+}
+
+/** Why PHONE_WEB_URL is not acceptable, or null. */
+export function phoneWebUrlProblem(raw: string, webOrigins: string[], mode: 'laptop' | 'cloud'): string | null {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return 'PHONE_WEB_URL must be a full URL such as http://192.168.1.20:3000';
+  }
+  if (!/^https?:$/.test(url.protocol)) return 'PHONE_WEB_URL must start with http:// or https://';
+  if (!webOrigins.includes(url.origin)) return `PHONE_WEB_URL (${url.origin}) must also be listed in WEB_ORIGINS`;
+  if (mode === 'laptop' && !isPrivateIPv4(url.hostname) && url.hostname !== 'localhost') return 'In laptop mode PHONE_WEB_URL must be a private Wi-Fi address (10.x, 172.16–31.x or 192.168.x)';
+  return null;
+}
 
 export function validateEnv(raw: Record<string, unknown>): Env {
   const parsed = envSchema.safeParse(raw);

@@ -1,0 +1,143 @@
+/* Host (projector) screens — Stage 1. Layout follows screens/lobby/Start.html (content band 0–860px,
+   centred column, 64px between groups). Text players read on the projector is ≥ 28px. */
+
+.content {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 860px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 48px;
+}
+.startContent {
+  gap: 64px;
+}
+
+/* ---------- Start night ---------- */
+.startButtons {
+  display: flex;
+  gap: 64px;
+}
+.startError {
+  position: absolute;
+  top: 780px;
+  margin: 0;
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--bb-gold);
+}
+
+/* ---------- panels ---------- */
+.panelTitle {
+  margin: 0;
+  font-family: var(--font-title-stack);
+  font-weight: 400;
+  font-size: 48px;
+  line-height: 1.05;
+  color: var(--bb-cream);
+}
+.panelText {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.35;
+  color: var(--bb-ice);
+}
+
+/* ---------- sign-in ---------- */
+.signInForm {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.fieldLabel {
+  margin-top: 8px;
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--bb-ice);
+}
+.passphrase {
+  width: 100%;
+  padding: 16px 24px;
+  font-size: 36px;
+  font-weight: 800;
+  letter-spacing: 4px;
+  color: var(--bb-outline);
+  background: var(--bb-cream);
+  border: 4px solid var(--bb-outline);
+  border-radius: 6px;
+  box-shadow: 0 6px 0 var(--bb-outline);
+}
+.passphrase:focus-visible {
+  outline-offset: 4px;
+}
+.passphrase:disabled {
+  opacity: 0.7;
+}
+.signInFooter {
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+.error {
+  margin: 0;
+  flex: 1;
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--bb-gold);
+}
+.hint {
+  margin: 8px 0 0;
+  font-size: 22px;
+  line-height: 1.35;
+  color: var(--bb-ice-2);
+}
+
+/* ---------- status ---------- */
+.statusLine {
+  margin: 0;
+  font-size: 36px;
+  font-weight: 800;
+  color: var(--bb-ice);
+}
+.statusPanel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+}
+/* Shape C · blobby chip */
+.nightChip {
+  padding: 8px 20px;
+  border: 4px solid var(--bb-outline);
+  border-radius: 40% 60% 55% 45% / 55% 45% 60% 40%;
+  font-size: 28px;
+  font-weight: 900;
+}
+.nightChipReal {
+  background: var(--bb-red);
+  color: #ffffff;
+}
+.nightChipTest {
+  background: var(--bb-green);
+  color: var(--bb-outline);
+}
+
+.panelActions {
+  margin-top: 8px;
+  display: flex;
+  gap: 16px;
+}
+.panelError {
+  margin: 0;
+  min-height: 1.3em;
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--bb-gold);
+}

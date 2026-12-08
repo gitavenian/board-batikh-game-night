@@ -401,6 +401,31 @@ describe.skipIf(!mongoUp)('night and session services (isolated test database)',
     await s.night.endNight(n._id);
   });
 
+  it('cancel night (Back after Start night): only while nothing happened; removes the night and its sessions; real or test', async () => {
+    const s = services();
+    await s.night.recoverOnStartup();
+    const open = await s.night.unfinishedNight();
+    if (open) await s.night.endNight(open._id);
+    // a REAL night with a joined player but no game → removed completely, nothing kept
+    const real = await s.night.openNight({ isTest: false });
+    await admit(s, real._id, P.a!, token(71));
+    await s.night.cancelNight(real._id);
+    expect(await M.Night!.countDocuments({ _id: real._id })).toBe(0);
+    expect(await M.DeviceSession!.countDocuments({ night: real._id })).toBe(0);
+    expect(await s.session.hello(token(71))).toBeNull();
+    expect(await s.night.unfinishedNight()).toBeNull();
+    // refused once a game was recorded, and while a game is running
+    const played = await s.night.openNight({ isTest: true });
+    await M.LiveState!.create({ night: played._id, version: 1, state: {} });
+    expect(await code(s.night.cancelNight(played._id))).toBe('conflict');
+    await M.LiveState!.deleteMany({});
+    await s.night.recordGame(played._id, { resultId: 'cancel-check', gameKey: 'cah', winners: [], cancelled: true });
+    expect(await code(s.night.cancelNight(played._id))).toBe('conflict');
+    expect(await M.Night!.countDocuments({ _id: played._id })).toBe(1);
+    await s.night.endNight(played._id);
+    expect(await code(s.night.cancelNight(played._id))).not.toBe('ok'); // nothing to cancel any more
+  });
+
   it('tracking: picked question Seen by everyone playing (not the other option); Guesser/tiebreak eligibility; Asked per subject', async () => {
     const { tracking } = services();
     expect(await tracking.markSeen(C.f1!, [P.a!, P.b!, P.c!])).toEqual({ added: 3 }); // Guesser A picked f1 (f2 was the other option)

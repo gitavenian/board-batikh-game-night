@@ -80,7 +80,8 @@ describe.skipIf(!mongoUp)('game import (isolated test databases)', () => {
     expect(String((await M.Game!.findOne({ key: 'cah' }).lean<{ _id: unknown }>())!._id)).toBe(String(cah!._id));
   });
 
-  it('a sticker change keeps the game _id, and PAST WINS show the new sticker; the old one is removed', async () => {
+  // Image processing + several databases: slow when the whole suite runs in parallel (passes in ~2 s alone).
+  it('a sticker change keeps the game _id, and PAST WINS show the new sticker; the old one is removed', { timeout: 45_000 }, async () => {
     const { conn, M } = await freshDb();
     await applyGameImport(conn, await plan(conn), { confirmDatabase: conn.db!.databaseName });
     const cah = await M.Game!.findOne({ key: 'cah' }).lean<{ _id: unknown; sticker: unknown; stickerChangedAt: Date }>();
@@ -116,7 +117,7 @@ describe.skipIf(!mongoUp)('game import (isolated test databases)', () => {
     expect((await M.Game!.findOne({ key: 'herd' }).lean<{ displayName: string }>())!.displayName).toBe('Herd (edited)');
   });
 
-  it('existing games without stickers (e.g. seeded rows) get their sticker as an update, same _id', async () => {
+  it('existing games without stickers (e.g. seeded rows) get their sticker as an update, same _id', { timeout: 45_000 }, async () => {
     const { conn, M } = await freshDb();
     const seeded = await M.Game!.create({ key: 'hues', displayName: 'Hues and Cues' });
     const p = await plan(conn);

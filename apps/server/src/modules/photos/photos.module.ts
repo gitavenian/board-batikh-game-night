@@ -1,12 +1,19 @@
 import { Logger, Module } from '@nestjs/common';
 import { AppConfigService } from '../../config/app-config.service';
 import { setPhotoLimits } from './photo-limits';
+import { PhotosController } from './photos.controller';
+import { PhotoUrlSigner } from './photo-urls';
 
 /**
  * Photos: applies the configured photo limits (PHOTO_LIMITS) at start-up so the Photo schema and
- * image processing use them. Upload endpoints and reference checks come in later tasks.
+ * image processing use them; serves photos only through short-lived signed URLs (PhotoUrlSigner).
+ * Upload endpoints come in later tasks.
  */
-@Module({})
+@Module({
+  controllers: [PhotosController],
+  providers: [{ provide: PhotoUrlSigner, useFactory: () => new PhotoUrlSigner() }],
+  exports: [PhotoUrlSigner],
+})
 export class PhotosModule {
   constructor(config: AppConfigService) {
     const limits = config.get('PHOTO_LIMITS_RESOLVED');

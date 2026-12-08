@@ -125,7 +125,7 @@ describe.skipIf(!mongoUp)('authentication & socket security (e2e)', () => {
     const host = laptop();
     await once(host, 'connect');
     host.emit('hostHello', {});
-    expect(await once(host, 'hostView')).toEqual({ night: null, pending: [] });
+    expect(await once(host, 'hostView')).toEqual({ night: null, pending: [], joinUrl: null, adminName: 'Synthetic admin' });
   });
 
   let host: Socket;
@@ -284,14 +284,17 @@ describe.skipIf(!mongoUp)('authentication & socket security (e2e)', () => {
     other.s.on('view', (v) => got.other!.push(JSON.stringify(v)));
     await app.get(ViewService).publish(views);
     await new Promise((r) => setTimeout(r, 500));
-    expect(got.host).toHaveLength(1);
-    expect(got.host![0]).not.toMatch(/SECRET-|SERVER-ONLY/);
+    // The laptop also receives the lobby view the gameplay bridge publishes; the game view is among them.
+    expect(got.host!.some((v) => v.includes('"engine"'))).toBe(true);
+    expect(got.host!.join()).not.toMatch(/SECRET-|SERVER-ONLY/);
     expect(got.a!.join()).toContain(`SECRET-${P.a}`);
     expect(got.a!.join()).not.toContain(`SECRET-${P.b}`);
     expect(got.b!.join()).toContain(`SECRET-${P.b}`);
     expect(got.b!.join()).not.toContain(`SECRET-${P.a}`);
     expect(`${got.a!.join()}${got.b!.join()}`).not.toContain('SERVER-ONLY');
-    expect(got.other).toHaveLength(0);
+    // An anonymous device only ever gets the PUBLIC join list (avatars to pick from) — never a game view.
+    expect(got.other!.every((v) => v.includes('"join"') && !v.includes('"engine"'))).toBe(true);
+    expect(got.other!.join()).not.toMatch(/SECRET-|SERVER-ONLY/);
   });
 
   it('logout cuts the laptop socket off at once; sessions revoked outside the gateway get no private view', async () => {

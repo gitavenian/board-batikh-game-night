@@ -38,3 +38,18 @@ describe('validateEnv', () => {
     expect(redactMongoUri('mongodb://127.0.0.1:27017/x')).toBe('mongodb://127.0.0.1:27017/x');
   });
 });
+
+describe('PHONE_WEB_URL (LAN testing)', () => {
+  it('is off by default', () => {
+    expect(validateEnv({}).PHONE_WEB_ORIGIN).toBeNull();
+  });
+  it('accepts a private Wi-Fi address that is also an allowed origin', () => {
+    const env = validateEnv({ WEB_ORIGINS: 'http://localhost:3000,http://192.168.1.20:3000', PHONE_WEB_URL: 'http://192.168.1.20:3000/' });
+    expect(env.PHONE_WEB_ORIGIN).toBe('http://192.168.1.20:3000');
+  });
+  it('refuses public addresses, unlisted origins and junk', () => {
+    expect(() => validateEnv({ WEB_ORIGINS: 'http://localhost:3000,http://8.8.8.8:3000', PHONE_WEB_URL: 'http://8.8.8.8:3000' })).toThrow(/private Wi-Fi/);
+    expect(() => validateEnv({ PHONE_WEB_URL: 'http://192.168.1.20:3000' })).toThrow(/WEB_ORIGINS/);
+    expect(() => validateEnv({ PHONE_WEB_URL: 'not a url' })).toThrow(/full URL/);
+  });
+});

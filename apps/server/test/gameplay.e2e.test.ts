@@ -211,8 +211,9 @@ describe.skipIf(!mongoUp)('gameplay over Socket.IO (e2e)', () => {
     // timer deadline: the last writer never submits → the server closes the phase (2 s)
     const result = await until(host, (v) => v.game?.game?.stage === 'result', 6000);
     expect(result.game.game.answers).toHaveLength(1);
-    // an anonymous (never-joined) phone received nothing and can do nothing
-    expect(views.get(spy)).toEqual([]);
+    // an anonymous (never-joined) phone only ever received the public join list — no game data, no secrets
+    expect(views.get(spy)!.every((v) => v.game?.join !== undefined && v.game?.engine === undefined)).toBe(true);
+    expect(JSON.stringify(views.get(spy))).not.toMatch(/SECRET-|ANSWER-|SERVER-ONLY/);
     expect(await refusal(spy, 'submit', { payload: 'x' })).toBe('notAllowed');
     expect(await refusal(spy, 'resume', {})).toBe('notAllowed');
   });
@@ -344,5 +345,19 @@ describe.skipIf(!mongoUp)('gameplay over Socket.IO (e2e)', () => {
     expect(await once<{ status: string }>(late, 'identity')).toEqual({ status: 'anonymous' });
     expect(await refusal(late, 'submit', { payload: 'x' })).toBe('notAllowed');
     expect(await conn.db!.collection('livestates').countDocuments()).toBe(0);
+  });
+
+  it('Back after Start night: the laptop cancels a fresh night (nothing saved); phones cannot', async () => {
+    const view = () => once<{ night: { nightId: string; isTest: boolean } | null }>(host, 'hostView');
+    host.emit('openNight', { isTest: false });
+    const opened = await view();
+    expect(opened.night).toMatchObject({ isTest: false });
+    const p = phone(SessionService.newToken());
+    await once(p, 'identity');
+    expect(await refusal(p, 'cancelNight', {})).toBe('notAllowed'); // laptop-only event
+    host.emit('cancelNight', {});
+    expect((await view()).night).toBeNull();
+    expect(await conn.db!.collection('nights').countDocuments({ _id: new (await import('mongoose')).Types.ObjectId(opened.night!.nightId) })).toBe(0);
+    expect(await refusal(host, 'cancelNight', {})).toBe('notAllowed'); // nothing open any more
   });
 });

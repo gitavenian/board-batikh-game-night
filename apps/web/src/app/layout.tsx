@@ -1,6 +1,32 @@
 import type { Metadata } from 'next';
+import localFont from 'next/font/local';
 import type { ReactNode } from 'react';
+import '@/styles/motion.css';
 import './globals.css';
+
+/** Title font (ux-ui.md: Lilita One, decided 2026-11-30). Local files only — no CDN in laptop mode. */
+const title = localFont({
+  src: [
+    { path: './fonts/lilita-one-latin-400-normal.woff2', weight: '400', style: 'normal' },
+    { path: './fonts/lilita-one-latin-ext-400-normal.woff2', weight: '400', style: 'normal' },
+  ],
+  variable: '--font-title',
+  display: 'swap',
+});
+
+/** Body font (ux-ui.md: Nunito). Weights used by the shared shell: 700 / 800 / 900. */
+const body = localFont({
+  src: [
+    { path: './fonts/nunito-latin-700-normal.woff2', weight: '700', style: 'normal' },
+    { path: './fonts/nunito-latin-ext-700-normal.woff2', weight: '700', style: 'normal' },
+    { path: './fonts/nunito-latin-800-normal.woff2', weight: '800', style: 'normal' },
+    { path: './fonts/nunito-latin-ext-800-normal.woff2', weight: '800', style: 'normal' },
+    { path: './fonts/nunito-latin-900-normal.woff2', weight: '900', style: 'normal' },
+    { path: './fonts/nunito-latin-ext-900-normal.woff2', weight: '900', style: 'normal' },
+  ],
+  variable: '--font-body',
+  display: 'swap',
+});
 
 export const metadata: Metadata = {
   title: 'Board Batikh',
@@ -9,7 +35,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" dir="ltr">
+    <html lang="en" dir="ltr" className={`${title.variable} ${body.variable}`}>
       <body>{children}</body>
     </html>
   );

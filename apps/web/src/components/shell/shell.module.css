@@ -1,0 +1,231 @@
+/* Shared shell pieces (ux-ui.md "Shared shell"; measurements from screens/lobby/Start.html). */
+
+/* ---------- projector stage (1920×1080, scaled to fit) ---------- */
+.viewport {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bb-sky);
+}
+/* Anchored at the window centre, then moved back by half its size and scaled (works for any window size). */
+.stage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1920px;
+  height: 1080px;
+  transform-origin: center center;
+  color: var(--bb-text);
+}
+
+/* ---------- background scene + snow ---------- */
+.scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.sceneImage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center bottom;
+}
+@keyframes stageSnow {
+  from {
+    transform: translateY(-20px);
+  }
+  to {
+    transform: translateY(calc(100vh + 20px));
+  }
+}
+.flake {
+  position: absolute;
+  top: 0;
+  border-radius: 50%;
+  background: #ffffff;
+  opacity: 0.85;
+  animation: stageSnow var(--fall, 12s) linear var(--delay, 0s) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .flake {
+    display: none;
+  }
+}
+
+/* ---------- brand title ---------- */
+.brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.logo {
+  width: 230px;
+  height: 230px;
+  object-fit: contain;
+  margin-bottom: 8px;
+}
+.kicker {
+  margin: 0;
+  font-weight: 800;
+  font-size: 28px;
+  letter-spacing: 8px;
+  text-transform: uppercase;
+  color: var(--bb-gold);
+}
+.title {
+  margin: 0;
+  font-family: var(--font-title-stack);
+  font-weight: 400;
+  font-size: 150px;
+  line-height: 1;
+  color: var(--bb-cream);
+  -webkit-text-stroke: 8px var(--bb-outline);
+  paint-order: stroke fill;
+  text-shadow: 0 12px 0 var(--bb-red);
+}
+.brandCompact .logo {
+  width: 160px;
+  height: 160px;
+}
+.brandCompact .title {
+  font-size: 96px;
+  -webkit-text-stroke: 6px var(--bb-outline);
+  text-shadow: 0 8px 0 var(--bb-red);
+}
+
+/* ---------- shape B: hand-cut button ---------- */
+.handCut {
+  position: relative;
+  border: none;
+  background: none;
+  /* the approved boards keep the browser default button padding (text inset + wrapping match) */
+  padding: 1px 6px;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  transform: rotate(var(--tilt, 0deg));
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.handCut:hover:not(:disabled) {
+  transform: rotate(var(--tilt, 0deg)) translateY(-4px);
+}
+.handCut:active:not(:disabled) {
+  transform: rotate(var(--tilt, 0deg)) translateY(4px);
+  transition-duration: var(--dur-instant);
+}
+.handCut:disabled {
+  cursor: default;
+  filter: saturate(0.55) brightness(0.85);
+}
+.handCut:focus-visible {
+  outline-offset: 12px;
+}
+.handCutShape {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.handCutShadow {
+  fill: var(--bb-outline);
+}
+.handCutText {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  justify-content: center;
+  padding: 16px 48px;
+}
+.handCutLabel {
+  font-family: var(--font-title-stack);
+  font-weight: 400;
+  font-size: 48px;
+  line-height: 1;
+}
+.handCutSubtitle {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.handCutLarge .handCutText {
+  padding: 16px 40px;
+  gap: 8px;
+  align-items: center;
+}
+.handCutLarge .handCutLabel {
+  font-size: 40px;
+}
+
+/* ---------- shape A: offset-outline panel ---------- */
+.offsetPanel {
+  position: relative;
+}
+.offsetShape {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.offsetContent {
+  position: relative;
+  padding: 40px 48px;
+}
+
+/* phone: the right-hand part of the scene (trees + cottage) — Join-Phone board uses 78% bottom */
+.scenePhone {
+  object-position: 78% bottom;
+}
+
+/* ---------- shape D: avatar ---------- */
+.avatarWrap {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+.avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border-style: solid;
+  border-color: var(--bb-outline);
+  overflow: hidden;
+  font-weight: 800;
+  line-height: 1;
+  user-select: none;
+}
+.avatarImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ---------- shape C + wobbly panels (shared svg plumbing) ---------- */
+.shapeSvg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.shapeContent {
+  position: relative;
+}
+.blob {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  line-height: 1;
+}
+.wobbly {
+  position: relative;
+}

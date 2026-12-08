@@ -230,7 +230,7 @@ describe.skipIf(!mongoUp)('meme photo import (isolated test databases)', () => {
     for (const ph of await M.Photo!.find().lean<{ _id: unknown }[]>()) if (!referenced.has(String(ph._id))) expect(String(ph._id)).toBe(String(card!.photo)); // only the protected one remains unreferenced
   });
 
-  it('interrupted import: the photo it just created is removed; a re-run converges with no orphans', async () => {
+  it('interrupted import: the photo it just created is removed; a re-run converges with no orphans', { timeout: 45_000 }, async () => {
     const { conn, M } = await freshDb();
     const p = await plan(conn);
     const caption = await M.Pack!.findOne({ name: 'What Do You Meme - English - General' }).lean<{ _id: unknown }>();

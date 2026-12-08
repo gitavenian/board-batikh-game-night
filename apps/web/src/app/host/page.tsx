@@ -1,11 +1,6 @@
-import { ConnectionBadge } from '@/components/shared/ConnectionBadge';
+import { HostApp } from '@/components/host/HostApp';
 
+/** /host — laptop + projector (sign-in → Start night → lobby). */
 export default function Page() {
-  return (
-    <main>
-      <h1>Host (projector)</h1>
-      <p>Foundation placeholder — screens come later.</p>
-      <ConnectionBadge />
-    </main>
-  );
+  return <HostApp />;
 }

@@ -23,6 +23,8 @@ export const SERVER_EVENTS = {
   takeoverRequest: 'takeoverRequest',
   /** Laptop only: pending approvals + public night state. */
   hostView: 'hostView',
+  /** "I'm not on the list": hidden players matching the typed English name (that device only). */
+  hiddenResults: 'hiddenResults',
 } as const;
 
 /** Phones: joining & identity */
@@ -37,6 +39,8 @@ export const IDENTITY_EVENTS = {
   /** Current device approves / rejects a take-over or return transfer. */
   approveTakeover: 'approveTakeover',
   rejectTakeover: 'rejectTakeover',
+  /** The waiting device withdraws its own pending request ("Cancel" on Almost in…). */
+  cancelClaim: 'cancelClaim',
 } as const;
 
 /** Any phone: lobby, menu & setup */
@@ -64,6 +68,8 @@ export const HOST_EVENTS = {
   endGame: 'endGame',
   nightSettings: 'nightSettings',
   endNight: 'endNight',
+  /** "Back" right after Start night: remove tonight while no game has been played (nothing saved). */
+  cancelNight: 'cancelNight',
 } as const;
 
 /** Shared in-game (phones) */

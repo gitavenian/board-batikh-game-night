@@ -13,12 +13,14 @@
   "dependencies": {
     "@board-batikh/shared": "workspace:*",
     "next": "^16.5.0",
+    "qrcode": "1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "socket.io-client": "^4.8.4"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
+    "@types/qrcode": "1.5.5",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "typescript": "5.9.3",

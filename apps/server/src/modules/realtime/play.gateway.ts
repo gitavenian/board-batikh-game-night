@@ -1,4 +1,7 @@
 import { Logger } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { randomBytes } from 'node:crypto';
+import { Types, type Model } from 'mongoose';
 import { ConnectedSocket, MessageBody, OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit, SubscribeMessage, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import { GAME_EVENTS, HOST_EVENTS, IDENTITY_EVENTS, LOBBY_EVENTS, SERVER_EVENTS, type RejectionCode } from '@board-batikh/shared';
 import type { Namespace, Socket } from 'socket.io';
@@ -8,7 +11,10 @@ import { ApprovalService, type PendingRequest } from '../auth/approval.service';
 import { RateLimiter } from '../auth/rate-limiter';
 import type { HostApproval } from '../night/host-authorizer';
 import { NightError, NightService } from '../night/night.service';
+import { NIGHT_MODEL, type NightDoc } from '../night/schemas/night.schema';
 import { SessionService } from '../night/session.service';
+import { PhotoUrlSigner } from '../photos/photo-urls';
+import { PLAYER_MODEL, type PlayerDoc } from '../players/schemas/player.schema';
 import type { PlayBridge } from './bridge';
 import { DEVICE_TOKEN, PLAY_SCHEMAS } from './command-schemas';
 
@@ -22,10 +28,32 @@ import { DEVICE_TOKEN, PLAY_SCHEMAS } from './command-schemas';
  *  - Host commands are never accepted here (the admin player's phone is still just a player).
  */
 
-type PlaySocket = Socket & { data: { token: string; tokenHash: string; identity?: string; presence?: string } };
+type PlaySocket = Socket & { data: { token: string; tokenHash: string; identity?: string; presence?: string; returnOnly?: string } };
+
+/**
+ * "I'm new — create me" requests: kept IN MEMORY until the laptop decides; the Player is created
+ * only on approval (strangers can never write player records by themselves).
+ */
+export interface PendingNewPlayer {
+  id: string;
+  nightId: string;
+  deviceTokenHash: string;
+  names: { en: string; ar: string | null; hy: string | null };
+  pronoun: 'he' | 'she';
+  expiresAt: number;
+}
+const NEW_PLAYER_TTL_MS = 10 * 60 * 1000;
+
+/**
+ * Generic GUEST palette for brand-new players ("a random free colour", Host-Approve board; owner
+ * 2026-12-08): soft colours chosen to be clearly different from every existing player colour and from
+ * the brand palette — never derived from player profiles. A colour in use by an active player or
+ * tonight's members is skipped while others are free.
+ */
+export const NEW_PLAYER_COLORS = ['#7FD3EA', '#B8A4E3', '#A6D96A', '#F6A96B', '#6FCDBE', '#E9A6C9', '#D8C26A', '#94B4F2'];
 const GAMEPLAY = new Set<string>([...Object.values(GAME_EVENTS), ...Object.values(LOBBY_EVENTS)]);
 const HOST_ONLY = new Set<string>(Object.values(HOST_EVENTS));
-const HANDLED = new Set<string>([IDENTITY_EVENTS.claimPlayer, IDENTITY_EVENTS.confirmTakeover, IDENTITY_EVENTS.approveTakeover, IDENTITY_EVENTS.rejectTakeover, IDENTITY_EVENTS.leaveNight, 'ping']);
+const HANDLED = new Set<string>([IDENTITY_EVENTS.claimPlayer, IDENTITY_EVENTS.confirmTakeover, IDENTITY_EVENTS.approveTakeover, IDENTITY_EVENTS.rejectTakeover, IDENTITY_EVENTS.leaveNight, IDENTITY_EVENTS.searchHidden, IDENTITY_EVENTS.newPlayer, IDENTITY_EVENTS.cancelClaim, 'ping']);
 
 @WebSocketGateway({ namespace: '/play', path: '/socket.io' })
 export class PlayGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
@@ -40,6 +68,9 @@ export class PlayGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     private readonly sessions: SessionService,
     private readonly approvals: ApprovalService,
     config: AppConfigService,
+    private readonly photos: PhotoUrlSigner,
+    @InjectModel(PLAYER_MODEL) private readonly players: Model<PlayerDoc>,
+    @InjectModel(NIGHT_MODEL) private readonly nights: Model<NightDoc>,
   ) {
     this.rate = new RateLimiter(config.get('SOCKET_RATE_LIMIT'), 10_000);
   }
@@ -63,6 +94,7 @@ export class PlayGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
       if (GAMEPLAY.has(event)) void this.gameplay(socket, event, body);
     });
     await this.refresh(socket);
+    this.bridge?.changed(); // a not-yet-joined phone needs the join list right away
   }
 
   handleDisconnect(socket: PlaySocket): void {
@@ -99,6 +131,10 @@ export class PlayGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     for (const room of socket.rooms) if (room.startsWith('player:') || room.startsWith('return:')) void socket.leave(room);
     if (who?.status === 'active') void socket.join(`player:${who.playerId}`);
     if (who?.status === 'returnOnly') void socket.join(`return:${who.playerId}`);
+    // Not playing yet (anonymous or return-only): this device receives the public join list.
+    if (who?.status === 'active') void socket.leave('join');
+    else void socket.join('join');
+    socket.data.returnOnly = who?.status === 'returnOnly' ? who.playerId : undefined;
     // Presence counts sockets of ACTIVE sessions only (return-only / anonymous / revoked never count).
     const active = who?.status === 'active' ? who.playerId : undefined;
     if (socket.data.presence !== active) {
@@ -218,6 +254,7 @@ export class PlayGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
       if (!requester) return this.reject(socket, 'approveTakeover', 'notAllowed', 'requesterGone');
       if (!this.approvals.approve(request.id, { action: expected, playerId: who.playerId })) return this.reject(socket, 'approveTakeover', 'notAllowed'); // single use
       await this.completeDeviceChange(request, requester, { currentDeviceToken: socket.data.token });
+      this.onPendingChanged?.(request.nightId); // the laptop drops the same request from its list
     } catch (error) {
       this.fail(socket, 'approveTakeover', error);
     }
@@ -230,7 +267,10 @@ export class PlayGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     const who = await this.refresh(socket);
     const request = this.approvals.get(cmd.requestId);
     if (!who || !request || request.playerId !== who.playerId || !['takeover', 'returnTransfer'].includes(request.action)) return this.reject(socket, 'rejectTakeover', 'notAllowed');
-    if (this.approvals.reject(request.id)) this.nsp.to(`device:${request.deviceTokenHash}`).emit(SERVER_EVENTS.claimRejected, { requestId: request.id });
+    if (this.approvals.reject(request.id)) {
+      this.nsp.to(`device:${request.deviceTokenHash}`).emit(SERVER_EVENTS.claimRejected, { requestId: request.id });
+      this.onPendingChanged?.(request.nightId);
+    }
   }
 
   /** "Leave tonight" (voluntary): keeps a return-only credential on this device (2-A). */
@@ -248,6 +288,133 @@ export class PlayGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
       this.bridge?.changed();
     } catch (error) {
       this.fail(socket, 'leaveNight', error);
+    }
+  }
+
+  // ───────────────────────────── not on the list: hidden players + brand-new players
+
+  private readonly newPlayers = new Map<string, PendingNewPlayer>();
+
+  private pruneNewPlayers(): void {
+    const now = Date.now();
+    for (const [id, r] of this.newPlayers) if (r.expiresAt <= now) this.newPlayers.delete(id);
+  }
+
+  /** "I'm not on the list": hidden players whose English name contains the typed text (max 5). */
+  @SubscribeMessage(IDENTITY_EVENTS.searchHidden)
+  async searchHidden(@ConnectedSocket() socket: PlaySocket, @MessageBody() body: unknown): Promise<void> {
+    const cmd = this.parse(socket, 'searchHidden', PLAY_SCHEMAS.searchHidden, body);
+    if (!cmd) return;
+    try {
+      const who = await this.refresh(socket);
+      if (who?.status === 'active' || !(await this.openNightId())) return this.reject(socket, 'searchHidden', 'notAllowed');
+      // Literal, case-insensitive "contains" match: every non-alphanumeric character is escaped.
+      const escaped = [...cmd.name.trim()].map((ch) => (/[\p{L}\p{N} ]/u.test(ch) ? ch : `\\${ch}`)).join('');
+      const pattern = new RegExp(escaped, 'i');
+      const found = await this.players.find({ active: false, 'names.en': pattern }, { names: 1, color: 1, photo: 1 }).sort({ 'names.en': 1 }).limit(5).lean();
+      const results = [];
+      for (const p of found) {
+        const nightsPlayed = await this.nights.countDocuments({ status: 'ended', isTest: false, players: p._id });
+        results.push({ id: String(p._id), name: p.names.en, color: p.color, photoUrl: p.photo ? this.photos.url(String(p.photo)) : null, nightsPlayed });
+      }
+      socket.emit(SERVER_EVENTS.hiddenResults, { query: cmd.name, results });
+    } catch (error) {
+      this.fail(socket, 'searchHidden', error);
+    }
+  }
+
+  /** "I'm new — create me": waits for the laptop; the Player is created only when approved. */
+  @SubscribeMessage(IDENTITY_EVENTS.newPlayer)
+  async newPlayer(@ConnectedSocket() socket: PlaySocket, @MessageBody() body: unknown): Promise<void> {
+    const cmd = this.parse(socket, 'newPlayer', PLAY_SCHEMAS.newPlayer, body);
+    if (!cmd) return;
+    try {
+      const who = await this.refresh(socket);
+      const nightId = await this.openNightId();
+      if (who?.status === 'active' || !nightId) return this.reject(socket, 'newPlayer', 'notAllowed');
+      this.pruneNewPlayers();
+      // one pending new-player request per device
+      for (const [id, r] of this.newPlayers) if (r.deviceTokenHash === socket.data.tokenHash) this.newPlayers.delete(id);
+      const clean = (v: string | undefined) => (v && v.trim() ? v.trim() : null);
+      const request: PendingNewPlayer = {
+        id: randomBytes(16).toString('base64url'),
+        nightId,
+        deviceTokenHash: socket.data.tokenHash,
+        names: { en: cmd.en.trim(), ar: clean(cmd.ar), hy: clean(cmd.hy) },
+        pronoun: cmd.pronoun,
+        expiresAt: Date.now() + NEW_PLAYER_TTL_MS,
+      };
+      this.newPlayers.set(request.id, request);
+      socket.emit(SERVER_EVENTS.claimPending, { requestId: request.id, reason: 'newPlayer' });
+      this.onPendingChanged?.(nightId);
+    } catch (error) {
+      this.fail(socket, 'newPlayer', error);
+    }
+  }
+
+  /** "Cancel" while waiting: only the requesting device can withdraw its own request. */
+  @SubscribeMessage(IDENTITY_EVENTS.cancelClaim)
+  cancelClaim(@ConnectedSocket() socket: PlaySocket, @MessageBody() body: unknown): void {
+    const cmd = this.parse(socket, 'cancelClaim', PLAY_SCHEMAS.cancelClaim, body);
+    if (!cmd) return;
+    const fresh = this.newPlayers.get(cmd.requestId);
+    if (fresh && fresh.deviceTokenHash === socket.data.tokenHash) {
+      this.newPlayers.delete(cmd.requestId);
+      this.onPendingChanged?.(fresh.nightId);
+      return;
+    }
+    const request = this.approvals.get(cmd.requestId);
+    if (!request || request.status !== 'pending' || request.deviceTokenHash !== socket.data.tokenHash) return this.reject(socket, 'cancelClaim', 'notAllowed');
+    this.approvals.reject(request.id);
+    this.onPendingChanged?.(request.nightId);
+  }
+
+  /** Pending brand-new players of a night (for the authenticated host only). */
+  pendingNewPlayers(nightId: string): PendingNewPlayer[] {
+    this.pruneNewPlayers();
+    return [...this.newPlayers.values()].filter((r) => r.nightId === nightId).map((r) => ({ ...r, names: { ...r.names } }));
+  }
+
+  hasNewPlayerRequest(requestId: string): boolean {
+    this.pruneNewPlayers();
+    return this.newPlayers.has(requestId);
+  }
+
+  /** Laptop approved a brand-new player: create the Player (free colour, no photo), then complete the claim. */
+  async approveNewPlayer(requestId: string): Promise<'completed' | 'waitingForDevice' | null> {
+    this.pruneNewPlayers();
+    const r = this.newPlayers.get(requestId);
+    if (!r) return null;
+    this.newPlayers.delete(requestId); // single use
+    const night = await this.nights.findById(r.nightId, { players: 1 }).lean<{ players: Types.ObjectId[] }>();
+    const used = new Set((await this.players.find({ $or: [{ active: true }, { _id: { $in: night?.players ?? [] } }] }, { color: 1 }).lean()).map((p) => p.color.toUpperCase()));
+    const free = NEW_PLAYER_COLORS.filter((c) => !used.has(c));
+    const pool = free.length ? free : NEW_PLAYER_COLORS;
+    const color = pool[Math.floor(Math.random() * pool.length)]!;
+    const created = await this.players.create({ names: r.names, pronoun: r.pronoun, color, photo: null, active: true });
+    const request = this.approvals.createRequest({ action: 'claimProfile', nightId: r.nightId, playerId: String(created._id), deviceTokenHash: r.deviceTokenHash });
+    const proof = this.approvals.approve(request.id);
+    if (!proof) return null;
+    return this.completeHostApproval(request, proof);
+  }
+
+  rejectNewPlayer(requestId: string): boolean {
+    const r = this.newPlayers.get(requestId);
+    if (!r) return false;
+    this.newPlayers.delete(requestId);
+    this.nsp.to(`device:${r.deviceTokenHash}`).emit(SERVER_EVENTS.claimRejected, { requestId });
+    return true;
+  }
+
+  /**
+   * The public join list to every not-yet-joined device (anonymous or return-only). Return-only
+   * devices additionally learn which player they may come back as (their own credential only).
+   */
+  async sendJoinView(build: (returnOnlyPlayerId: string | null) => unknown): Promise<void> {
+    for (const remote of await this.nsp.in('join').fetchSockets()) {
+      const socket = this.nsp.sockets.get(remote.id) as PlaySocket | undefined;
+      if (!socket) continue;
+      socket.emit(SERVER_EVENTS.view, build(socket.data.returnOnly ?? null));
     }
   }
 

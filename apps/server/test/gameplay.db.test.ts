@@ -33,7 +33,7 @@ describe.skipIf(!mongoUp)('game runner: lobby, commands, persistence, recovery (
   /** A fresh runner instance = a fresh server process sharing the same database. */
   function makeRunner(modules = [sampleGame, contentGame]) {
     const tracking = new TrackingService(M.Seen!, M.Asked!);
-    const history = new ContentHistoryService(M.Playthrough!, M.CardShown!, M.CardNameHistory!, tracking);
+    const history = new ContentHistoryService(M.Playthrough!, M.CardShown!, M.CardNameHistory!, tracking, M.Night! as never, M.Player! as never);
     const restrictions = new RestrictionService(M.Restriction!, M.Player!, M.Card!);
     const snapshots = new ContentSnapshotService(M.Pack!, M.Card!, M.Player!, M.Seen!, M.Asked!, M.Settings!, history, restrictions);
     const runner = new GameRunner({ liveStates: M.LiveState!, nights: M.Night!, night, snapshots, history, presence, modules: modules as never, clock, rng: seededRng(9), timers });

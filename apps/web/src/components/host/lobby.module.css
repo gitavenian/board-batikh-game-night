@@ -1,0 +1,376 @@
+/* Projector · Lobby — positions and sizes from screens/lobby/Lobby.html (1920×1080 stage). */
+.lobby {
+  position: absolute;
+  inset: 0;
+}
+
+/* header (logo 170 + kicker + 96px title) */
+.header {
+  position: absolute;
+  left: 70px;
+  top: 46px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.headerLogo {
+  width: 170px;
+  height: 170px;
+  object-fit: contain;
+}
+.headerText {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.kicker {
+  margin: 0;
+  font-weight: 800;
+  font-size: 28px;
+  letter-spacing: 6px;
+  text-transform: uppercase;
+  color: var(--bb-gold);
+}
+.title {
+  margin: 0;
+  font-family: var(--font-title-stack);
+  font-weight: 400;
+  font-size: 96px;
+  line-height: 1;
+  color: var(--bb-cream);
+  -webkit-text-stroke: 6px var(--bb-outline);
+  paint-order: stroke fill;
+  text-shadow: 0 8px 0 var(--bb-red);
+}
+
+/* top right: night chip + Back (the board's Connection check + ⚙️ come in Milestone 2) */
+.topRight {
+  position: absolute;
+  right: 96px;
+  top: 54px;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+.nightChip {
+  padding: 10px 24px;
+  font-size: 28px;
+  font-weight: 900;
+}
+.backButton {
+  font-size: 28px;
+}
+
+/* QR card */
+.qrCard {
+  position: absolute;
+  left: 105px;
+  top: 250px;
+  width: 560px;
+  height: 640px;
+  transform: rotate(-2deg);
+}
+.qrInner {
+  height: 640px;
+  box-sizing: border-box;
+  padding: 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+.qr {
+  width: 424px;
+  height: 424px;
+  border: 4px solid var(--bb-outline);
+  border-radius: 10px;
+  background: #ffffff;
+  padding: 4px;
+  box-sizing: content-box;
+}
+.scan {
+  margin: 8px 0 0;
+  font-family: var(--font-title-stack);
+  font-size: 48px;
+  line-height: 1;
+  color: var(--bb-outline);
+}
+.orOpen {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  color: #3a3550;
+  text-align: center;
+}
+.address {
+  font-size: 32px;
+  font-weight: 900;
+  color: var(--bb-red-text-safe);
+  word-break: break-all;
+}
+
+/* Who's here? */
+.who {
+  position: absolute;
+  left: 760px;
+  top: 244px; /* below the header (logo ends at 216) */
+  width: 1060px;
+  height: 652px; /* ends at 896 — the Approve bar sits below it */
+}
+.whoInner {
+  height: 652px;
+  box-sizing: border-box;
+  padding: 28px 40px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.whoChips {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.offlineChip {
+  padding: 8px 20px;
+  font-size: 24px;
+  font-weight: 800;
+}
+.offlineInner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.whoHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.whoTitle {
+  margin: 0;
+  font-family: var(--font-title-stack);
+  font-weight: 400;
+  font-size: 64px;
+  line-height: 1;
+  color: #ffffff;
+}
+.countChip {
+  padding: 8px 24px;
+  font-size: 28px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 24px 8px;
+  padding-top: 8px;
+}
+.gridSmall {
+  gap: 8px 8px;
+  padding-top: 0;
+}
+.gridSmall .memberName {
+  font-size: 24px;
+}
+.member {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.joinBadge {
+  position: absolute;
+  top: -8px;
+  right: -10px;
+  width: 54px;
+  height: 38px;
+  font-size: 28px;
+}
+.offline {
+  position: absolute;
+  bottom: -6px;
+  left: -8px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #f4f7ff;
+  border: 3px solid var(--bb-outline);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.memberName {
+  font-weight: 800;
+  font-size: 28px;
+  color: #ffffff;
+  -webkit-text-stroke: 5px var(--bb-outline);
+  paint-order: stroke fill;
+  max-width: 190px;
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere; /* names wrap (max 2 lines) instead of being cut */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.memberNameOff {
+  color: #b7c3ee;
+}
+.waitingSlot {
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  border: 5px dashed #5a6aa8;
+  box-sizing: border-box;
+}
+.waitingSlotSmall {
+  width: 96px;
+  height: 96px;
+}
+.waitingText {
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--bb-ice-2);
+}
+.banner {
+  margin-top: auto;
+  flex: none;
+  height: 76px;
+}
+.bannerInner {
+  height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  color: var(--bb-outline);
+  font-size: 28px;
+  font-weight: 800;
+  padding: 0 32px;
+}
+.bannerText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Approve bar (under the panel, same width; message and buttons in separate columns) */
+.approvalWrap {
+  position: absolute;
+  left: 760px;
+  width: 1060px;
+  bottom: 36px; /* one-line name: 112 px bar at 932–1044; a 2-line name (≈150 px) still clears the panel (ends 896) */
+  z-index: 6;
+}
+.approvalBar {
+  min-height: 112px;
+  transform: rotate(-0.4deg);
+}
+.approvalInner {
+  min-height: 112px;
+  box-sizing: border-box;
+  padding: 18px 32px 22px 28px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 400px;
+  align-items: center;
+  column-gap: 24px;
+  color: var(--bb-outline);
+}
+.approvalAvatar {
+  border-radius: 50%;
+  box-shadow: 0 0 0 5px #ffffff;
+  display: inline-flex;
+}
+.approvalText {
+  min-width: 0;
+}
+.approvalReason {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #3a3550;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.approvalName {
+  margin: 2px 0 0;
+  font-weight: 800;
+  font-size: 34px;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.moreWaiting {
+  position: absolute;
+  top: -12px;
+  left: -16px;
+  min-width: 40px;
+  height: 34px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border-radius: 17px;
+  background: var(--bb-red);
+  border: 3px solid var(--bb-outline);
+  color: #ffffff;
+  font-size: 20px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.approvalButtons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+.barButton {
+  position: relative;
+  flex: 1;
+  border: none;
+  padding: 16px 24px;
+  background: none;
+  cursor: pointer;
+  font-family: inherit;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.barButton:hover:not(:disabled) {
+  transform: translateY(-3px);
+}
+.barButton:active:not(:disabled) {
+  transform: translateY(3px);
+}
+.barButton:disabled {
+  cursor: default;
+  filter: saturate(0.6);
+}
+.barButtonShape {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.barButtonLabel {
+  position: relative;
+  font-weight: 800;
+  font-size: 28px;
+  color: var(--bb-outline);
+}
+
+/* Cancel-tonight confirmation (over the lobby) */
+.dim {
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 8, 62, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+}

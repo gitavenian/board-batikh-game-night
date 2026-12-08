@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { REJECTION_CODES, type GameKey, type PublicPlayer, type RejectionCode, type ViewMessage } from '@board-batikh/shared';
-import { Types, type Model } from 'mongoose';
+import type { Model } from 'mongoose';
 import type { GameModule } from '../engine/contract';
 import type { EngineCommand } from '../engine/engine';
 import { checkSetting, defaultSettings, type SettingsValues } from '../engine/settings';
@@ -11,6 +11,7 @@ import { lobbyStatus } from '../gameplay/lobby';
 import { PresenceService } from '../gameplay/presence.service';
 import { HistoryService } from '../night/history.service';
 import { NightService } from '../night/night.service';
+import { PhotoUrlSigner } from '../photos/photo-urls';
 import { PLAYER_MODEL, type PlayerDoc } from '../players/schemas/player.schema';
 import type { PackSelection } from '../selection/eligibility';
 import type { HostBridge, HostGameEvent, PlayBridge, Refusal } from './bridge';
@@ -63,6 +64,7 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
     private readonly history: HistoryService,
     @InjectModel(PLAYER_MODEL) private readonly players: Model<PlayerDoc>,
     @Inject(GAME_MODULES) modules: GameModule<unknown>[],
+    private readonly photos: PhotoUrlSigner,
   ) {
     this.modules = new Map(modules.map((m) => [m.key, m]));
     play.bridge = this;
@@ -271,24 +273,54 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
     while (this.publishing) await this.publishing;
   }
 
+  private photoUrl(photo: unknown): string | null {
+    return photo ? this.photos.url(String(photo)) : null;
+  }
+
   private async publish(): Promise<void> {
     const night = await this.night.unfinishedNight();
-    if (!night || night.ending) return;
+    const seq = ++this.seq;
+    if (!night || night.ending) {
+      // No night yet: not-yet-joined phones learn that the laptop hasn't started tonight.
+      await this.play.sendJoinView(() => ({ audience: 'player', seq, screen: 'connecting', players: [], timer: { kind: 'none' }, overlay: { kind: 'none' }, game: { join: { nightOpen: false } } }));
+      return;
+    }
     const members = NightService.activePlayers(night);
     const order = night.players.map(String);
-    const docs = await this.players.find({ _id: { $in: members.map((m) => new Types.ObjectId(m)) } }, { names: 1, color: 1, isAdmin: 1 }).lean();
+    const memberSet = new Set(members);
+    // Active roster + everyone who belongs to tonight (members, leavers, hidden players who joined).
+    const docs = await this.players.find({ $or: [{ active: true }, { _id: { $in: night.players } }] }, { names: 1, color: 1, isAdmin: 1, photo: 1, active: 1 }).lean();
     const byId = new Map(docs.map((d) => [String(d._id), d]));
     const online = this.presenceService.online();
     const publicPlayers: PublicPlayer[] = members
       .filter((id) => byId.has(id))
-      .map((id) => ({ id, name: byId.get(id)!.names.en, color: byId.get(id)!.color, photoUrl: null, joinNumber: order.indexOf(id) + 1, connected: online.has(id) }));
-    const admins = docs.filter((d) => d.isAdmin).map((d) => String(d._id));
-    const seq = ++this.seq;
+      .map((id) => ({ id, name: byId.get(id)!.names.en, color: byId.get(id)!.color, photoUrl: this.photoUrl(byId.get(id)!.photo), joinNumber: order.indexOf(id) + 1, connected: online.has(id) }));
+    const admins = docs.filter((d) => d.isAdmin && memberSet.has(String(d._id))).map((d) => String(d._id));
+
+    // Join list (not-yet-joined / return-only phones): public avatars + whether that player is already on a phone.
+    const departed = new Set((night.departed ?? []).map(String));
+    const joinList = docs
+      .filter((d) => d.active || order.includes(String(d._id)))
+      .map((d) => {
+        const id = String(d._id);
+        return { id, name: d.names.en, color: d.color, photoUrl: this.photoUrl(d.photo), onAnotherPhone: online.has(id), inTonight: memberSet.has(id), leftTonight: departed.has(id) };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const live = this.runner.live;
+    await this.play.sendJoinView((returnOnly) => ({
+      audience: 'player',
+      seq,
+      screen: 'connecting',
+      players: [],
+      timer: { kind: 'none' },
+      overlay: { kind: 'none' },
+      game: { join: { nightOpen: true, isTest: night.isTest, players: joinList, gameRunning: !!live && !live.finished }, returnOnly: returnOnly ? (joinList.find((p) => p.id === returnOnly) ?? null) : null },
+    }));
 
     const views = this.runner.views(publicPlayers, admins);
-    if (views) {
+    if (views && live) {
       this.host.sendProjectorView({ ...views.projector, seq });
-      for (const [playerId, view] of Object.entries(views.players)) await this.play.sendPlayerView(playerId, { ...view, seq });
+      for (const [playerId, view] of Object.entries(views.players)) await this.play.sendPlayerView(playerId, { ...view, seq, game: { ...(view.game as object), gameKey: live.gameKey } });
       return;
     }
 
@@ -307,7 +339,9 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
       : null;
     const scoreboard = this.scoreboard ? await this.scoreboardView(String(night._id)) : null;
     const base = { seq, screen: setup ? 'setup' : 'menu', players: publicPlayers, timer: { kind: 'none' }, overlay: { kind: 'none' } } as const;
-    const lobby = { ready: status.ready, missing: status.missing, games: [...this.modules.keys()] };
+    // Roster players (active profiles) who haven't joined tonight yet: shown as "Waiting…" slots (count only).
+    const notJoinedYet = docs.filter((d) => d.active && !order.includes(String(d._id))).length;
+    const lobby = { ready: status.ready, missing: status.missing, notJoinedYet, isTest: night.isTest, games: [...this.modules.keys()] };
     this.host.sendProjectorView({ audience: 'projector', ...base, game: { lobby, setup, scoreboard } } satisfies ViewMessage);
     for (const p of publicPlayers) {
       const isOwner = setup?.owner === p.id;

@@ -31,7 +31,7 @@ describe.skipIf(!mongoUp)('shared content selection services (throwaway DB)', ()
     await Promise.all(Object.values(conn.models).map((x) => x.init()));
     m = conn.models as never;
     const tracking = new TrackingService(m.Seen as never, m.Asked as never);
-    history = new ContentHistoryService(m.Playthrough as never, m.CardShown as never, m.CardNameHistory as never, tracking);
+    history = new ContentHistoryService(m.Playthrough as never, m.CardShown as never, m.CardNameHistory as never, tracking, m.Night as never, m.Player as never);
     restrictions = new RestrictionService(m.Restriction as never, m.Player as never, m.Card as never);
     snapshots = new ContentSnapshotService(m.Pack as never, m.Card as never, m.Player as never, m.Seen as never, m.Asked as never, m.Settings as never, history, restrictions);
     seenAdmin = new SeenAdminService(conn, m.Seen as never, m.Player as never, m.Night as never, m.Card as never);
@@ -109,11 +109,27 @@ describe.skipIf(!mongoUp)('shared content selection services (throwaway DB)', ()
   });
 
   it('strict Seen flows through the deck persistence and into the next snapshot', async () => {
-    const pt = await history.startPlaythrough({ game: 'fishy', night: night(), players: players() });
+    const real = await m.Night!.collection.insertOne({ status: 'ended', isTest: false, players: [], gamesPlayed: [] });
+    const pt = await history.startPlaythrough({ game: 'fishy', night: String(real.insertedId), players: players() });
     await history.persistDeck({ playthrough: pt, game: 'fishy', deck: { ...newDeckState(), shown: [ids.f1!], seenAdded: [{ card: ids.f1!, players: players() }] }, storedNameHistory: {} });
     expect(await m.Seen!.countDocuments({ card: ids.f1 })).toBe(3);
     const r = await snapshots.build({ game: 'fishy', night: night(), playthrough: String(new Types.ObjectId()), players: players(), packs: [{ pack: ids.fishyEn! }] });
     expect(r.ok && r.snapshot.seenBy[ids['syn-b']!]).toEqual([ids.f1]);
+  });
+
+  it('TEST night: Sounds Fishy Seen is kept only for the one admin player (also after the test night is deleted); other players untouched', async () => {
+    const test = await m.Night!.collection.insertOne({ status: 'open', isTest: true, players: [], gamesPlayed: [] });
+    const pt = await history.startPlaythrough({ game: 'fishy', night: String(test.insertedId), players: players() });
+    const before = await m.Seen!.countDocuments({ player: { $ne: new Types.ObjectId(ids['syn-a']) } });
+    const deck = { ...newDeckState(), shown: [ids.f2!], seenAdded: [{ card: ids.f2!, players: players() }] };
+    await history.persistDeck({ playthrough: pt, game: 'fishy', deck, storedNameHistory: {} });
+    expect((await m.Seen!.find({ card: ids.f2 }).lean()).map((x) => String(x.player))).toEqual([ids['syn-a']]);
+    await m.Night!.collection.deleteOne({ _id: test.insertedId }); // End night deletes a test night
+    await history.persistDeck({ playthrough: pt, game: 'fishy', deck, storedNameHistory: {} }); // crash replay
+    expect(await m.Seen!.countDocuments({ card: ids.f2 })).toBe(1);
+    expect(await m.Seen!.countDocuments({ player: { $ne: new Types.ObjectId(ids['syn-a']) } })).toBe(before);
+    expect(await m.CardShown!.countDocuments({ playthrough: new Types.ObjectId(pt) })).toBe(1); // repetition still kept
+    await m.Seen!.deleteMany({ card: ids.f2 });
   });
 
   it('restrictions: neutral import preview → apply (fingerprint), exact-text check, never deletes, never relaxed on drift', async () => {

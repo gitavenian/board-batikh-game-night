@@ -234,6 +234,23 @@ export class NightService {
     if (r.matchedCount !== 1) await this.activeNight(nightId); // throws the precise reason
   }
 
+  /**
+   * "Back" on the laptop right after Start night (owner decision 2026-12-08): cancel tonight while
+   * NOTHING has happened yet — no game played or recorded and no live game. The night (real or test)
+   * is removed completely with its device sessions; nothing is saved. Refused once a game exists.
+   * The delete itself re-checks the conditions atomically (a result recorded at the same moment wins).
+   */
+  async cancelNight(nightId: string | Types.ObjectId): Promise<void> {
+    this.assertReady();
+    const id = oid(nightId);
+    const night = await this.activeNight(id); // open and not ending, else the precise reason
+    if ((night.gamesPlayed ?? []).length > 0) throw new NightError('conflict', 'A game was already played tonight — use End night');
+    if (await this.liveStates.exists({ key: LIVE_STATE_KEY, night: id })) throw new NightError('conflict', 'A game is running — end it first');
+    const removed = await this.nights.deleteOne({ _id: id, status: 'open', ending: null, gamesPlayed: { $size: 0 } });
+    if (removed.deletedCount !== 1) throw new NightError('conflict', 'The night changed at the same time — try again');
+    await this.sessions.deleteMany({ night: id });
+  }
+
   // ─────────────────────────────────────────── ending + recovery
 
   /**

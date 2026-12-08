@@ -3,7 +3,7 @@
 import { DIAGNOSTIC_EVENTS, SERVER_EVENTS, type PongPayload } from '@board-batikh/shared';
 import { useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
-import { SERVER_URL } from '@/lib/server-url';
+import { serverUrl } from '@/lib/server-url';
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected';
 
@@ -13,7 +13,7 @@ export function useServerConnection(): { status: ConnectionStatus; delayMs: numb
   const [delayMs, setDelayMs] = useState<number | null>(null);
 
   useEffect(() => {
-    const socket = io(SERVER_URL, { path: '/socket.io', transports: ['websocket'] });
+    const socket = io(serverUrl(), { path: '/socket.io', transports: ['websocket'] });
     const ping = () => socket.emit(DIAGNOSTIC_EVENTS.ping, { clientSentAt: Date.now() });
 
     socket.on('connect', () => {

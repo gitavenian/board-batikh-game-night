@@ -1,4 +1,6 @@
 import { Logger, type OnModuleDestroy } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Types, type Model } from 'mongoose';
 import { ConnectedSocket, MessageBody, OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit, SubscribeMessage, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import { HOST_EVENTS, SERVER_EVENTS, type RejectionCode } from '@board-batikh/shared';
 import type { Namespace, Socket } from 'socket.io';
@@ -9,6 +11,9 @@ import { hostSessionKey, HostSessionService } from '../auth/host-session.service
 import { RateLimiter } from '../auth/rate-limiter';
 import { HOST_COOKIE, isLoopback, parseCookies } from '../auth/request-security';
 import { NightError, NightService } from '../night/night.service';
+import { NIGHT_MODEL, type NightDoc } from '../night/schemas/night.schema';
+import { PhotoUrlSigner } from '../photos/photo-urls';
+import { PLAYER_MODEL, type PlayerDoc } from '../players/schemas/player.schema';
 import type { HostBridge, HostGameEvent } from './bridge';
 import { HOST_SCHEMAS } from './command-schemas';
 import { PlayGateway } from './play.gateway';
@@ -39,6 +44,8 @@ export class HostGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   private readonly logger = new Logger('HostGateway');
   private readonly rate: RateLimiter;
   private sweepTimer: NodeJS.Timeout | null = null;
+  /** LAN testing: the phones' join address for the QR code (null → the laptop page's own address). */
+  private readonly joinUrl: string | null;
 
   constructor(
     private readonly hostSessions: HostSessionService,
@@ -46,8 +53,13 @@ export class HostGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     private readonly night: NightService,
     private readonly play: PlayGateway,
     config: AppConfigService,
+    private readonly photos: PhotoUrlSigner,
+    @InjectModel(PLAYER_MODEL) private readonly players: Model<PlayerDoc>,
+    @InjectModel(NIGHT_MODEL) private readonly nights: Model<NightDoc>,
   ) {
     this.rate = new RateLimiter(config.get('SOCKET_RATE_LIMIT'), 10_000);
+    const phoneOrigin = config.get('PHONE_WEB_ORIGIN');
+    this.joinUrl = phoneOrigin ? `${phoneOrigin}/play` : null;
     this.play.onPendingChanged = () => void this.broadcastHostView();
     // Logout / expiry: cut the laptop's sockets off immediately (no further host data).
     this.hostSessions.onRevoked((key) => this.disconnectSession(key));
@@ -69,6 +81,7 @@ export class HostGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
 
   onModuleDestroy(): void {
     if (this.sweepTimer) clearInterval(this.sweepTimer);
+    if (this.expiryTimer) clearTimeout(this.expiryTimer);
   }
 
   afterInit(nsp: Namespace): void {
@@ -122,19 +135,62 @@ export class HostGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
 
   private async hostView(): Promise<unknown> {
     const n = await this.night.unfinishedNight();
-    if (!n) return { night: null, pending: [] };
+    const adminName = await this.adminName();
+    if (!n) return { night: null, pending: [], joinUrl: this.joinUrl, adminName };
     const nightId = String(n._id);
+    // Host-only details for the Approve / Reject bar (name, colour, avatar, hidden or brand-new).
+    const requests = this.approvals.pending(nightId);
+    const ids = [...new Set(requests.map((r) => r.playerId))].filter((id) => /^[0-9a-f]{24}$/.test(id));
+    const docs = new Map((await this.players.find({ _id: { $in: ids.map((id) => new Types.ObjectId(id)) } }, { names: 1, color: 1, photo: 1, active: 1 }).lean()).map((p) => [String(p._id), p]));
+    const pending = [];
+    for (const r of requests) {
+      const p = docs.get(r.playerId);
+      const nightsPlayed = p ? await this.nights.countDocuments({ status: 'ended', isTest: false, players: p._id }) : 0;
+      pending.push({
+        requestId: r.id,
+        action: r.action,
+        playerId: r.playerId,
+        expiresAt: r.expiresAt,
+        name: p?.names.en ?? 'Unknown player',
+        color: p?.color ?? '#D9D9D9',
+        photoUrl: p?.photo ? this.photos.url(String(p.photo)) : null,
+        hidden: p ? p.active === false : false,
+        isNew: false,
+        nightsPlayed,
+      });
+    }
+    for (const r of this.play.pendingNewPlayers(nightId)) {
+      pending.push({ requestId: r.id, action: 'newPlayer', playerId: null, expiresAt: r.expiresAt, name: r.names.en, color: '#D9D9D9', photoUrl: null, hidden: false, isNew: true, nightsPlayed: 0 });
+    }
     return {
       night: { nightId, isTest: n.isTest, ending: !!n.ending, members: n.players.map(String), active: NightService.activePlayers(n) },
-      pending: this.approvals.pending(nightId).map((r) => ({ requestId: r.id, action: r.action, playerId: r.playerId, expiresAt: r.expiresAt })),
+      pending,
+      joinUrl: this.joinUrl,
+      adminName,
     };
+  }
+
+  /** One timer: re-sends the host view when the next pending request expires (so the bar drops it). */
+  private expiryTimer: NodeJS.Timeout | null = null;
+
+  /** The single admin player's English name (host-only; for the Start test night caption). */
+  private async adminName(): Promise<string | null> {
+    const admins = await this.players.find({ isAdmin: true }, { names: 1 }).limit(2).lean();
+    return admins.length === 1 ? (admins[0]!.names.en ?? null) : null;
   }
 
   async broadcastHostView(): Promise<void> {
     const sockets = this.liveSockets();
     if (!sockets.length) return;
-    const view = await this.hostView();
+    const view = (await this.hostView()) as { pending: { expiresAt: number }[] };
     for (const s of sockets) s.emit(SERVER_EVENTS.hostView, view);
+    if (this.expiryTimer) clearTimeout(this.expiryTimer);
+    this.expiryTimer = null;
+    const next = Math.min(...view.pending.map((p) => p.expiresAt));
+    if (Number.isFinite(next)) {
+      this.expiryTimer = setTimeout(() => void this.broadcastHostView().catch(() => undefined), Math.max(0, next - Date.now()) + 250);
+      this.expiryTimer.unref?.();
+    }
   }
 
   /** Public projector view (never private data) — only to laptop sockets with a live session. */
@@ -206,6 +262,12 @@ export class HostGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     const cmd = this.parse(socket, 'approvePlayer', HOST_SCHEMAS.approvePlayer, body);
     if (!cmd) return;
     try {
+      if (this.play.hasNewPlayerRequest(cmd.requestId)) {
+        // brand-new player: created only now, then joined like any approved first claim
+        if (!(await this.play.approveNewPlayer(cmd.requestId))) return this.reject(socket, 'approvePlayer', 'notAllowed', 'unknownOrUsed');
+        await this.broadcastHostView();
+        return;
+      }
       const request = this.approvals.get(cmd.requestId);
       const proof = request ? this.approvals.approve(cmd.requestId) : null; // single use; concurrent approvals → only one succeeds
       if (!request || !proof) return this.reject(socket, 'approvePlayer', 'notAllowed', 'unknownOrUsed');
@@ -220,6 +282,10 @@ export class HostGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   async rejectPlayer(@ConnectedSocket() socket: HostSocket, @MessageBody() body: unknown): Promise<void> {
     const cmd = this.parse(socket, 'rejectPlayer', HOST_SCHEMAS.rejectPlayer, body);
     if (!cmd) return;
+    if (this.play.rejectNewPlayer(cmd.requestId)) {
+      await this.broadcastHostView();
+      return;
+    }
     const request = this.approvals.get(cmd.requestId);
     if (!request || !this.approvals.reject(cmd.requestId)) return this.reject(socket, 'rejectPlayer', 'notAllowed');
     this.play.notifyRejected(request);
@@ -258,6 +324,22 @@ export class HostGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
       this.bridge?.changed();
     } catch (error) {
       this.fail(socket, 'nightSettings', error);
+    }
+  }
+
+  /** "Back" on the laptop right after Start night: removes tonight while nothing has happened yet. */
+  @SubscribeMessage(HOST_EVENTS.cancelNight)
+  async cancelNight(@ConnectedSocket() socket: HostSocket, @MessageBody() body: unknown): Promise<void> {
+    if (!this.parse(socket, 'cancelNight', HOST_SCHEMAS.cancelNight, body)) return;
+    try {
+      const n = await this.night.unfinishedNight();
+      if (!n) return this.reject(socket, 'cancelNight', 'notAllowed', 'noOpenNight');
+      await this.night.cancelNight(n._id);
+      this.bridge?.nightEnded();
+      await this.play.removePlayer(null, 'nightEnded');
+      await this.broadcastHostView();
+    } catch (error) {
+      this.fail(socket, 'cancelNight', error);
     }
   }
 
