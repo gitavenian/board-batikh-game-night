@@ -1,4 +1,4 @@
-import type { GameKey } from '@board-batikh/shared';
+import { GAME_DISPLAY_NAMES, GAME_KEYS, type GameKey } from '@board-batikh/shared';
 
 /**
  * Workbook mapping — confirmed 2026-12-07 against the real Board-Batikh-CAH/EAY/Herd/Meme.xlsx files.
@@ -52,8 +52,15 @@ export const CARD_COLUMNS = {
   targetPercent: ['target %', 'target', 'target position', 'target position (%)', 'target percent'],
   enabled: ['on', 'on/off', 'enabled'],
   // Saved Arabic translations of English cards (design.md "Arabic translation"); blank = pending.
-  arabicText: ['arabic translation', 'arabic', 'translation (arabic)'],
+  arabicText: ['arabic translation', 'arabic', 'translation (arabic)', 'arabic question'],
+  /** Combined column ("|"-separated) — kept for compatibility. */
   arabicSafetyQuips: ['arabic safety quips'],
+  /** Per-quip columns (approved 2026-12-08); must agree with the combined column when both are filled. */
+  arabicSafetyQuip1: ['safety quip 1 arabic', 'arabic safety quip 1'],
+  arabicSafetyQuip2: ['safety quip 2 arabic', 'arabic safety quip 2'],
+  arabicSafetyQuip3: ['safety quip 3 arabic', 'arabic safety quip 3'],
+  /** Optional; validated against the sheet's card type (approved 2026-12-08). */
+  cardType: ['card type'],
   arabicAnswer: ['arabic answer'],
   arabicLeftEnd: ['arabic left end'],
   arabicRightEnd: ['arabic right end'],
@@ -61,7 +68,12 @@ export const CARD_COLUMNS = {
 } as const;
 
 /** Columns that are deliberately NOT stored (editorial metadata) — listed in the preview, no warning. */
-export const IGNORED_CARD_COLUMNS = ['genre'];
+export const IGNORED_CARD_COLUMNS = ['genre', 'editorial genre'];
+
+/** "Black card" / "Prompt" / "Help topic" / "Warm-up card" → comparable with the sheet's card type. */
+export function normalizeCardType(value: string): string {
+  return value.toLowerCase().replace(/[\s_-]+/g, '').replace(/cards?$/, '');
+}
 
 export const PACK_COLUMNS = {
   name: ['pack', 'name', 'pack name'],
@@ -69,6 +81,8 @@ export const PACK_COLUMNS = {
   style: ['style'],
   kind: ['kind', 'type'],
   credit: ['credit', 'credits'],
+  /** Optional; must name this workbook's game (e.g. "Sounds Fishy" or "fishy"). */
+  game: ['game'],
   license: ['license', 'licence'],
   enabled: ['on', 'on/off', 'enabled'],
 } as const;
@@ -107,4 +121,10 @@ export function normalizePackName(name: string): string {
     return parts.join(' - ');
   }
   return name;
+}
+
+/** A Packs-sheet "Game" cell ("Sounds Fishy", "fishy") → game key, or null when unrecognized. */
+export function gameFromName(value: string): GameKey | null {
+  const v = value.trim().toLowerCase();
+  return GAME_KEYS.find((k) => k === v || GAME_DISPLAY_NAMES[k].toLowerCase() === v) ?? null;
 }

@@ -21,10 +21,10 @@ import { connectTarget } from './connect-target';
 
 const REPO_ROOT = join(__dirname, '..', '..', '..');
 const DEFAULT_FILES = ['CAH', 'EAY', 'Herd', 'Meme'].map((g) => `docs/import/Board-Batikh-${g}.xlsx`);
-const GAME_BY_NAME: Record<string, GameKey> = { cah: 'cah', eay: 'eay', herd: 'herd', meme: 'meme', quiplash: 'quiplash', fishy: 'fishy', wavelength: 'wavelength' };
+const GAME_BY_NAME: Record<string, GameKey> = { cah: 'cah', eay: 'eay', herd: 'herd', meme: 'meme', quiplash: 'quiplash', fishy: 'fishy', 'sounds-fishy': 'fishy', wavelength: 'wavelength' };
 
 function gameOf(file: string): GameKey {
-  const m = /^Board-Batikh-([A-Za-z]+)\.xlsx$/.exec(basename(file));
+  const m = /^Board-Batikh-([A-Za-z]+(?:-[A-Za-z]+)?)\.xlsx$/.exec(basename(file));
   const game = m ? GAME_BY_NAME[m[1]!.toLowerCase()] : undefined;
   if (!game) throw new Error(`"${basename(file)}" is not a Board-Batikh-<Game>.xlsx workbook — refused`);
   return game;

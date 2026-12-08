@@ -341,3 +341,75 @@ describe('real-workbook rules (approved 2026-12-07)', () => {
     expect(p.cards[1]!.issues.join()).toMatch(/Arabic answer: quiplash prompt cards have no answer/);
   });
 });
+
+describe('Quiplash + Sounds Fishy compatibility (approved 2026-12-08)', () => {
+  const qlPacks = [['Pack', 'Language', 'Style', 'Enabled', 'Credit', 'License'], ['Quiplash - English - Synthetic', 'English', 'General', 'true', 'Original Board Batikh content', '']];
+  const qlHead = ['Card ID', 'Pack', 'Card type', 'Text', 'Safety Quip 1', 'Safety Quip 2', 'Safety Quip 3', 'Tone', 'Enabled', 'Created date', 'Arabic translation', 'Safety Quip 1 Arabic', 'Safety Quip 2 Arabic', 'Safety Quip 3 Arabic', 'Arabic safety quips', 'Editorial genre'];
+  const row = (id: string, over: Partial<Record<string, string>> = {}) => {
+    const base: Record<string, string> = { 'Card ID': id, Pack: 'Quiplash - English - Synthetic', 'Card type': 'Prompt', Text: `Synthetic prompt ${id}`, 'Safety Quip 1': 'quip one', 'Safety Quip 2': 'quip two', Tone: 'General', Enabled: 'true', 'Editorial genre': 'Testing', ...over };
+    return qlHead.map((h) => base[h] ?? '');
+  };
+  const ql = (rows: string[][]) => preview({ Packs: qlPacks, Prompts: [qlHead, ...rows] }, EMPTY, 'quiplash');
+
+  it('per-quip Arabic columns (ordered), combined column still supported, conflicts / gaps / unmatched refused', async () => {
+    const p = await ql([
+      row('SQ-P101', { 'Safety Quip 1 Arabic': 'أ', 'Safety Quip 2 Arabic': 'ب' }),
+      row('SQ-P102', { 'Arabic safety quips': 'أ | ب' }),
+      row('SQ-P103', { 'Safety Quip 1 Arabic': 'أ', 'Safety Quip 2 Arabic': 'ب', 'Arabic safety quips': 'أ | ب' }), // agree
+      row('SQ-P104', { 'Safety Quip 1 Arabic': 'أ', 'Arabic safety quips': 'ج' }), // conflict
+      row('SQ-P105', { 'Safety Quip 2 Arabic': 'ب' }), // gap
+      row('SQ-P106', { 'Safety Quip 3 Arabic': 'ج', 'Safety Quip 1 Arabic': 'أ', 'Safety Quip 2 Arabic': 'ب' }), // no English quip 3
+      row('SQ-P107', {}),
+    ]);
+    const by = (id: string) => p.cards.find((c) => c.cardId === id)!;
+    expect(by('SQ-P101').data.translationAr).toEqual({ safetyQuips: ['أ', 'ب'] });
+    expect(by('SQ-P102').data.translationAr).toEqual({ safetyQuips: ['أ', 'ب'] });
+    expect(by('SQ-P103').status).toBe('new');
+    expect(by('SQ-P104').issues.join()).toMatch(/Conflicting Arabic Safety Quips/);
+    expect(by('SQ-P105').issues.join()).toMatch(/Arabic Safety Quip 2 is given without Arabic Safety Quip 1/);
+    expect(by('SQ-P106').issues.join()).toMatch(/Arabic Safety Quip 3 has no matching Safety Quip 3/);
+    expect(by('SQ-P107').data.translationAr).toBeUndefined(); // blank → pending later
+    expect(p.ignoredColumns).toEqual([{ sheet: 'Prompts', columns: ['editorial genre'] }]); // listed as not stored, no warning
+    expect(p.warnings.join()).not.toMatch(/unknown column/);
+    expect(p.packs[0]!.result).toMatchObject({ credit: 'Original Board Batikh content', license: null });
+  });
+
+  it('optional Card type must match the sheet; Packs "Game" must match the workbook', async () => {
+    const p = await ql([row('SQ-P201', { 'Card type': 'Prompt' }), row('SQ-P202', { 'Card type': 'Question' })]);
+    expect(p.cards[0]!.status).toBe('new');
+    expect(p.cards[1]!.issues.join()).toMatch(/Card type "Question" does not match the sheet "Prompts" \(prompt\)/);
+    const cah = await preview({ ...cloneSheets(), 'White cards': [['Card ID', 'Pack', 'Card type', 'Text', 'Tone'], ['SY-W001', 'CAH - English - Synthetic', 'White card', 'A synthetic answer', 'General']] });
+    expect(cah.cards.find((c) => c.cardId === 'SY-W001')!.status).toBe('new'); // "White card" ≙ white
+    const wrongGame = await preview({ Packs: [['Pack', 'Game', 'Language', 'Style'], ['Fishy - English - Synthetic', 'Herd Mentality', 'English', 'General']], Questions: [['Card ID', 'Pack', 'Text', 'Real Answer']] }, EMPTY, 'fishy' as never);
+    expect(wrongGame.packs[0]!.issues.join()).toMatch(/does not match this fishy workbook/);
+  });
+
+  it('Sounds Fishy layout: "Arabic Question" + "Arabic Answer" stored on the ENGLISH card (one identity); supplied dates kept; no tone', async () => {
+    const p = await preview(
+      {
+        Packs: [
+          ['Pack', 'Game', 'Language', 'Style', 'On', 'Credit'],
+          ['Sounds Fishy - English - Synthetic', 'Sounds Fishy', 'English', 'General', 'true', 'Synthetic credit'],
+          ['Sounds Fishy - Arabic - Synthetic', 'Sounds Fishy', 'Arabic', 'General', 'true', 'Synthetic credit'],
+        ],
+        Questions: [
+          ['Card ID', 'Pack', 'Text', 'Real Answer', 'Arabic Question', 'Arabic Answer', 'On', 'Created Date'],
+          ['SF-EG-901', 'Sounds Fishy - English - Synthetic', 'Synthetic question one?', 'Synthetic answer', 'سؤال اصطناعي؟', 'جواب اصطناعي', 'true', '2026-12-08'],
+          ['SF-AR-901', 'Sounds Fishy - Arabic - Synthetic', 'سؤال عربي أصلي؟', 'جواب أصلي', '', '', 'true', '2026-12-08'],
+          ['SF-AR-902', 'Sounds Fishy - Arabic - Synthetic', 'سؤال آخر؟', 'جواب آخر', 'ترجمة؟', '', 'true', '2026-12-08'],
+        ],
+        'Credits & legend': [['Card ID', 'Editorial category', 'Primary source'], ['SF-EG-901', 'Synthetic', 'Synthetic source']],
+      },
+      EMPTY,
+      'fishy' as never,
+    );
+    const by = (id: string) => p.cards.find((c) => c.cardId === id)!;
+    expect(by('SF-EG-901')).toMatchObject({ status: 'new', createdAt: '2026-12-08T00:00:00.000Z', data: { text: 'Synthetic question one?', answer: 'Synthetic answer', translationAr: { text: 'سؤال اصطناعي؟', answer: 'جواب اصطناعي' } } });
+    expect(by('SF-EG-901').data.tone).toBeUndefined();
+    expect(by('SF-AR-901').data.translationAr).toBeUndefined();
+    expect(by('SF-AR-902').issues.join()).toMatch(/only for English cards/); // Arabic originals carry no translation
+    expect(p.cards).toHaveLength(3); // translations never become extra cards
+    expect(p.skippedSheets).toEqual([{ sheet: 'Credits & legend', rows: 1 }]); // editorial research not imported
+    expect(p.warnings.join()).not.toMatch(/unknown column/);
+  });
+});

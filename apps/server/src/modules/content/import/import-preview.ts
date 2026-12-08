@@ -4,9 +4,11 @@ import {
   CARD_COLUMNS,
   CARD_SHEETS,
   FILL_TIMING_ALIASES,
+  gameFromName,
   IGNORED_CARD_COLUMNS,
   LANGUAGE_ALIASES,
   MULTI_VALUE_SEPARATOR,
+  normalizeCardType,
   normalizePackName,
   PACK_COLUMNS,
   PACKS_SHEET,
@@ -248,6 +250,8 @@ function previewPackRow(
   const name = normalizePackName(rawName);
   const issues: string[] = [];
   const existing = byName.get(name);
+  const gameCell = asText(pick(v, PACK_COLUMNS.game));
+  if (gameCell !== undefined && gameFromName(gameCell) !== game) issues.push(`Game "${gameCell}" does not match this ${game} workbook`);
 
   const languageCell = asText(pick(v, PACK_COLUMNS.language));
   let language: Language | null | undefined;
@@ -311,7 +315,7 @@ function previewPackRow(
 
 // ---------------------------------------------------------------------------- cards
 
-function rowToCard(row: RawRow, issues: string[]): { cardId: string; pack: string; rawPack: string; data: CardData; createdAt?: string } {
+function rowToCard(row: RawRow, issues: string[]): { cardId: string; pack: string; rawPack: string; data: CardData; createdAt?: string; cardTypeCell?: string } {
   const v = row.values;
   const data: CardData = {};
   const text = asText(pick(v, CARD_COLUMNS.text));
@@ -357,7 +361,18 @@ function rowToCard(row: RawRow, issues: string[]): { cardId: string; pack: strin
   const arText = asText(pick(v, CARD_COLUMNS.arabicText));
   if (arText !== undefined) translation.text = arText;
   const arQuips = splitQuips(asText(pick(v, CARD_COLUMNS.arabicSafetyQuips)));
-  if (arQuips.length) translation.safetyQuips = arQuips;
+  const perQuip = [CARD_COLUMNS.arabicSafetyQuip1, CARD_COLUMNS.arabicSafetyQuip2, CARD_COLUMNS.arabicSafetyQuip3].map((c) => asText(pick(v, c)));
+  const lastPer = perQuip.reduce((last, q, i) => (q !== undefined ? i : last), -1);
+  if (lastPer >= 0) {
+    // Per-quip Arabic columns (approved 2026-12-08): position N translates Safety Quip N.
+    const ordered = perQuip.slice(0, lastPer + 1);
+    ordered.forEach((q, i) => {
+      if (q === undefined) issues.push(`Arabic Safety Quip ${i + 2} is given without Arabic Safety Quip ${i + 1}`);
+      else if (!quips[i]) issues.push(`Arabic Safety Quip ${i + 1} has no matching Safety Quip ${i + 1}`);
+    });
+    if (arQuips.length && JSON.stringify(arQuips) !== JSON.stringify(ordered)) issues.push('Conflicting Arabic Safety Quips: the combined column and the per-quip columns differ');
+    if (ordered.every((q) => q !== undefined)) translation.safetyQuips = ordered as string[];
+  } else if (arQuips.length) translation.safetyQuips = arQuips;
   for (const [field, column] of [
     ['answer', CARD_COLUMNS.arabicAnswer],
     ['leftEnd', CARD_COLUMNS.arabicLeftEnd],
@@ -378,6 +393,7 @@ function rowToCard(row: RawRow, issues: string[]): { cardId: string; pack: strin
     pack: normalizePackName(rawPack),
     rawPack,
     data,
+    ...(asText(pick(v, CARD_COLUMNS.cardType)) !== undefined ? { cardTypeCell: asText(pick(v, CARD_COLUMNS.cardType)) } : {}),
     ...(created && created !== 'invalid' ? { createdAt: created } : {}),
   };
 }
@@ -457,7 +473,8 @@ export function computeImportPreview(game: GameKey, workbook: RawWorkbook, exist
 
     for (const row of sheet.rows) {
       const issues: string[] = [];
-      const { cardId, pack, rawPack, data, createdAt } = rowToCard(row, issues);
+      const { cardId, pack, rawPack, data, createdAt, cardTypeCell } = rowToCard(row, issues);
+      if (cardTypeCell !== undefined && normalizeCardType(cardTypeCell) !== normalizeCardType(cardType)) issues.push(`Card type "${cardTypeCell}" does not match the sheet "${sheet.name}" (${cardType})`);
       if (rawPack && rawPack !== pack) renamed.set(rawPack, pack);
       if (!cardId) issues.push('Card ID is missing');
       else if (!CARD_ID_PATTERN.test(cardId)) issues.push(`Card ID "${cardId}" must look like EG-B001`);

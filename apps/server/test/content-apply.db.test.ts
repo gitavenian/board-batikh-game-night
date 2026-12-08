@@ -175,6 +175,34 @@ describe.skipIf(!mongoUp)('content import (isolated test databases)', () => {
     expect((await M.Card!.findOne({ cardId: 'ZC-W001' }).lean<{ text: string }>())!.text).toBe('Edited in /admin meanwhile');
   });
 
+  it('Sounds Fishy layout: supplied Arabic question + answer stored on the English card (status edited), supplied dates kept, Seen works, repeat unchanged', async () => {
+    const { conn, M } = await freshDb();
+    const fishy = {
+      Packs: [
+        ['Pack', 'Game', 'Language', 'Style', 'On', 'Credit'],
+        ['Sounds Fishy - English - Synthetic', 'Sounds Fishy', 'English', 'General', 'true', 'Synthetic credit'],
+        ['Sounds Fishy - Arabic - Synthetic', 'Sounds Fishy', 'Arabic', 'General', 'true', 'Synthetic credit'],
+      ],
+      Questions: [
+        ['Card ID', 'Pack', 'Text', 'Real Answer', 'Arabic Question', 'Arabic Answer', 'On', 'Created Date'],
+        ['ZF-EG-001', 'Sounds Fishy - English - Synthetic', 'Synthetic question one?', 'Synthetic answer', 'سؤال اصطناعي؟', 'جواب اصطناعي', 'true', '2026-12-08'],
+        ['ZF-AR-001', 'Sounds Fishy - Arabic - Synthetic', 'سؤال عربي أصلي؟', 'جواب أصلي', '', '', 'true', '2026-12-08'],
+      ],
+      'Credits & legend': [['Card ID', 'Editorial category', 'Primary source'], ['ZF-EG-001', 'Synthetic', 'Synthetic source']],
+    };
+    const r = await applyContentImport(conn, await planContentImport(conn, [await input('fishy', fishy)]), confirm(conn));
+    expect(r).toMatchObject({ packs: { created: 2 }, cards: { created: 2 }, failed: null });
+    const en = await M.Card!.findOne({ cardId: 'ZF-EG-001' }).lean<{ _id: unknown; answer: string; tone: unknown; translationAr: Record<string, unknown>; createdAt: Date }>();
+    expect(en).toMatchObject({ answer: 'Synthetic answer', translationAr: { text: 'سؤال اصطناعي؟', answer: 'جواب اصطناعي', status: 'edited' }, createdAt: new Date('2026-12-08T00:00:00.000Z') });
+    expect(en!.tone ?? null).toBeNull();
+    expect(await M.Card!.findOne({ cardId: 'ZF-AR-001' }).lean()).toMatchObject({ translationAr: null });
+    expect(await M.Card!.countDocuments()).toBe(2); // no extra cards from translations
+    const player = await M.Player!.create({ names: { en: 'Synthetic Seen' }, color: '#123456', pronoun: 'he' });
+    await M.Seen!.create({ player: player._id, card: en!._id }); // Seen tracking works on imported questions
+    const again = await planContentImport(conn, [await input('fishy', fishy)]);
+    expect(again.workbooks[0]!.preview.summary.totals).toEqual({ new: 0, updated: 0, unchanged: 2, errors: 0 });
+  });
+
   it('interrupted import: stops at the failure, keeps complete cards, and a re-run converges without duplicates', async () => {
     const { conn, M } = await freshDb();
     const plan = await planContentImport(conn, await allThree());
