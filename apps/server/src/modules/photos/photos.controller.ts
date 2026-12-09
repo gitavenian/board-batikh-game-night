@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Types, type Model } from 'mongoose';
 import { AppConfigService } from '../../config/app-config.service';
 import { headerValue, isAllowedOrigin, type HttpRequestLike, type HttpResponseLike } from '../auth/request-security';
+import { CHECK_IMAGE_ID, checkImage } from './check-image';
 import { PhotoUrlSigner } from './photo-urls';
 import { PHOTO_MODEL, type PhotoDoc } from './schemas/photo.schema';
 
@@ -50,7 +51,8 @@ export class PhotosController {
     const from = this.refererKind(req);
     if (from === 'other') throw new NotFoundException();
     if (from === 'none' && headerValue(req.headers['sec-fetch-site']) === 'cross-site') throw new NotFoundException();
-    const photo = await this.photos.findById(new Types.ObjectId(id)).select('+data').lean<{ data: { buffer: ArrayBuffer } | Buffer; mime: string }>();
+    // connection check: the neutral test image (generated, never stored) under its reserved id
+    const photo = id === CHECK_IMAGE_ID ? { data: await checkImage(), mime: 'image/webp' } : await this.photos.findById(new Types.ObjectId(id)).select('+data').lean<{ data: { buffer: ArrayBuffer } | Buffer; mime: string }>();
     if (!photo) throw new NotFoundException();
     const bytes = Buffer.isBuffer(photo.data) ? photo.data : Buffer.from((photo.data as { buffer: ArrayBuffer }).buffer);
     res.setHeader('Cache-Control', 'private, max-age=3600');

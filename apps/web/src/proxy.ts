@@ -14,5 +14,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/host', '/host/:path*', '/admin', '/admin/:path*'],
+  matcher: ['/host', '/host/:path*', '/admin', '/admin/:path*', '/hostcheck', '/hostcheck/:path*'],
 };
