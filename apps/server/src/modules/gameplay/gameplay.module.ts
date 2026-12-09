@@ -14,6 +14,7 @@ import { GameRunner, realTimers } from './game-runner';
 import { AppConfigService } from '../../config/app-config.service';
 import { PresenceService } from './presence.service';
 import { syntheticTestGame } from './synthetic-test-game';
+import { herdGame } from '../games/herd/herd';
 
 /**
  * Registered game modules. None of the eight real games is implemented yet. With BB_SYNTHETIC_GAMES=1
@@ -37,7 +38,7 @@ class GameRunnerShutdown implements OnModuleDestroy {
   imports: [NightModule, SelectionModule],
   providers: [
     PresenceService,
-    { provide: GAME_MODULES, inject: [AppConfigService], useFactory: (config: AppConfigService) => (config.get('BB_SYNTHETIC_GAMES') === '1' ? [syntheticTestGame] : []) },
+    { provide: GAME_MODULES, inject: [AppConfigService], useFactory: (config: AppConfigService) => (config.get('BB_SYNTHETIC_GAMES') === '1' ? [herdGame, syntheticTestGame] : [herdGame]) },
     {
       provide: GameRunner,
       inject: [getModelToken(LIVE_STATE_MODEL), getModelToken(NIGHT_MODEL), NightService, ContentSnapshotService, ContentHistoryService, PresenceService, GAME_MODULES],

@@ -141,11 +141,12 @@ export function createLiveGame<S>(
     settings: SettingsValues;
     engine?: Partial<EngineSettings>;
     meta?: GameMeta;
+    adminPlayers?: readonly string[];
   },
   deps: EngineDeps,
 ): LiveGame<S> {
   const ctx: GameContext = { now: deps.now, rng: deps.rng, settings: input.settings, players: input.players, joinOrder: input.joinOrder, ...(deps.content ? { content: deps.content } : {}) };
-  const state = module.setup({ ...ctx, starter: input.starter });
+  const state = module.setup({ ...ctx, starter: input.starter, ...(input.adminPlayers ? { adminPlayers: input.adminPlayers } : {}) });
   const scores = Object.fromEntries(module.scoreKeys(state).map((key) => [key, 0]));
   const live: LiveGame<S> = {
     gameKey: module.key,

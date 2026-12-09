@@ -4,22 +4,23 @@ import { GAME_EVENTS, GAME_DISPLAY_NAMES, isGameKey } from '@board-batikh/shared
 import { useEffect, useRef, useState } from 'react';
 import { Avatar } from '@/components/shell/Avatar';
 import { Countdown } from './Countdown';
+import { HerdPhone } from '@/components/games/herd/HerdPhone';
 import { TimerChip, useTimerLeft } from './Timer';
 import type { GameScreenView, OverlayPlayer, PlayerEngine } from './types';
 import { formatClock } from './useServerClock';
 import styles from './game.module.css';
 
-type Emit = (event: string, body: unknown) => void;
+export type Emit = (event: string, body: unknown) => void;
 const pron = (p: OverlayPlayer | null | undefined) => (p?.pronoun === 'she' ? ['she', 'comes', 'waits', 'jumps'] : p?.pronoun === 'he' ? ['he', 'comes', 'waits', 'jumps'] : ['they', 'come', 'wait', 'jump']);
 
 /** Locks a button after a tap until the server's next view arrives (no double sends, no stale actions). */
-function useOnce(seq: number) {
+export function useOnce(seq: number) {
   const [sentAt, setSentAt] = useState<number | null>(null);
   const busy = sentAt !== null && sentAt === seq;
   return { busy, mark: () => setSentAt(seq) };
 }
 
-function PauseBanner({ view, receivedAt, onResume }: { view: GameScreenView<PlayerEngine>; receivedAt: number; onResume: () => void }) {
+export function PauseBanner({ view, receivedAt, onResume }: { view: GameScreenView<PlayerEngine>; receivedAt: number; onResume: () => void }) {
   const { ms } = useTimerLeft(view.timer, receivedAt);
   const overlay = view.overlay;
   if (overlay.kind !== 'paused') return null;
@@ -217,8 +218,9 @@ function PhoneWinner({ view, emit }: { view: GameScreenView<PlayerEngine>; emit:
 export function PhoneGame({ view, receivedAt, emit }: { view: GameScreenView<PlayerEngine>; receivedAt: number; emit: Emit }) {
   const gameKey = view.game?.gameKey ?? '';
   const name = isGameKey(gameKey) ? GAME_DISPLAY_NAMES[gameKey] : 'Game';
+  if (view.overlay.kind === 'disconnected' && view.screen !== 'winner') return <DisconnectChoices view={view} emit={emit} />;
+  if (gameKey === 'herd' && view.game?.game) return <HerdPhone view={view} receivedAt={receivedAt} emit={emit} />;
   if (view.screen === 'winner') return <PhoneWinner view={view} emit={emit} />;
-  if (view.overlay.kind === 'disconnected') return <DisconnectChoices view={view} emit={emit} />;
   return (
     <div className={styles.phoneGame}>
       <PauseBanner view={view} receivedAt={receivedAt} onResume={() => emit(GAME_EVENTS.resume, {})} />

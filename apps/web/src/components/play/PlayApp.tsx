@@ -16,6 +16,8 @@ import { diag } from './DevDiagnostics';
 import { GearButton, PhoneButton, PhoneFrame, Dock, Sheet } from './PhoneParts';
 import { PhoneMenu } from './PhoneMenu';
 import { TestSetup } from './TestSetup';
+import { HerdSetupPhone } from '@/components/games/herd/HerdPhone';
+import type { HerdSetupView } from '@/components/games/herd/types';
 import { PhoneScoreboard } from './PhoneScoreboard';
 import { RenameSheet, SettingsSheet, type MyNames } from './PhoneSettings';
 import { GameInProgress, JoinList, Moved, NewPlayer, NotOnList, Notice, PhoneLobby, Rejected, TakeOver, Waiting, type HiddenResult, type JoinPlayer, type Who } from './PhoneScreens';
@@ -263,7 +265,9 @@ export function PlayApp() {
       const game = (view.game?.lobby?.testGames ?? []).includes(s.game) ? 'Test game' : isGameKey(s.game) ? GAME_DISPLAY_NAMES[s.game] : s.game;
       const owner = players.find((p) => p.id === s.owner)?.name ?? 'Someone';
       body =
-        s.owner === active && (view.game?.lobby?.testGames ?? []).includes(s.game) ? (
+        s.game === 'herd' ? (
+          <HerdSetupPhone setup={s as unknown as HerdSetupView} isOwner={s.owner === active} ownerName={owner} canStartNow={!!(view.game as { canStartNow?: boolean }).canStartNow} emit={emit} />
+        ) : s.owner === active && (view.game?.lobby?.testGames ?? []).includes(s.game) ? (
           <TestSetup settings={(s as unknown as { settings: Record<string, unknown> }).settings ?? {}} allowEdits={!!(s as unknown as { allowEdits?: boolean }).allowEdits} canStartNow={!!(view.game as { canStartNow?: boolean }).canStartNow} emit={emit} />
         ) : s.owner === active ? (
           <Notice title={game} line="This game’s setup screen comes with its game milestone." action={{ label: 'Back to the menu', onClick: () => emit(LOBBY_EVENTS.backFromSetup, {}) }} />

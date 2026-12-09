@@ -21,6 +21,8 @@ import { HostSignIn } from './HostSignIn';
 import { HostStatus } from './HostStatus';
 import { Lobby } from './Lobby';
 import { Menu } from './Menu';
+import { HerdSetupProjector } from '@/components/games/herd/HerdProjector';
+import type { HerdSetupView } from '@/components/games/herd/types';
 import { Scoreboard } from './Scoreboard';
 import { SettingsDrawer, type DrawerTab } from './SettingsDrawer';
 import { StartNight } from './StartNight';
@@ -220,6 +222,8 @@ export function HostApp() {
     setScreen({ kind: 'signIn' });
   }
 
+  const setupInfo = projector?.screen === 'setup' ? ((projector as unknown as { game?: { setup?: HerdSetupView | null } }).game?.setup ?? null) : null;
+  const herdSetup = setupInfo?.game === 'herd' ? setupInfo : null;
   return (
     <ProjectorStage background={<NightScene />}>
       {screen.kind === 'signIn' ? <HostSignIn key="signIn" onSubmit={signIn} /> : null}
@@ -234,7 +238,8 @@ export function HostApp() {
               <ApprovalBar pending={pending} busy={approving} onApprove={(id) => decide(id, true)} onReject={(id) => decide(id, false)} />
             </Scoreboard>
           ) : null}
-          {inGame || board ? null : lobby.menuOpen ? (
+          {!inGame && !board && herdSetup ? <HerdSetupProjector setup={herdSetup} players={projector?.players ?? []} /> : null}
+          {inGame || board || herdSetup ? null : lobby.menuOpen ? (
             <>
               <Menu key="menu" lobby={lobby} joinUrl={joinUrl} onSettings={() => openSettings()} />
               <ApprovalBar pending={pending} busy={approving} onApprove={(id) => decide(id, true)} onReject={(id) => decide(id, false)} />

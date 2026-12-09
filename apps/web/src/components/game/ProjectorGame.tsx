@@ -7,6 +7,8 @@ import { StageOverlay } from '@/components/shell/StageOverlay';
 import { QrCode } from '@/components/host/QrCard';
 import { GearIcon } from '@/components/host/icons';
 import { Countdown } from './Countdown';
+import { HerdProjector } from '@/components/games/herd/HerdProjector';
+import type { HerdProjectorView } from '@/components/games/herd/types';
 import { TimerChip, useTimerLeft } from './Timer';
 import type { GameScreenView, OverlayPlayer, ProjectorEngine } from './types';
 import { formatClock } from './useServerClock';
@@ -192,9 +194,12 @@ export function ProjectorGame({ view, receivedAt, joinUrl, onSettings }: { view:
   const name = isGameKey(gameKey) ? GAME_DISPLAY_NAMES[gameKey] : 'Game';
   const overlay = view.overlay;
   const winner = view.screen === 'winner';
+  const herd = gameKey === 'herd' && view.game?.game ? (view.game.game as HerdProjectorView) : null;
   return (
     <div className={styles.projectorGame}>
-      {winner ? (
+      {herd ? (
+        <HerdProjector view={herd} players={view.players} engine={{ submitted: view.game?.engine?.submitted ?? [], editing: view.game?.engine?.editing ?? [], finished: view.game?.engine?.finished ?? null }} timer={view.timer} receivedAt={receivedAt} stickerUrl={(view.game as { stickerUrl?: string | null }).stickerUrl ?? null} />
+      ) : winner ? (
         <Winner view={view} />
       ) : (
         <>

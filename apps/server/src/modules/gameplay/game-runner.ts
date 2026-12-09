@@ -78,6 +78,8 @@ export interface StartInput {
   packs?: PackSelection[];
   /** "Start now": start with the connected players; the missing ones wait for the next game. */
   startNow?: boolean;
+  /** Designated admin player(s) among tonight's members (Herd merge check). */
+  adminPlayers?: string[];
 }
 
 type Listener = () => void;
@@ -177,7 +179,7 @@ export class GameRunner {
       }
       const now = this.deps.clock.now();
       const joinOrder = night.players.map(String);
-      const setupCode = module.checkSetup?.({ now, rng: this.deps.rng, settings, players, joinOrder, starter: null, ...(content ? { content } : {}) });
+      const setupCode = module.checkSetup?.({ now, rng: this.deps.rng, settings, players, joinOrder, starter: null, ...(input.adminPlayers ? { adminPlayers: input.adminPlayers } : {}), ...(content ? { content } : {}) });
       if (setupCode) throw new GameplayError(setupCode, 'Not enough eligible content for these settings');
 
       // Only now (everything valid) advance the rotation and record the playthrough.
@@ -185,7 +187,7 @@ export class GameRunner {
       await this.deps.history.startPlaythrough({ id: playthrough, game: input.game, night: input.night, players });
       const live = createLiveGame(
         module,
-        { players, joinOrder, starter, settings, ...(input.engine ? { engine: input.engine } : {}), meta: { night: input.night, playthrough, ...(input.packs ? { packs: input.packs } : {}) } },
+        { players, joinOrder, starter, settings, ...(input.adminPlayers ? { adminPlayers: input.adminPlayers } : {}), ...(input.engine ? { engine: input.engine } : {}), meta: { night: input.night, playthrough, ...(input.packs ? { packs: input.packs } : {}) } },
         { now, rng: this.deps.rng, ...(content ? { content } : {}) },
       );
       const store = this.storeFor(input.night);

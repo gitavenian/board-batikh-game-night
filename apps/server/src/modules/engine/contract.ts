@@ -29,6 +29,8 @@ export interface GameContext {
 export interface SetupContext extends GameContext {
   /** Rotating starter (null for Quiplash / Wavelength). */
   starter: string | null;
+  /** Designated admin player(s) among tonight's members (Herd merge check). Usually one. */
+  adminPlayers?: readonly string[];
 }
 
 /** What the engine needs to know about the current phase. */

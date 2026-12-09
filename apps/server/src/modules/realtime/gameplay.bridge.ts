@@ -13,6 +13,8 @@ import { HistoryService } from '../night/history.service';
 import { NightService } from '../night/night.service';
 import { PhotoUrlSigner } from '../photos/photo-urls';
 import { PLAYER_MODEL, type PlayerDoc } from '../players/schemas/player.schema';
+import { CARD_MODEL } from '../content/schemas/card.schema';
+import { PACK_MODEL } from '../content/schemas/pack.schema';
 import type { PackSelection } from '../selection/eligibility';
 import type { HostBridge, HostGameEvent, PlayBridge, Refusal } from './bridge';
 import { GAMEPLAY_SCHEMAS, PACKS_SETTING } from './command-schemas';
@@ -39,8 +41,18 @@ interface SetupState {
   owner: string;
   settings: SettingsValues;
   packs?: PackSelection[];
+  /** Content games: the game's enabled card packs (public names + sizes only). */
+  packOptions?: PackOption[];
   allowEdits?: boolean;
   justChanged: string | null;
+}
+
+interface PackOption {
+  id: string;
+  name: string;
+  language: string | null;
+  style: string;
+  cards: number;
 }
 
 const isRejection = (code: string): code is RejectionCode => (REJECTION_CODES as readonly string[]).includes(code);
@@ -67,6 +79,8 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
     private readonly night: NightService,
     private readonly history: HistoryService,
     @InjectModel(PLAYER_MODEL) private readonly players: Model<PlayerDoc>,
+    @InjectModel(PACK_MODEL) private readonly packModel: Model<{ _id: unknown; game: string; kind: string; language: string | null; style: string; name: string; enabled: boolean }>,
+    @InjectModel(CARD_MODEL) private readonly cardModel: Model<{ pack: unknown; enabled: boolean }>,
     @Inject(GAME_MODULES) modules: GameModule<unknown>[],
     private readonly photos: PhotoUrlSigner,
   ) {
@@ -149,6 +163,13 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
         const module = this.modules.get(cmd.game as string);
         if (!module) return { code: 'notAllowed', message: 'gameNotAvailable' }; // its game milestone isn't built yet
         this.setup = { game: module.key as GameKey, owner: playerId, settings: defaultSettings(module.settingsSpec), justChanged: null };
+        // content games: the game's enabled card packs (public: name, language, size); default = the English packs
+        const packOptions = await this.packOptions(module.key as GameKey);
+        if (packOptions.length) {
+          this.setup.packOptions = packOptions;
+          this.setup.packs = packOptions.filter((p) => p.language === 'en').map((p) => ({ pack: p.id }));
+          if (!this.setup.packs.length) this.setup.packs = packOptions.map((p) => ({ pack: p.id }));
+        }
         this.menuOpen = true; // Back from setup returns to the shared menu
         break;
       }
@@ -191,7 +212,9 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
         const night = await this.night.unfinishedNight();
         if (!night || night.ending) return { code: 'notAllowed', message: 'noOpenNight' };
         const s = this.setup;
+        const adminPlayers = (await this.players.find({ isAdmin: true }, { _id: 1 }).lean()).map((p) => String(p._id));
         await this.runner.start({
+          adminPlayers,
           night: String(night._id),
           game: s.game,
           settings: s.settings,
@@ -413,7 +436,7 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
       const overlay = views.projector.overlay;
       const missing = overlay.kind === 'disconnected' ? byId.get(overlay.playerId) : undefined;
       const overlayPlayer = missing && overlay.kind === 'disconnected' ? { id: overlay.playerId, name: missing.names.en, color: missing.color, photoUrl: this.photoUrl(missing.photo), pronoun: (missing as { pronoun?: string }).pronoun ?? null } : null;
-      const extra = { gameKey: live.gameKey, test: this.modules.get(live.gameKey) === syntheticTestGame, overlayPlayer };
+      const extra = { gameKey: live.gameKey, test: this.modules.get(live.gameKey) === syntheticTestGame, overlayPlayer, stickerUrl: await this.stickerOf(live.gameKey) };
       // the projector view only ever goes to authenticated laptop sockets: live scores for the ⚙️ drawer ride along
       this.host.sendProjectorView({ ...views.projector, seq, game: { ...(views.projector.game as object), ...extra, hostGame: this.hostGameInfo() } });
       for (const [playerId, view] of Object.entries(views.players)) await this.play.sendPlayerView(playerId, { ...view, seq, game: { ...(view.game as object), ...extra } });
@@ -429,6 +452,7 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
           ownerConnected: online.has(this.setup.owner),
           settings: this.setup.settings,
           packs: this.setup.packs ?? null,
+          packOptions: this.setup.packOptions ?? [],
           allowEdits: this.setup.allowEdits ?? this.nightAllowEdits,
           justChanged: this.setup.justChanged,
         }
@@ -458,6 +482,25 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
         game: { lobby, setup, scoreboard, isSetupOwner: isOwner, canTakeOverSetup: !!setup && !isOwner && !setup.ownerConnected, canStart: isOwner, canStartNow: isOwner && !status.ready },
       } satisfies ViewMessage);
     }
+  }
+
+  private stickers: { at: number; map: Map<string, string | null> } | null = null;
+  /** The game's sticker (signed link) for winner screens; refreshed at most once a minute. */
+  private async stickerOf(game: string): Promise<string | null> {
+    if (!this.stickers || Date.now() - this.stickers.at > 60_000) this.stickers = { at: Date.now(), map: new Map((await this.history.gameInfo()).map((g) => [g.key, g.sticker])) };
+    return this.photoUrl(this.stickers.map.get(game) ?? null);
+  }
+
+  /** Enabled card packs of a game with their enabled-card counts (public setup information — no card content). */
+  private async packOptions(game: GameKey): Promise<PackOption[]> {
+    const packs = await this.packModel.find({ game, kind: 'cards', enabled: true }, { name: 1, language: 1, style: 1 }).sort({ language: 1, name: 1 }).lean();
+    if (!packs.length) return [];
+    const counts = new Map((await this.cardModel.aggregate<{ _id: unknown; n: number }>([{ $match: { pack: { $in: packs.map((p) => p._id) }, enabled: true } }, { $group: { _id: '$pack', n: { $sum: 1 } } }])).map((r) => [String(r._id), r.n]));
+    const order = { en: 0, ar: 1, hy: 2 } as Record<string, number>;
+    return packs
+      .map((p) => ({ id: String(p._id), name: p.name, language: p.language, style: p.style, cards: counts.get(String(p._id)) ?? 0 }))
+      .filter((p) => p.cards > 0)
+      .sort((a, b) => (order[a.language ?? ''] ?? 9) - (order[b.language ?? ''] ?? 9));
   }
 
   /** Lobby scoreboard (ux-ui.md): Tonight = this night's results (test or real); All-time = ended REAL nights only. */

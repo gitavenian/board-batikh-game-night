@@ -1,0 +1,94 @@
+/** Herd Mentality view shapes (server: modules/games/herd/herd.ts projectorView / playerView). */
+export type HerdStage = 'intro' | 'choosing' | 'writing' | 'answering' | 'merging' | 'reveal' | 'scoreboard';
+
+export interface HerdSettingsView {
+  scoring: 'classic' | 'ranked';
+  target: number;
+  pinkCow: boolean;
+  showExample: boolean;
+  options: number;
+}
+export interface HerdGroup {
+  id: string;
+  answers: string[];
+  members: string[];
+}
+export interface HerdResult {
+  groups: (HerdGroup & { points: number; herd: boolean })[];
+  awards: Record<string, number>;
+  aloneOne: string | null;
+  cowFrom: string | null;
+  cowTo: string | null;
+}
+export interface HerdQuestionView {
+  text: string;
+  dir: 'ltr' | 'rtl';
+  language: string | null;
+  kind?: 'card' | 'custom';
+  translationAr?: string | null;
+}
+export interface HerdProjectorView {
+  herd: true;
+  stage: HerdStage;
+  round: number;
+  reader: string;
+  starter: string;
+  controller: string;
+  players: string[];
+  settings: HerdSettingsView;
+  cow: string | null;
+  question: HerdQuestionView | null;
+  answers: { playerId: string; text: string }[];
+  noAnswer: string[];
+  groups: HerdGroup[];
+  result: HerdResult | null;
+  scores: Record<string, number> | null;
+  nextReader: string | null;
+  finalScores: Record<string, number>;
+  moments: Record<string, number>;
+}
+export interface HerdMoment {
+  round: number;
+  question: string;
+  answer: string;
+  others: number;
+  points: number;
+}
+export interface HerdPlayerView {
+  herd: true;
+  stage: HerdStage;
+  round: number;
+  reader: string;
+  isReader: boolean;
+  isStarter: boolean;
+  controller: string;
+  isController: boolean;
+  players: string[];
+  settings: HerdSettingsView;
+  hasCow: boolean;
+  cow: string | null;
+  question: HerdQuestionView | null;
+  options: { drawId: string; text: string; dir: 'ltr' | 'rtl'; language: string | null; translationAr: string | null }[];
+  exhausted: boolean;
+  noAnswer: boolean;
+  myResult: { answered: boolean; answer: string | null; groupSize: number; points: number; herd: boolean; cowToMe: boolean; cowFromMe: boolean } | null;
+  merge: { rev: number; groups: HerdGroup[]; merged: string[] } | null;
+  moments: HerdMoment[];
+}
+export interface PackOption {
+  id: string;
+  name: string;
+  language: string | null;
+  style: string;
+  cards: number;
+}
+export interface HerdSetupView {
+  game: string;
+  owner: string;
+  ownerConnected: boolean;
+  settings: Record<string, unknown>;
+  packs: { pack: string }[] | null;
+  packOptions: PackOption[];
+  allowEdits: boolean;
+  justChanged: string | null;
+}
