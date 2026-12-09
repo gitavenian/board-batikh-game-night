@@ -1,0 +1,255 @@
+'use client';
+
+import type { PublicPlayer } from '@board-batikh/shared';
+import { useState } from 'react';
+import { Avatar } from '@/components/shell/Avatar';
+import { StageOverlay } from '@/components/shell/StageOverlay';
+import { useModal } from '@/components/shell/useModal';
+import { useLastDefined, usePresence } from '@/components/shell/usePresence';
+import { loadSoundPrefs, saveSoundPrefs, SOUND_DEFAULTS, type SoundPrefs } from '@/lib/sound-prefs';
+import type { PendingApproval } from './ApprovalBar';
+import { GearIcon } from './icons';
+import styles from './drawer.module.css';
+
+export type DrawerTab = 'game' | 'players' | 'sound' | 'night';
+const TABS: { key: DrawerTab; label: string }[] = [
+  { key: 'game', label: 'Game' },
+  { key: 'players', label: 'Players' },
+  { key: 'sound', label: 'Sound' },
+  { key: 'night', label: 'Night' },
+];
+
+function Switch({ on, label, onChange, disabled }: { on: boolean; label: string; onChange: (v: boolean) => void; disabled?: boolean }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} className={`${styles.switch} ${on ? styles.switchOn : ''}`} onClick={() => onChange(!on)}>
+      <span className={styles.switchKnob} />
+    </button>
+  );
+}
+
+function ActionCard({ title, line, fill, ink = '#0E0F24', disabled, onClick }: { title: string; line: string; fill: string; ink?: string; disabled?: boolean; onClick?: () => void }) {
+  return (
+    <button type="button" className={styles.action} style={{ background: fill, color: ink }} disabled={disabled} onClick={onClick}>
+      <span className={styles.actionTitle}>{title}</span>
+      <span className={styles.actionLine}>{line}</span>
+    </button>
+  );
+}
+
+function KickPopup({ name, gameRunning, closing, onGame, onTonight, onClose }: { name: string; gameRunning: boolean; closing: boolean; onGame: () => void; onTonight: () => void; onClose: () => void }) {
+  const ref = useModal<HTMLDivElement>(onClose);
+  return (
+    <StageOverlay backdrop="dim" closing={closing} onBackdrop={onClose}>
+      <div ref={ref} className={`${styles.popup} ${closing ? styles.popupClosing : ''}`} role="dialog" aria-modal="true" aria-labelledby="kick-title">
+        <h2 id="kick-title" className={styles.popupTitle}>
+          Kick {name}?
+        </h2>
+        <p className={styles.popupLead}>Choose how far.</p>
+        <ActionCard title="From this game" line={gameRunning ? 'They can play the next game' : 'Only while a game is running'} fill="#FFC94A" disabled={!gameRunning} onClick={onGame} />
+        <ActionCard title="From tonight" line="Back to the join screen" fill="#E8302E" ink="#FFFFFF" onClick={onTonight} />
+        <button type="button" className={styles.textButton} onClick={onClose} data-autofocus>
+          Cancel
+        </button>
+      </div>
+    </StageOverlay>
+  );
+}
+
+/**
+ * Laptop ⚙️ Settings drawer (ux-ui.md; boards screens/settings/Gear-*.html): side drawer from the
+ * right with Game · Players · Sound · Night. A modal for the laptop: Escape / ✕ closes it. Controls
+ * that need a running game, and End night (Milestone 3), show their unavailable state.
+ */
+export function SettingsDrawer({
+  tab,
+  onTab,
+  players,
+  pending,
+  approving,
+  isTest,
+  allowEdits,
+  gameRunning,
+  closing = false,
+  onApprove,
+  onReject,
+  onKick,
+  onNightSettings,
+  onConnectionCheck,
+  onSignOut,
+  onClose,
+}: {
+  tab: DrawerTab;
+  onTab: (t: DrawerTab) => void;
+  players: PublicPlayer[];
+  pending: PendingApproval[];
+  approving: string | null;
+  isTest: boolean;
+  allowEdits: boolean;
+  gameRunning: boolean;
+  /** Plays the slide-out to the right before it unmounts. */
+  closing?: boolean;
+  onApprove: (id: string) => void;
+  onReject: (id: string) => void;
+  onKick: (playerId: string, scope: 'game' | 'tonight') => void;
+  onNightSettings: (s: { isTest?: boolean; allowEdits?: boolean }) => void;
+  onConnectionCheck: () => void;
+  onSignOut: () => void;
+  onClose: () => void;
+}) {
+  const ref = useModal<HTMLDivElement>(onClose);
+  const [kick, setKick] = useState<PublicPlayer | null>(null);
+  const lastKick = useLastDefined(kick);
+  const kickPresence = usePresence(!!kick);
+  // The drawer only opens in the browser, so this laptop's saved choices can be read right away.
+  const [sound, setSound] = useState<SoundPrefs>(() => (typeof window === 'undefined' ? SOUND_DEFAULTS : loadSoundPrefs()));
+  const updateSound = (next: SoundPrefs) => {
+    setSound(next);
+    saveSoundPrefs(next);
+  };
+
+  return (
+    <StageOverlay backdrop="blur" closing={closing} onBackdrop={onClose}>
+      <div ref={ref} className={`${styles.drawer} ${closing ? styles.drawerClosing : ''}`} role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <header className={styles.head}>
+          <GearIcon size={56} color="#F4F7FF" />
+          <h2 id="settings-title" className={styles.title}>
+            Settings
+          </h2>
+          <button type="button" className={styles.close} aria-label="Close settings" onClick={onClose}>
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </header>
+        <div className={styles.tabs} role="tablist">
+          {TABS.map((t) => (
+            <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className={`${styles.tab} ${tab === t.key ? styles.tabOn : ''}`} onClick={() => onTab(t.key)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <div className={styles.body} role="tabpanel">
+          {tab === 'game' ? (
+            <>
+              <ActionCard title="Pause" line="Stops the timer · resume from any phone" fill="#6E9BE0" disabled={!gameRunning} />
+              <ActionCard title="Skip round" line="Throw this round away · same role, fresh card" fill="#C9A13B" disabled={!gameRunning} />
+              <ActionCard title="End game" line="Leader wins or cancel" fill="#B3332F" ink="#FFFFFF" disabled={!gameRunning} />
+              <p className={styles.note}>{gameRunning ? '' : 'No game is running. These work during a game (game milestones).'}</p>
+            </>
+          ) : null}
+          {tab === 'players' ? (
+            <>
+              {pending.map((p) => (
+                <div key={p.requestId} className={styles.request}>
+                  <Avatar name={p.name} color={p.photoUrl ? p.color : '#D9D9D9'} photoUrl={p.photoUrl} size={52} outline={3} />
+                  <span className={styles.requestText}>
+                    {p.name}
+                    {p.isNew ? ' (new)' : ''} wants to join
+                  </span>
+                  <button type="button" className={styles.approve} disabled={approving === p.requestId} onClick={() => onApprove(p.requestId)}>
+                    Approve
+                  </button>
+                  <button type="button" className={styles.reject} disabled={approving === p.requestId} onClick={() => onReject(p.requestId)}>
+                    Reject
+                  </button>
+                </div>
+              ))}
+              <ul className={styles.playerList}>
+                {players.map((p) => (
+                  <li key={p.id} className={styles.playerRow}>
+                    <Avatar name={p.name} color={p.color} photoUrl={p.photoUrl} size={48} outline={3} muted={!p.connected} />
+                    <span className={styles.playerName}>
+                      {p.name}
+                      <span className={p.connected ? styles.online : styles.offline}>{p.connected ? 'Connected' : 'Offline'}</span>
+                    </span>
+                    <span className={styles.score} aria-label="Score (during a game)">
+                      <button type="button" disabled aria-label={`Lower ${p.name}'s score`}>
+                        −
+                      </button>
+                      <span>{gameRunning ? '' : '—'}</span>
+                      <button type="button" disabled aria-label={`Raise ${p.name}'s score`}>
+                        +
+                      </button>
+                    </span>
+                    <button type="button" className={styles.kick} onClick={() => setKick(p)}>
+                      Kick
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {players.length === 0 ? <p className={styles.note}>Nobody has joined yet.</p> : null}
+              <p className={styles.note}>Scores can be changed during a game.</p>
+              <button type="button" className={styles.linkButton} onClick={onConnectionCheck}>
+                Connection check
+              </button>
+            </>
+          ) : null}
+          {tab === 'sound' ? (
+            <>
+              <div className={styles.setting}>
+                <div>
+                  <p className={styles.settingTitle}>Music volume</p>
+                  <p className={styles.settingLine}>Lobby and menu music</p>
+                </div>
+                <input className={styles.slider} type="range" min={0} max={100} value={sound.music} aria-label="Music volume" onChange={(e) => updateSound({ ...sound, music: Number(e.target.value) })} style={{ ['--v' as string]: `${sound.music}%` }} />
+              </div>
+              <div className={styles.setting}>
+                <div>
+                  <p className={styles.settingTitle}>Sound effects</p>
+                  <p className={styles.settingLine}>Reveals, points, winner fanfare</p>
+                </div>
+                <Switch on={sound.effects} label="Sound effects" onChange={(v) => updateSound({ ...sound, effects: v })} />
+              </div>
+              <div className={styles.setting}>
+                <div>
+                  <p className={styles.settingTitle}>Timer beep</p>
+                  <p className={styles.settingLine}>Last 10 seconds</p>
+                </div>
+                <Switch on={sound.beep} label="Timer beep" onChange={(v) => updateSound({ ...sound, beep: v })} />
+              </div>
+              <p className={styles.note}>Saved on this laptop. The sound files aren&apos;t added yet, so nothing plays for now.</p>
+            </>
+          ) : null}
+          {tab === 'night' ? (
+            <>
+              <div className={styles.setting}>
+                <div>
+                  <p className={styles.settingTitle}>Allow edits after submit</p>
+                  <p className={styles.settingLine}>Default for every game&apos;s setup</p>
+                </div>
+                <Switch on={allowEdits} label="Allow edits after submit" onChange={(v) => onNightSettings({ allowEdits: v })} />
+              </div>
+              <div className={styles.setting}>
+                <div>
+                  <p className={styles.settingTitle}>Test night</p>
+                  <p className={styles.settingLine}>Winners and stickers not saved</p>
+                </div>
+                <Switch on={isTest} label="Test night" onChange={(v) => onNightSettings({ isTest: v })} />
+              </div>
+              <ActionCard title="End night" line="Summary + save · comes with the end-of-night milestone" fill="#E8302E" ink="#FFFFFF" disabled />
+              <button type="button" className={styles.linkButton} onClick={onSignOut}>
+                Sign out of this laptop
+              </button>
+            </>
+          ) : null}
+        </div>
+      </div>
+      {kickPresence.mounted && lastKick ? (
+        <KickPopup
+          name={lastKick.name}
+          gameRunning={gameRunning}
+          closing={kickPresence.closing}
+          onGame={() => {
+            if (kick) onKick(kick.id, 'game');
+            setKick(null);
+          }}
+          onTonight={() => {
+            if (kick) onKick(kick.id, 'tonight');
+            setKick(null);
+          }}
+          onClose={() => setKick(null)}
+        />
+      ) : null}
+    </StageOverlay>
+  );
+}

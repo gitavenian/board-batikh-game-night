@@ -247,7 +247,7 @@ export function Moved({ who, onPlayHere }: { who: Who | null; onPlayHere: () => 
 }
 
 /** Phone · Lobby (you're in) — Lobby-Phone board. "Pick a game" / "Show scoreboard" come in Milestone 2. */
-export function PhoneLobby({ me, players, expected, readyText, ready }: { me: { name: string; color: string; photoUrl: string | null }; players: { id: string; name: string; color: string; photoUrl: string | null; connected: boolean }[]; expected: number; readyText: string; ready: boolean }) {
+export function PhoneLobby({ me, players, expected, readyText, ready, onPickGame, onScores }: { me: { name: string; color: string; photoUrl: string | null }; players: { id: string; name: string; color: string; photoUrl: string | null; connected: boolean }[]; expected: number; readyText: string; ready: boolean; onPickGame: () => void; onScores: () => void }) {
   // joined tonight / expected; disconnected players still count as joined (offline shown separately)
   const offline = players.filter((p) => !p.connected).length;
   return (
@@ -289,6 +289,10 @@ export function PhoneLobby({ me, players, expected, readyText, ready }: { me: { 
           {readyText}
         </p>
       ) : null}
+      <div className={styles.bottom}>
+        <PhoneButton label="Pick a game" fill="#E8302E" ink="#FFFFFF" onClick={onPickGame} />
+        <PhoneButton label="Show scoreboard" fill="#F4F7FF" shape="b" onClick={onScores} />
+      </div>
     </div>
   );
 }

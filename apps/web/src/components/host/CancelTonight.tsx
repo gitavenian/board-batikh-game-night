@@ -2,6 +2,7 @@
 
 import { HandCutButton } from '@/components/shell/HandCutButton';
 import { OffsetPanel } from '@/components/shell/OffsetPanel';
+import { StageOverlay } from '@/components/shell/StageOverlay';
 import { useModal } from '@/components/shell/useModal';
 import hostStyles from './host.module.css';
 import styles from './lobby.module.css';
@@ -10,12 +11,12 @@ import styles from './lobby.module.css';
  * "Back" from the lobby (owner decision 2026-12-08): asks first, then cancels tonight on the server —
  * allowed only while no game has been played; joined phones are signed out and their sessions removed.
  */
-export function CancelTonight({ isTest, joined, busy, error, onConfirm, onKeep }: { isTest: boolean; joined: number; busy: boolean; error: string | null; onConfirm: () => void; onKeep: () => void }) {
+export function CancelTonight({ isTest, joined, busy, error, closing = false, onConfirm, onKeep }: { isTest: boolean; joined: number; busy: boolean; error: string | null; closing?: boolean; onConfirm: () => void; onKeep: () => void }) {
   // Real confirmation: focus stays inside, Escape = Keep it open (the safe choice).
   const ref = useModal<HTMLDivElement>(busy ? undefined : onKeep);
   return (
-    <div ref={ref} className={styles.dim} role="dialog" aria-modal="true" aria-labelledby="cancel-tonight-title">
-      <div className="bb-pop">
+    <StageOverlay backdrop="dim" closing={closing}>
+      <div ref={ref} className={`${styles.cancelBox} ${closing ? styles.cancelClosing : ''}`} role="dialog" aria-modal="true" aria-labelledby="cancel-tonight-title">
         <OffsetPanel width={980}>
           <div className={hostStyles.statusPanel}>
             <h2 id="cancel-tonight-title" className={hostStyles.panelTitle}>
@@ -34,6 +35,6 @@ export function CancelTonight({ isTest, joined, busy, error, onConfirm, onKeep }
           </div>
         </OffsetPanel>
       </div>
-    </div>
+    </StageOverlay>
   );
 }

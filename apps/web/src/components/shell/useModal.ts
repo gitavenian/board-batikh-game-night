@@ -2,6 +2,9 @@
 
 import { useEffect, useRef } from 'react';
 
+/** Open modals, innermost last: only the top one reacts to Escape / Tab. */
+const stack: object[] = [];
+
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
@@ -21,6 +24,8 @@ export function useModal<T extends HTMLElement>(onEscape?: () => void) {
 
   useEffect(() => {
     const root = ref.current;
+    const token = {};
+    stack.push(token);
     const before = document.activeElement as HTMLElement | null;
     const html = document.documentElement;
     const saved = { html: html.style.overflow, body: document.body.style.overflow };
@@ -31,6 +36,7 @@ export function useModal<T extends HTMLElement>(onEscape?: () => void) {
     if (root && !root.contains(document.activeElement)) (root.querySelector<HTMLElement>('[autofocus], [data-autofocus]') ?? focusables()[0] ?? root).focus();
 
     const onKey = (e: KeyboardEvent) => {
+      if (stack[stack.length - 1] !== token) return; // a modal opened on top of this one handles it
       if (e.key === 'Escape' && escape.current) {
         e.preventDefault();
         escape.current();
@@ -52,6 +58,7 @@ export function useModal<T extends HTMLElement>(onEscape?: () => void) {
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
+      stack.splice(stack.indexOf(token), 1);
       html.style.overflow = saved.html;
       document.body.style.overflow = saved.body;
       if (before && document.contains(before)) before.focus();

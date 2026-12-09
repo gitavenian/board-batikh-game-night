@@ -11,6 +11,8 @@ export interface PlayBridge {
   leaveNight(playerId: string): Promise<boolean>;
   /** A socket of this player became (in)active — feeds lobby readiness and disconnect handling. */
   presence(playerId: string, online: boolean): void;
+  /** True while this player is in the running game (rename is only allowed in the lobby / menu). */
+  isInGame(playerId: string): boolean;
   /** Membership / identity changed — views must be republished. */
   changed(): void;
 }
@@ -23,6 +25,8 @@ export interface HostBridge {
   /** Kick from tonight: true when the player was removed through the running game first. */
   kickTonight(playerId: string): Promise<boolean>;
   nightSettings(settings: { allowEdits?: boolean }): void;
+  /** The night-wide "allow edits after submit" default (⚙️ Night tab). */
+  readonly allowEditsDefault: boolean;
   nightEnded(): void;
   changed(): void;
 }

@@ -7,12 +7,12 @@ import { useModal } from '@/components/shell/useModal';
 import styles from './play.module.css';
 
 /** Phone frame (Join-Phone board): right part of the night scene + snow, header, content column. */
-export function PhoneFrame({ children, menu, docked = false }: { children: ReactNode; menu?: ReactNode; docked?: boolean }) {
+export function PhoneFrame({ children, menu, docked = false, hideBrand = false }: { children: ReactNode; menu?: ReactNode; docked?: boolean; hideBrand?: boolean }) {
   return (
     <div className={`${styles.page} ${docked ? styles.pageDocked : ''}`}>
       <NightScene variant="phone" />
       <div className={styles.column}>
-        <div className={styles.brandRow}>
+        <div className={styles.brandRow} hidden={hideBrand}>
           {/* eslint-disable-next-line @next/next/no-img-element -- static local artwork */}
           <img className={styles.brandLogo} src="/images/brand/logo-sticker.png" alt="Board Batikh logo" />
           <p className={styles.brandName}>Board Batikh</p>
@@ -93,13 +93,14 @@ export function GearButton({ onClick }: { onClick: () => void }) {
 /** Bottom sheet (phone menu, confirmations) — motion.md `.bb-sheet`. */
 /**
  * MODAL bottom sheet (menu, confirmations): dims and locks the page behind it, keeps focus inside,
- * Escape / tapping outside = onClose. Its own content scrolls when taller than the screen.
+ * Escape / tapping outside = onClose. Its own content scrolls when taller than the screen. Slides up
+ * from the bottom and back down when closing; the dim fades with it (owner review 2026-12-08).
  */
-export function Sheet({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+export function Sheet({ title, children, onClose, closing = false }: { title: string; children: ReactNode; onClose: () => void; closing?: boolean }) {
   const ref = useModal<HTMLDivElement>(onClose);
   return (
-    <div className={styles.sheetDim} onClick={onClose}>
-      <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className={`${styles.sheet} bb-sheet`} onClick={(e) => e.stopPropagation()}>
+    <div className={`${styles.sheetDim} ${closing ? styles.sheetDimClosing : ''}`} onClick={onClose}>
+      <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className={`${styles.sheet} ${closing ? styles.sheetClosing : ''}`} onClick={(e) => e.stopPropagation()}>
         <p className={styles.sheetTitle}>{title}</p>
         {children}
       </div>

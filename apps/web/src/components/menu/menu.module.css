@@ -1,0 +1,247 @@
+/* Game menu tiles — screens/menu/Menu.html (projector 4 × 2) and Menu-Phone.html (2 aligned columns).
+   Owner review 2026-12-08: rounded game-card corners, smooth controlled hover, separate hover / selected,
+   muted "Coming soon" cards with a large stamp. */
+.tile {
+  --radius: var(--panel-radius, 18px);
+  position: relative;
+  display: block;
+  width: 100%;
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: inherit;
+  transition: transform var(--dur-fast) var(--ease-out);
+  -webkit-tap-highlight-color: transparent;
+}
+.tileFill,
+.tileOutline {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius);
+  pointer-events: none;
+  transition: background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+.tileFill {
+  background: #fff4d6;
+}
+.tileOutline {
+  border: 5px solid var(--bb-outline);
+  transform: translate(2%, 2.4%);
+}
+.tileHovered {
+  transform: translateY(-5px);
+}
+.tileHovered .tileOutline {
+  transform: translate(2.6%, 3.6%);
+}
+.tileSelected {
+  transform: translateY(-6px);
+}
+.tileSelected .tileFill {
+  background: var(--bb-gold);
+}
+.tile:active {
+  transform: translateY(1px);
+  transition-duration: var(--dur-instant);
+}
+.tileBody {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+.art {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 4px solid var(--bb-outline);
+  border-radius: calc(var(--radius) * 0.6);
+  box-sizing: border-box;
+  background: #2a3157;
+  container-type: inline-size;
+}
+.artInner {
+  position: absolute;
+  inset: 0;
+  transition: filter var(--dur-fast) var(--ease-out);
+}
+.caption {
+  position: relative;
+  display: block;
+  font-family: var(--font-title-stack);
+  font-weight: 400;
+  font-size: 28px;
+  line-height: 1.05;
+  color: var(--bb-outline);
+  text-align: center;
+  min-height: 32px;
+}
+
+/* selected / hovered: details on the tile */
+.details {
+  position: absolute;
+  inset: 0;
+  padding: 7cqw;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 3cqw;
+  background: rgba(14, 15, 36, 0.86);
+  text-align: left;
+  animation: bb-details-in var(--dur-fast) var(--ease-out) both;
+}
+.detailsNote {
+  font-size: 7.6cqw;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--bb-ice);
+}
+.detailsAction {
+  font-size: 7.6cqw;
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--bb-gold);
+}
+@keyframes bb-details-in {
+  from {
+    opacity: 0;
+    transform: translateY(6%);
+  }
+}
+
+/* not built yet: the whole card is muted, a big stamp across it */
+.tileMuted .tileFill {
+  background: #d7d6dc;
+}
+.tileMuted.tileSelected .tileFill {
+  background: #c9c4b0;
+}
+.tileMuted .artInner {
+  filter: grayscale(1) contrast(0.85) brightness(1.05);
+  opacity: 0.75;
+}
+.tileMuted .caption {
+  color: #5f6272;
+}
+.stamp {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  z-index: 2;
+  padding: 0.18em 0.6em;
+  border: 0.14em double #c41d1b;
+  border-radius: 0.3em;
+  background: rgba(255, 244, 214, 0.92);
+  color: #c41d1b;
+  font-family: var(--font-title-stack);
+  font-size: 44px;
+  line-height: 1;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transform: translate(-50%, -50%) rotate(-12deg);
+  box-shadow: 0 4px 0 rgba(14, 15, 36, 0.3);
+  pointer-events: none;
+}
+
+/* ✓ Played + winner avatar (projector) */
+.played {
+  position: absolute;
+  right: -14px;
+  top: -16px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  transform: rotate(8deg);
+  pointer-events: none;
+}
+.playedChip {
+  padding: 8px 16px;
+  border: 4px solid var(--bb-outline);
+  border-radius: 999px;
+  background: #38d17a;
+  font-weight: 800;
+  font-size: 28px;
+  color: var(--bb-outline);
+  white-space: nowrap;
+}
+.playedAvatar {
+  width: 52px;
+  height: 52px;
+  margin-left: -8px;
+  border-radius: 50%;
+  border: 4px solid var(--bb-outline);
+  box-sizing: border-box;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 24px;
+  color: var(--bb-outline);
+}
+.playedAvatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* phone variant */
+.tilePhone .tileOutline {
+  border-width: 3px;
+}
+.tilePhone .tileBody {
+  gap: 8px;
+  padding: 10px 10px 12px;
+}
+.tilePhone .art {
+  border-width: 3px;
+}
+.tilePhone .caption {
+  font-size: 17px;
+  line-height: 1.15;
+  min-height: 2.3em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tilePhone.tileSelected {
+  transform: translateY(-3px);
+}
+.tilePhone .stamp {
+  font-size: 22px;
+  border-width: 0.16em;
+}
+.playedCheck {
+  position: absolute;
+  right: -6px;
+  top: -8px;
+  z-index: 3;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #38d17a;
+  border: 3px solid var(--bb-outline);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile,
+  .tileFill,
+  .tileOutline,
+  .artInner {
+    transition: none;
+  }
+  .details {
+    animation: none;
+  }
+}

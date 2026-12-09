@@ -1,0 +1,57 @@
+/* Full-window overlays (StageOverlay) — motion.md: backdrop fades with --dur-fast; exits use ease-in. */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+}
+.backdrop {
+  position: absolute;
+  inset: 0;
+  animation: bb-overlay-fade-in var(--dur-fast) var(--ease-out) both;
+}
+.closing .backdrop {
+  animation: bb-overlay-fade-out var(--dur-base) var(--ease-in) both;
+}
+.dim {
+  background: rgba(8, 8, 40, 0.6);
+}
+.blur {
+  background: rgba(8, 8, 40, 0.58);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.light {
+  background: #f4f2ec;
+}
+.none {
+  pointer-events: none;
+}
+.stage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1920px;
+  height: 1080px;
+  transform-origin: center center;
+  pointer-events: none;
+}
+.stage > * {
+  pointer-events: auto;
+}
+@keyframes bb-overlay-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes bb-overlay-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .backdrop,
+  .closing .backdrop {
+    animation: none;
+  }
+}

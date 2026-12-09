@@ -25,6 +25,10 @@ export const SERVER_EVENTS = {
   hostView: 'hostView',
   /** "I'm not on the list": hidden players matching the typed English name (that device only). */
   hiddenResults: 'hiddenResults',
+  /** Laptop only: connection check rows (ping time per player). */
+  connectionReport: 'connectionReport',
+  /** Server → phone: round-trip probe for the connection check (the phone acknowledges at once). */
+  probe: 'probe',
 } as const;
 
 /** Phones: joining & identity */
@@ -45,6 +49,8 @@ export const IDENTITY_EVENTS = {
 
 /** Any phone: lobby, menu & setup */
 export const LOBBY_EVENTS = {
+  /** "Pick a game" in the lobby: opens the shared game menu (projector + every phone). */
+  openMenu: 'openMenu',
   pickGame: 'pickGame',
   changeSetting: 'changeSetting',
   takeOverSetup: 'takeOverSetup',
@@ -70,6 +76,8 @@ export const HOST_EVENTS = {
   endNight: 'endNight',
   /** "Back" right after Start night: remove tonight while no game has been played (nothing saved). */
   cancelNight: 'cancelNight',
+  /** ⚙️ Connection check: measure every joined phone's ping time now. */
+  connectionCheck: 'connectionCheck',
 } as const;
 
 /** Shared in-game (phones) */

@@ -1,12 +1,17 @@
 'use client';
 
-import { GAME_DISPLAY_NAMES, IDENTITY_EVENTS, SERVER_EVENTS, isGameKey, type PublicPlayer, type RejectedPayload } from '@board-batikh/shared';
+import { GAME_DISPLAY_NAMES, IDENTITY_EVENTS, LOBBY_EVENTS, SERVER_EVENTS, isGameKey, type PublicPlayer, type RejectedPayload } from '@board-batikh/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { deviceToken } from '@/lib/device-token';
 import { serverUrl } from '@/lib/server-url';
+import { useLastDefined, usePresence } from '@/components/shell/usePresence';
+import type { LobbyInfo, ScoreboardView, SetupInfo } from '@/lib/view-types';
 import { diag } from './DevDiagnostics';
 import { GearButton, PhoneButton, PhoneFrame, Dock, Sheet } from './PhoneParts';
+import { PhoneMenu } from './PhoneMenu';
+import { PhoneScoreboard } from './PhoneScoreboard';
+import { RenameSheet, SettingsSheet, type MyNames } from './PhoneSettings';
 import { GameInProgress, JoinList, Moved, NewPlayer, NotOnList, Notice, PhoneLobby, Rejected, TakeOver, Waiting, type HiddenResult, type JoinPlayer, type Who } from './PhoneScreens';
 
 type Identity = { status: 'anonymous' } | { status: 'active' | 'returnOnly'; playerId: string };
@@ -15,11 +20,13 @@ interface PhoneView {
   seq: number;
   screen: string;
   players: PublicPlayer[];
-  you?: { playerId: string };
+  you?: { playerId: string; names?: MyNames };
   game?: {
     join?: { nightOpen: boolean; players?: JoinPlayer[]; gameRunning?: boolean };
     returnOnly?: JoinPlayer | null;
-    lobby?: { ready: boolean; missing: string[]; notJoinedYet?: number };
+    lobby?: LobbyInfo;
+    scoreboard?: ScoreboardView | null;
+    setup?: SetupInfo | null;
     engine?: { inGame: boolean };
     gameKey?: string;
   };
@@ -39,7 +46,8 @@ type Flow =
 /**
  * /play — a phone. Server-authoritative: the phone shows the `view` the server sends it and sends
  * small commands. Milestone 1: join (pick avatar / not on the list / new player), approvals,
- * take-over and return, phone lobby, game-in-progress, leave tonight.
+ * take-over and return, phone lobby, game-in-progress, leave tonight. Milestone 2: shared game
+ * menu, scoreboard controls, ⚙️ sheet with rename, connection-check probe.
  */
 export function PlayApp() {
   const [identity, setIdentity] = useState<Identity | null>(null);
@@ -47,7 +55,12 @@ export function PlayApp() {
   const [flow, setFlow] = useState<Flow>({ kind: 'list' });
   const [hidden, setHidden] = useState<{ query: string | null; results: HiddenResult[] }>({ query: null, results: [] });
   const [takeoverRequest, setTakeoverRequest] = useState<string | null>(null);
-  const [menu, setMenu] = useState<'closed' | 'open' | 'confirmLeave'>('closed');
+  const [menu, setMenu] = useState<'closed' | 'open' | 'rename' | 'confirmLeave'>('closed');
+  const [renameError, setRenameError] = useState<string | null>(null);
+  // the sheet keeps showing what it showed while it slides down
+  const lastMenu = useLastDefined(menu === 'closed' ? null : menu);
+  const sheet = usePresence(menu !== 'closed');
+  const shownMenu = menu !== 'closed' ? menu : sheet.mounted ? lastMenu : 'closed';
   const [connected, setConnected] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
   const socketRef = useRef<Socket | null>(null);
@@ -78,6 +91,8 @@ export function PlayApp() {
       setConnected(false);
     });
     socket.on('connect_error', (e) => diag(`socket connect_error: ${e.message}`));
+    // Connection check (laptop): answer the server's round-trip probe at once.
+    socket.on(SERVER_EVENTS.probe, (_body: unknown, ack?: () => void) => ack?.());
     socket.on(SERVER_EVENTS.identity, (id: Identity) => {
       setIdentity(id);
       if (id.status === 'active') {
@@ -109,10 +124,26 @@ export function PlayApp() {
     });
     socket.on(SERVER_EVENTS.rejected, (r: RejectedPayload) => {
       if (r.code === 'rateLimited') setNotice('Slow down a little and try again.');
+      else if (r.event === LOBBY_EVENTS.pickGame && r.message === 'gameNotAvailable') setNotice('Not ready yet — this game comes with its own milestone.');
+      else if (r.event === LOBBY_EVENTS.pickGame && r.code === 'alreadyTaken') setNotice('Someone else is already setting up a game.');
+      else if (r.event === IDENTITY_EVENTS.rename) {
+        setMenu('rename');
+        setRenameError(r.message === 'renameOnlyInLobby' ? 'Rename is only in the lobby or menu.' : 'That didn’t work — check the names and try again.');
+      }
       else if (r.event === IDENTITY_EVENTS.claimPlayer && r.message === 'noOpenNight') setNotice('The laptop hasn’t started tonight yet.');
       else if (r.event === IDENTITY_EVENTS.claimPlayer || r.event === IDENTITY_EVENTS.newPlayer || r.event === IDENTITY_EVENTS.confirmTakeover) setNotice('That didn’t work. Try again.');
     });
+    // Leaving the page (tab closed, navigating away, page frozen in the back/forward cache): say goodbye
+    // at once so the laptop shows the phone as offline right away instead of after the ping timeout.
+    const bye = () => socket.disconnect();
+    const back = (e: PageTransitionEvent) => {
+      if (e.persisted) socket.connect();
+    };
+    window.addEventListener('pagehide', bye);
+    window.addEventListener('pageshow', back);
     return () => {
+      window.removeEventListener('pagehide', bye);
+      window.removeEventListener('pageshow', back);
       socket.disconnect();
     };
   }, [generation]);
@@ -185,6 +216,20 @@ export function PlayApp() {
       const gameKey = view.game?.gameKey;
       const name = gameKey && isGameKey(gameKey) ? GAME_DISPLAY_NAMES[gameKey] : 'A game';
       body = view.game?.engine?.inGame ? <Notice title="Game on!" line={name} sub="This game’s phone screen comes with the game (next milestones)." /> : <GameInProgress name={me?.name ?? ''} gameName={name} />;
+    } else if (view?.screen === 'setup' && view.game?.setup) {
+      const s = view.game.setup;
+      const game = isGameKey(s.game) ? GAME_DISPLAY_NAMES[s.game] : s.game;
+      const owner = players.find((p) => p.id === s.owner)?.name ?? 'Someone';
+      body =
+        s.owner === active ? (
+          <Notice title={game} line="This game’s setup screen comes with its game milestone." action={{ label: 'Back to the menu', onClick: () => emit(LOBBY_EVENTS.backFromSetup, {}) }} />
+        ) : (
+          <Notice title={game} line={`${owner} is setting up ${game}…`} sub="Your phone switches when it starts." />
+        );
+    } else if (view?.game?.scoreboard && me) {
+      body = <PhoneScoreboard board={view.game.scoreboard} me={me} onTab={(tab) => emit(LOBBY_EVENTS.showScoreboard, { tab })} onHide={() => emit(LOBBY_EVENTS.hideScoreboard, {})} />;
+    } else if (lobby?.menuOpen) {
+      body = <PhoneMenu lobby={lobby} onPick={(game) => emit(LOBBY_EVENTS.pickGame, { game })} onScores={() => emit(LOBBY_EVENTS.showScoreboard, { tab: 'tonight' })} />;
     } else {
       const missing = players.filter((p) => lobby?.missing.includes(p.id)).map((p) => p.name);
       body = (
@@ -192,8 +237,10 @@ export function PlayApp() {
           me={{ name: me?.name ?? '…', color: me?.color ?? '#B9C2D9', photoUrl: me?.photoUrl ?? null }}
           players={players}
           expected={players.length + (lobby?.notJoinedYet ?? 0)}
-          ready={!!lobby?.ready}
-          readyText={lobby?.ready ? 'Everyone’s here.' : missing.length ? `Waiting for ${missing.length <= 3 ? missing.join(', ') : `${missing.slice(0, 2).join(', ')} and ${missing.length - 2} more`} to reconnect…` : ' '}
+          ready={!!lobby?.ready && (lobby?.notJoinedYet ?? 0) === 0}
+          readyText={readinessText(missing, lobby?.notJoinedYet ?? 0, !!lobby?.ready)}
+          onPickGame={() => emit(LOBBY_EVENTS.openMenu, {})}
+          onScores={() => emit(LOBBY_EVENTS.showScoreboard, { tab: 'tonight' })}
         />
       );
     }
@@ -250,7 +297,7 @@ export function PlayApp() {
   }
 
   return (
-    <PhoneFrame menu={active ? <GearButton onClick={() => setMenu('open')} /> : null} docked={!!takeoverRequest}>
+    <PhoneFrame menu={active ? <GearButton onClick={() => setMenu('open')} /> : null} docked={!!takeoverRequest} hideBrand={!!active && !!view?.game?.lobby?.menuOpen && !view?.game?.scoreboard && view?.screen === 'menu'}>
       {body}
       {!connected && identity !== null ? <p className="bb-sr-only" role="status">Reconnecting</p> : null}
       {!connected && identity !== null ? <div style={reconnectStyle}>Reconnecting…</div> : null}
@@ -278,14 +325,35 @@ export function PlayApp() {
           />
         </Dock>
       ) : null}
-      {menu === 'open' ? (
-        <Sheet title="Menu" onClose={() => setMenu('closed')}>
-          <PhoneButton label="Leave tonight" fill="#EAF0FF" shape="b" onClick={() => setMenu('confirmLeave')} />
-          <PhoneButton label="Close" fill="#FFC94A" onClick={() => setMenu('closed')} />
-        </Sheet>
+      {shownMenu === 'open' ? (
+        <SettingsSheet
+          closing={sheet.closing}
+          name={me?.name ?? 'Menu'}
+          canRename={view?.screen === 'menu' || view?.screen === 'setup'}
+          onRename={() => {
+            setRenameError(null);
+            setMenu('rename');
+          }}
+          onLeave={() => setMenu('confirmLeave')}
+          onClose={() => setMenu('closed')}
+        />
       ) : null}
-      {menu === 'confirmLeave' ? (
-        <Sheet title="Leave tonight?" onClose={() => setMenu('closed')}>
+      {shownMenu === 'rename' ? (
+        <RenameSheet
+          closing={sheet.closing}
+          names={view?.you?.names ?? { en: me?.name ?? '', ar: null, hy: null }}
+          busy={false}
+          error={renameError}
+          onSave={(n) => {
+            emit(IDENTITY_EVENTS.rename, { en: n.en, ar: n.ar, hy: n.hy });
+            setRenameError(null);
+            setMenu('closed');
+          }}
+          onCancel={() => setMenu('closed')}
+        />
+      ) : null}
+      {shownMenu === 'confirmLeave' ? (
+        <Sheet title="Leave tonight?" onClose={() => setMenu('closed')} closing={sheet.closing}>
           <p style={sheetText}>You can come back later on this phone — you keep your spot.</p>
           <PhoneButton
             label="Yes, leave tonight"
@@ -303,6 +371,18 @@ export function PlayApp() {
   );
 }
 
-const sheetText = { margin: 0, fontSize: 15, lineHeight: 1.4, color: '#3A3550' } as const;
+/**
+ * Lobby readiness line (owner review 2026-12-08): "Everyone's here" only when every expected player
+ * (joined + roster players not joined yet) has joined AND is connected. Joined ≠ connected: a
+ * disconnected member is named as reconnecting; not-yet-joined players are counted. Picking a game
+ * with fewer players stays possible (Start / Start now rules unchanged).
+ */
+function readinessText(missing: string[], notJoinedYet: number, allJoinedConnected: boolean): string {
+  if (missing.length) return `Waiting for ${missing.length <= 3 ? missing.join(', ') : `${missing.slice(0, 2).join(', ')} and ${missing.length - 2} more`} to reconnect…`;
+  if (notJoinedYet > 0) return `Waiting for ${notJoinedYet} more player${notJoinedYet === 1 ? '' : 's'} to join…`;
+  return allJoinedConnected ? 'Everyone’s here.' : ' ';
+}
+
+const sheetText = { margin: 0, fontSize: 15, fontWeight: 700, lineHeight: 1.4, color: '#C9D4FF' } as const;
 const toastStyle = { pointerEvents: 'none', position: 'fixed', left: '50%', bottom: 24, transform: 'translateX(-50%)', background: '#0E0F24', color: '#FFF4D6', padding: '12px 18px', borderRadius: 12, fontSize: 15, fontWeight: 800, zIndex: 40, maxWidth: '90vw' } as const;
 const reconnectStyle = { position: 'fixed', left: 0, right: 0, top: 0, background: '#FFC94A', color: '#0E0F24', textAlign: 'center', padding: '8px 12px', fontSize: 15, fontWeight: 800, zIndex: 40 } as const;

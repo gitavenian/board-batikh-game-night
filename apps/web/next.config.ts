@@ -6,6 +6,8 @@ const lanHost = process.env.BB_LAN_HOST?.trim();
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // A separate build folder for isolated checks (e.g. BB_DIST_DIR=.next-smoke) next to the dev server.
+  ...(process.env.BB_DIST_DIR ? { distDir: process.env.BB_DIST_DIR } : {}),
   poweredByHeader: false,
   // The dev-only "N" button sits over the phone screens' bottom corner; not part of the app.
   devIndicators: false,

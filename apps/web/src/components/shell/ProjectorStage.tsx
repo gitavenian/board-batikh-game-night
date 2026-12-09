@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import styles from './shell.module.css';
+import { StageScaleContext } from './StageOverlay';
 
 export const STAGE_WIDTH = 1920;
 export const STAGE_HEIGHT = 1080;
@@ -25,7 +26,7 @@ export function ProjectorStage({ background, children }: { background?: ReactNod
     <div className={styles.viewport}>
       {background}
       <div className={styles.stage} style={{ transform: `translate(-50%, -50%) scale(${scale})` }}>
-        {children}
+        <StageScaleContext.Provider value={scale}>{children}</StageScaleContext.Provider>
       </div>
     </div>
   );

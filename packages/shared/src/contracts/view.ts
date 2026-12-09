@@ -29,8 +29,8 @@ export interface ViewMessage<TGameView = unknown> {
   seq: number;
   screen: 'connecting' | 'lobby' | 'menu' | 'setup' | 'game' | 'winner' | 'nightSummary';
   players: PublicPlayer[];
-  /** For player views: the player this device is. */
-  you?: { playerId: string; score?: number; isAdmin: boolean };
+  /** This device's own player; `names` (all three) only in the lobby / menu, for ⚙️ Rename. */
+  you?: { playerId: string; score?: number; isAdmin: boolean; names?: { en: string; ar: string | null; hy: string | null } };
   timer: TimerView;
   overlay: OverlayView;
   game?: TGameView;

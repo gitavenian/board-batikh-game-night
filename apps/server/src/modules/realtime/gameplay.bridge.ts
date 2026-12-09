@@ -17,6 +17,7 @@ import type { PackSelection } from '../selection/eligibility';
 import type { HostBridge, HostGameEvent, PlayBridge, Refusal } from './bridge';
 import { GAMEPLAY_SCHEMAS, PACKS_SETTING } from './command-schemas';
 import { HostGateway } from './host.gateway';
+import { buildScoreRows, tallyWins, type ScorePlayer } from './scoreboard';
 import { PlayGateway } from './play.gateway';
 
 /**
@@ -49,6 +50,8 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
   private readonly logger = new Logger('GameplayBridge');
   private setup: SetupState | null = null;
   private nightAllowEdits = false;
+  /** Shared game menu open (owner 2026-12-08: the first "Pick a game" switches projector + phones). */
+  private menuOpen = false;
   private scoreboard: 'tonight' | 'allTime' | null = null;
   private seq = 0;
   private publishing: Promise<void> | null = null;
@@ -135,12 +138,17 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
   private async lobby(playerId: string, event: string, cmd: Record<string, unknown>): Promise<Refusal> {
     const live = this.runner.live;
     switch (event) {
+      case 'openMenu':
+        if (live && !live.finished) return { code: 'wrongPhase' };
+        this.menuOpen = true;
+        break;
       case 'pickGame': {
         if (live) return { code: 'wrongPhase' };
         if (this.setup) return { code: 'alreadyTaken' };
         const module = this.modules.get(cmd.game as string);
-        if (!module) return { code: 'notAllowed', message: 'unknownGame' };
+        if (!module) return { code: 'notAllowed', message: 'gameNotAvailable' }; // its game milestone isn't built yet
         this.setup = { game: module.key as GameKey, owner: playerId, settings: defaultSettings(module.settingsSpec), justChanged: null };
+        this.menuOpen = true; // Back from setup returns to the shared menu
         break;
       }
       case 'changeSetting': {
@@ -207,6 +215,11 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
     return null;
   }
 
+  isInGame(playerId: string): boolean {
+    const live = this.runner.live;
+    return !!live && !live.finished && this.runner.isPlaying(playerId);
+  }
+
   async leaveNight(playerId: string): Promise<boolean> {
     if (!this.runner.isPlaying(playerId)) return false;
     const r = await this.runner.handle({ kind: 'player', playerId }, { type: 'leave' });
@@ -241,9 +254,16 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
     if (settings.allowEdits !== undefined) this.nightAllowEdits = settings.allowEdits;
   }
 
+  /** The night-wide "allow edits after submit" default (⚙️ Night tab). */
+  get allowEditsDefault(): boolean {
+    return this.nightAllowEdits;
+  }
+
   nightEnded(): void {
     this.setup = null;
     this.scoreboard = null;
+    this.menuOpen = false;
+    this.nightAllowEdits = false;
     void this.runner.abandon();
   }
 
@@ -337,26 +357,57 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
           justChanged: this.setup.justChanged,
         }
       : null;
-    const scoreboard = this.scoreboard ? await this.scoreboardView(String(night._id)) : null;
+    const scoreboard = this.scoreboard ? await this.scoreboardView(night, publicPlayers, byId) : null;
+    // ✓ played tonight + the latest winners of each game (public: names and avatars only).
+    const played: Record<string, { cancelled: boolean; winners: { id: string; name: string; color: string; photoUrl: string | null }[] }> = {};
+    for (const g of night.gamesPlayed ?? []) {
+      played[g.gameKey] = {
+        cancelled: !!g.cancelled,
+        winners: (g.winners ?? []).map(String).filter((id) => byId.has(id)).map((id) => ({ id, name: byId.get(id)!.names.en, color: byId.get(id)!.color, photoUrl: this.photoUrl(byId.get(id)!.photo) })),
+      };
+    }
     const base = { seq, screen: setup ? 'setup' : 'menu', players: publicPlayers, timer: { kind: 'none' }, overlay: { kind: 'none' } } as const;
     // Roster players (active profiles) who haven't joined tonight yet: shown as "Waiting…" slots (count only).
     const notJoinedYet = docs.filter((d) => d.active && !order.includes(String(d._id))).length;
-    const lobby = { ready: status.ready, missing: status.missing, notJoinedYet, isTest: night.isTest, games: [...this.modules.keys()] };
+    const lobby = { ready: status.ready, missing: status.missing, notJoinedYet, isTest: night.isTest, games: [...this.modules.keys()], menuOpen: this.menuOpen, played };
     this.host.sendProjectorView({ audience: 'projector', ...base, game: { lobby, setup, scoreboard } } satisfies ViewMessage);
     for (const p of publicPlayers) {
       const isOwner = setup?.owner === p.id;
       await this.play.sendPlayerView(p.id, {
         audience: 'player',
         ...base,
-        you: { playerId: p.id, isAdmin: admins.includes(p.id) },
+        // the player's OWN three names (⚙️ Rename prefill) — only in their own view
+        you: { playerId: p.id, isAdmin: admins.includes(p.id), names: { en: byId.get(p.id)!.names.en, ar: byId.get(p.id)!.names.ar ?? null, hy: byId.get(p.id)!.names.hy ?? null } },
         game: { lobby, setup, scoreboard, isSetupOwner: isOwner, canTakeOverSetup: !!setup && !isOwner && !setup.ownerConnected, canStart: isOwner, canStartNow: isOwner && !status.ready },
       } satisfies ViewMessage);
     }
   }
 
-  private async scoreboardView(nightId: string): Promise<{ tab: string; rows: unknown }> {
-    if (this.scoreboard === 'allTime') return { tab: 'allTime', rows: (await this.history.allTimeWins()).map((r) => ({ playerId: r.playerId, name: r.name, wins: r.wins })) };
-    const summary = await this.history.nightSummary(nightId);
-    return { tab: 'tonight', rows: summary ? { games: summary.games.length, champions: summary.champions, championWins: summary.championWins } : null };
+  /** Lobby scoreboard (ux-ui.md): Tonight = this night's results (test or real); All-time = ended REAL nights only. */
+  private async scoreboardView(night: { gamesPlayed?: { gameKey: string; winners: unknown[]; cancelled?: boolean | null }[] }, members: PublicPlayer[], byId: Map<string, { names: { en: string }; color: string; photo?: unknown; active?: boolean }>) {
+    const games = await this.history.gameInfo();
+    const gameInfo = Object.fromEntries(games.map((g) => [g.key, { name: g.name, stickerUrl: this.photoUrl(g.sticker) }]));
+    const asPlayer = (id: string): ScorePlayer => {
+      const m = members.find((p) => p.id === id);
+      if (m) return { playerId: id, name: m.name, color: m.color, photoUrl: m.photoUrl };
+      const d = byId.get(id);
+      return d ? { playerId: id, name: d.names.en, color: d.color, photoUrl: this.photoUrl(d.photo) } : { playerId: id, name: 'Deleted player', color: '#B9C2D9', photoUrl: null, deleted: true };
+    };
+    if (this.scoreboard === 'allTime') {
+      const all = await this.history.allTimeWins();
+      const wins = new Map(all.map((r) => [r.playerId, r.byGame]));
+      // Everyone on the roster or here tonight, plus anyone who has won before.
+      const ids = new Set([...[...byId].filter(([, d]) => d.active !== false).map(([id]) => id), ...members.map((m) => m.id), ...all.map((r) => r.playerId)]);
+      const named = new Map(all.map((r) => [r.playerId, r]));
+      const players = [...ids].map((id) => {
+        const p = asPlayer(id);
+        return p.deleted && named.get(id) ? { ...p, name: named.get(id)!.name } : p;
+      });
+      return { tab: 'allTime' as const, nights: await this.history.realNightCount(), games: gameInfo, ...buildScoreRows(players, wins) };
+    }
+    const results = night.gamesPlayed ?? [];
+    const wins = tallyWins(results);
+    const ids = new Set([...members.map((m) => m.id), ...wins.keys()]);
+    return { tab: 'tonight' as const, gamesTonight: results.length, games: gameInfo, ...buildScoreRows([...ids].map(asPlayer), wins) };
   }
 }

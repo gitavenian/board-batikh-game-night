@@ -5,6 +5,7 @@ import { Avatar } from '@/components/shell/Avatar';
 import { HandCutButton } from '@/components/shell/HandCutButton';
 import { BlobBadge, WobblyPanel } from '@/components/shell/Shapes';
 import { ApprovalBar, type PendingApproval } from './ApprovalBar';
+import { GearIcon } from './icons';
 import { QrCard } from './QrCard';
 import styles from './lobby.module.css';
 
@@ -22,7 +23,7 @@ export interface LobbyState {
  * member's avatar, join-order # badge and name; disconnected members greyed with a phone-off mark
  * (they stay on the list — Start waits for them, Start now skips them); "Waiting…" slots for roster
  * players who haven't joined yet; the readiness banner; the Approve bar under the panel.
- * The ⚙️ and Connection check buttons of the board belong to Milestone 2.
+ * Top right: night chip · Connection check · ⚙️ · Back (Milestone 2 added the middle two).
  */
 export function Lobby({
   isTest,
@@ -34,6 +35,8 @@ export function Lobby({
   onApprove,
   onReject,
   onBack,
+  onSettings,
+  onConnectionCheck,
 }: {
   isTest: boolean;
   players: PublicPlayer[];
@@ -44,6 +47,8 @@ export function Lobby({
   onApprove: (id: string) => void;
   onReject: (id: string) => void;
   onBack: () => void;
+  onSettings: () => void;
+  onConnectionCheck: () => void;
 }) {
   // Counter = joined tonight / expected (joined + roster players not joined yet); a disconnected
   // player still counts as joined — connectivity is shown separately (offline chip + greyed avatar).
@@ -53,6 +58,8 @@ export function Lobby({
   const big = players.length + slots <= 10;
   const missingNames = players.filter((p) => lobby.missing.includes(p.id)).map((p) => p.name);
   // The banner keeps one line: up to 3 names, then "and N more".
+  // "Everyone's here" only when all expected players have joined and are connected (owner 2026-12-08)
+  const everyoneHere = players.length > 0 && lobby.ready && missingNames.length === 0 && lobby.notJoinedYet === 0;
   const missingText = missingNames.length <= 3 ? missingNames.join(', ') : `${missingNames.slice(0, 2).join(', ')} and ${missingNames.length - 2} more`;
 
   return (
@@ -70,6 +77,10 @@ export function Lobby({
         <BlobBadge fill={isTest ? '#38D17A' : '#E8302E'} ink={isTest ? '#0E0F24' : '#FFFFFF'} className={styles.nightChip}>
           {isTest ? 'Test night' : 'Real night'}
         </BlobBadge>
+        <HandCutButton label="Connection check" fill="#F4F7FF" ink="#0E0F24" shape="a" tilt={1} size="large" className={styles.backButton} onClick={onConnectionCheck} />
+        <button type="button" className={styles.gearButton} aria-label="Settings" onClick={onSettings}>
+          <GearIcon />
+        </button>
         <HandCutButton label="Back" fill="#F4F7FF" ink="#0E0F24" shape="b" tilt={-1} size="large" className={styles.backButton} onClick={onBack} />
       </div>
 
@@ -124,7 +135,7 @@ export function Lobby({
               </div>
             ))}
           </div>
-          <WobblyPanel path="banner" fill={lobby.ready ? '#38D17A' : '#FFC94A'} stroke={5} offset={[0.8, 9]} className={styles.banner}>
+          <WobblyPanel path="banner" fill={everyoneHere ? '#38D17A' : '#FFC94A'} stroke={5} offset={[0.8, 9]} className={styles.banner}>
             <div className={styles.bannerInner} role="status" aria-live="polite">
               <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#0E0F24" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <rect x="7" y="2" width="10" height="20" rx="2" />
@@ -133,9 +144,11 @@ export function Lobby({
               <span className={styles.bannerText}>
                 {players.length === 0
                   ? 'Scan the QR code to join!'
-                  : lobby.ready
-                    ? 'Everyone in? Pick a game on any phone!'
-                    : `Waiting for ${missingText} to reconnect…`}
+                  : missingNames.length
+                    ? `Waiting for ${missingText} to reconnect…`
+                    : lobby.notJoinedYet > 0
+                      ? `Waiting for ${lobby.notJoinedYet} more player${lobby.notJoinedYet === 1 ? '' : 's'} to join — or pick a game on any phone`
+                      : 'Everyone’s here! Pick a game on any phone!'}
               </span>
             </div>
           </WobblyPanel>

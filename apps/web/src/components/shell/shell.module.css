@@ -85,7 +85,7 @@
   color: var(--bb-cream);
   -webkit-text-stroke: 8px var(--bb-outline);
   paint-order: stroke fill;
-  text-shadow: 0 12px 0 var(--bb-red);
+  text-shadow: 0 5px 0 var(--bb-red);
 }
 .brandCompact .logo {
   width: 160px;
@@ -94,7 +94,7 @@
 .brandCompact .title {
   font-size: 96px;
   -webkit-text-stroke: 6px var(--bb-outline);
-  text-shadow: 0 8px 0 var(--bb-red);
+  text-shadow: 0 4px 0 var(--bb-red);
 }
 
 /* ---------- shape B: hand-cut button ---------- */
@@ -166,12 +166,15 @@
 .offsetPanel {
   position: relative;
 }
-.offsetShape {
+.offsetBehind,
+.offsetFill {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
+  border: 6px solid var(--bb-outline);
+  border-radius: var(--panel-radius, 18px);
+}
+.offsetBehind {
+  transform: translate(1.2%, 2.4%);
 }
 .offsetContent {
   position: relative;
@@ -228,4 +231,15 @@
 }
 .wobbly {
   position: relative;
+}
+.panelFill,
+.panelOutline {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--panel-radius, 18px);
+  pointer-events: none;
+}
+.panelOutline {
+  border-style: solid;
+  border-color: var(--bb-outline);
 }

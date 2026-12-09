@@ -25,6 +25,14 @@ export const PLAY_SCHEMAS = {
     })
     .strict(),
   cancelClaim: z.object({ requestId }).strict(),
+  /** ⚙️ Rename (lobby / menu only): same limits as the Player record (English required, ≤ 60). */
+  rename: z
+    .object({
+      en: z.string().trim().min(1).max(60),
+      ar: z.string().max(60).optional(),
+      hy: z.string().max(60).optional(),
+    })
+    .strict(),
 };
 
 /**
@@ -49,6 +57,7 @@ export const GAMEPLAY_SCHEMAS = {
   backFromSetup: z.object({}).strict(),
   start: z.object({}).strict(),
   startNow: z.object({}).strict(),
+  openMenu: z.object({}).strict(),
   showScoreboard: z.object({ tab: z.enum(['tonight', 'allTime']).default('tonight') }).strict(),
   hideScoreboard: z.object({}).strict(),
 };
@@ -65,6 +74,7 @@ export const HOST_SCHEMAS = {
   nightSettings: z.object({ isTest: z.boolean().optional(), allowEdits: z.boolean().optional() }).strict().refine((v) => v.isTest !== undefined || v.allowEdits !== undefined),
   endNight: z.object({}).strict(),
   cancelNight: z.object({}).strict(),
+  connectionCheck: z.object({}).strict(),
   /** ⚙️ Pause (opening the ⚙️ overlay sends reason "settingsOpen"). */
   pause: z.object({ reason: z.enum(['host', 'settingsOpen']).default('host') }).strict(),
   skipRound: z.object({}).strict(),

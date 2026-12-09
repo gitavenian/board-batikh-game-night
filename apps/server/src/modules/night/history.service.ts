@@ -86,6 +86,17 @@ export class HistoryService {
     };
   }
 
+  /** Every game's display name and CURRENT sticker photo (scoreboards, menu). */
+  async gameInfo(): Promise<{ key: GameKey; name: string; sticker: string | null }[]> {
+    const games = await this.games.find({}, { key: 1, displayName: 1, sticker: 1 }).lean<{ key: GameKey; displayName: string; sticker: Types.ObjectId | null }[]>();
+    return games.map((g) => ({ key: g.key, name: g.displayName, sticker: g.sticker ? String(g.sticker) : null }));
+  }
+
+  /** Number of ended REAL nights (All-time subtitle). */
+  async realNightCount(): Promise<number> {
+    return this.nights.countDocuments({ status: 'ended', isTest: false });
+  }
+
   /** Ended REAL nights, newest first. */
   async realNights(): Promise<{ nightId: string; date: Date; endedAt: Date | null; games: number }[]> {
     const rows = await this.nights.find({ status: 'ended', isTest: false }, { date: 1, endedAt: 1, gamesPlayed: 1 }).sort({ date: -1 }).lean<(NightDoc & { gamesPlayed: GamePlayed[] })[]>();

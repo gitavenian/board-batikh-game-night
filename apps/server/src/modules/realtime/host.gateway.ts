@@ -167,6 +167,7 @@ export class HostGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
       pending,
       joinUrl: this.joinUrl,
       adminName,
+      allowEdits: this.bridge?.allowEditsDefault ?? false,
     };
   }
 
@@ -242,6 +243,18 @@ export class HostGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   async endGame(@ConnectedSocket() socket: HostSocket, @MessageBody() body: unknown): Promise<void> {
     const cmd = this.parse(socket, 'endGame', HOST_SCHEMAS.endGame, body);
     if (cmd) await this.gameCommand(socket, 'endGame', cmd);
+  }
+
+  /** ⚙️ Connection check: ping every joined phone now (laptop only; delays + who is offline). */
+  @SubscribeMessage(HOST_EVENTS.connectionCheck)
+  async connectionCheck(@ConnectedSocket() socket: HostSocket, @MessageBody() body: unknown): Promise<void> {
+    if (!this.parse(socket, 'connectionCheck', HOST_SCHEMAS.connectionCheck, body)) return;
+    try {
+      const rows = await this.play.measurePing();
+      socket.emit(SERVER_EVENTS.connectionReport, { measuredAt: Date.now(), rows });
+    } catch (error) {
+      this.fail(socket, 'connectionCheck', error);
+    }
   }
 
   @SubscribeMessage(HOST_EVENTS.openNight)

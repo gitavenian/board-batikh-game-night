@@ -3,6 +3,7 @@ import localFont from 'next/font/local';
 import type { ReactNode } from 'react';
 import '@/styles/motion.css';
 import './globals.css';
+import { gameFontVariables } from './fonts/game-fonts';
 
 /** Title font (ux-ui.md: Lilita One, decided 2026-11-30). Local files only — no CDN in laptop mode. */
 const title = localFont({
@@ -35,7 +36,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" dir="ltr" className={`${title.variable} ${body.variable}`}>
+    <html lang="en" dir="ltr" className={`${title.variable} ${body.variable} ${gameFontVariables}`}>
       <body>{children}</body>
     </html>
   );

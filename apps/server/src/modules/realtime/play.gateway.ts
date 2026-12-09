@@ -53,7 +53,7 @@ const NEW_PLAYER_TTL_MS = 10 * 60 * 1000;
 export const NEW_PLAYER_COLORS = ['#7FD3EA', '#B8A4E3', '#A6D96A', '#F6A96B', '#6FCDBE', '#E9A6C9', '#D8C26A', '#94B4F2'];
 const GAMEPLAY = new Set<string>([...Object.values(GAME_EVENTS), ...Object.values(LOBBY_EVENTS)]);
 const HOST_ONLY = new Set<string>(Object.values(HOST_EVENTS));
-const HANDLED = new Set<string>([IDENTITY_EVENTS.claimPlayer, IDENTITY_EVENTS.confirmTakeover, IDENTITY_EVENTS.approveTakeover, IDENTITY_EVENTS.rejectTakeover, IDENTITY_EVENTS.leaveNight, IDENTITY_EVENTS.searchHidden, IDENTITY_EVENTS.newPlayer, IDENTITY_EVENTS.cancelClaim, 'ping']);
+const HANDLED = new Set<string>([IDENTITY_EVENTS.rename, IDENTITY_EVENTS.claimPlayer, IDENTITY_EVENTS.confirmTakeover, IDENTITY_EVENTS.approveTakeover, IDENTITY_EVENTS.rejectTakeover, IDENTITY_EVENTS.leaveNight, IDENTITY_EVENTS.searchHidden, IDENTITY_EVENTS.newPlayer, IDENTITY_EVENTS.cancelClaim, 'ping']);
 
 @WebSocketGateway({ namespace: '/play', path: '/socket.io' })
 export class PlayGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
@@ -289,6 +289,59 @@ export class PlayGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     } catch (error) {
       this.fail(socket, 'leaveNight', error);
     }
+  }
+
+  /**
+   * ⚙️ Rename (ux-ui.md Phone menu): the player changes their OWN three names — lobby / menu only,
+   * never while they are in the running game. Same rules as the Player record (English required,
+   * trimmed, ≤ 60; blank Arabic / Armenian → none). The permanent identity (id, key), history and
+   * private restrictions are untouched: they all point to the player's id, not the name.
+   */
+  @SubscribeMessage(IDENTITY_EVENTS.rename)
+  async rename(@ConnectedSocket() socket: PlaySocket, @MessageBody() body: unknown): Promise<void> {
+    const cmd = this.parse(socket, 'rename', PLAY_SCHEMAS.rename, body);
+    if (!cmd) return;
+    try {
+      const who = await this.refresh(socket);
+      if (who?.status !== 'active') return this.reject(socket, 'rename', 'notAllowed');
+      if (this.bridge?.isInGame(who.playerId)) return this.reject(socket, 'rename', 'wrongPhase', 'renameOnlyInLobby');
+      const player = await this.players.findById(who.playerId);
+      if (!player) return this.reject(socket, 'rename', 'notAllowed');
+      player.set('names', { en: cmd.en, ar: cmd.ar ?? null, hy: cmd.hy ?? null });
+      await player.save();
+      this.bridge?.changed();
+      this.onPendingChanged?.(who.nightId);
+    } catch (error) {
+      this.fail(socket, 'rename', error);
+    }
+  }
+
+  /** Connection check (laptop only, via the host gateway): round-trip time of every joined phone. */
+  async measurePing(rounds = 3, timeoutMs = 2000): Promise<{ playerId: string; delayMs: number | null }[]> {
+    const byPlayer = new Map<string, PlaySocket[]>();
+    for (const s of this.nsp?.sockets.values() ?? []) {
+      const id = (s as PlaySocket).data.presence;
+      if (id) byPlayer.set(id, [...(byPlayer.get(id) ?? []), s as PlaySocket]);
+    }
+    const once = async (s: PlaySocket): Promise<number | null> => {
+      const t0 = performance.now();
+      try {
+        await s.timeout(timeoutMs).emitWithAck(SERVER_EVENTS.probe, {});
+        return performance.now() - t0;
+      } catch {
+        return null;
+      }
+    };
+    return Promise.all(
+      [...byPlayer].map(async ([playerId, sockets]) => {
+        const times: number[] = [];
+        for (let i = 0; i < rounds; i++) {
+          const results = (await Promise.all(sockets.map(once))).filter((t): t is number => t !== null);
+          if (results.length) times.push(Math.min(...results));
+        }
+        return { playerId, delayMs: times.length ? Math.round(times.reduce((a, t) => a + t, 0) / times.length) : null };
+      }),
+    );
   }
 
   // ───────────────────────────── not on the list: hidden players + brand-new players

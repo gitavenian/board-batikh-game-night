@@ -37,3 +37,16 @@ export async function hostSignIn(passphrase: string): Promise<SignInError | null
   if (res.status === 403) return 'notThisLaptop';
   return 'unknown';
 }
+
+/** ⚙️ Night → Sign out: ends this laptop's host session (CSRF token from the session check). */
+export async function hostSignOut(): Promise<boolean> {
+  try {
+    const s = await fetch(`${serverUrl()}/auth/host/session`, { credentials: 'include', cache: 'no-store' });
+    const { csrfToken } = (await s.json()) as { csrfToken?: string };
+    if (!csrfToken) return true; // already signed out
+    const res = await fetch(`${serverUrl()}/auth/host/logout`, { method: 'POST', credentials: 'include', cache: 'no-store', headers: { 'content-type': 'application/json', 'x-csrf-token': csrfToken }, body: '{}' });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}

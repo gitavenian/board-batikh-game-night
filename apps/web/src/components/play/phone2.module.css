@@ -1,0 +1,253 @@
+/* Phones · Milestone 2 — screens/menu/Menu-Phone.html, screens/score/Score-Phone.html, screens/settings/PhoneGear*.html. */
+
+/* menu */
+.menu {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.menuHead {
+  margin-top: -4px; /* the menu board replaces the brand row with its own header */
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-right: 64px; /* room for the ⚙️ */
+  min-height: 56px;
+}
+.menuTitle {
+  flex: 1;
+  margin: 0;
+  font-family: var(--font-title-stack);
+  font-weight: 400;
+  font-size: 34px;
+  line-height: 1.05;
+  color: var(--bb-cream);
+  -webkit-text-stroke: 4px var(--bb-outline);
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 var(--bb-red);
+}
+.scoresButton {
+  flex: none;
+  min-height: 48px;
+  padding: 10px 18px;
+  border: 3px solid var(--bb-outline);
+  border-radius: 10px;
+  background: var(--bb-gold);
+  box-shadow: 0 5px 0 var(--bb-outline);
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 900;
+  color: var(--bb-outline);
+  cursor: pointer;
+}
+.menuGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 14px;
+  padding: 0 2px 8px;
+}
+
+/* scoreboard */
+.score {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.scoreTitle {
+  margin: 24px 0 0;
+  font-family: var(--font-title-stack);
+  font-weight: 400;
+  font-size: 34px;
+  line-height: 1.1;
+  text-align: center;
+  color: var(--bb-cream);
+  -webkit-text-stroke: 4px var(--bb-outline);
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 var(--bb-red);
+}
+.scoreLead {
+  margin: -6px 0 0;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--bb-ice-2);
+}
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  padding: 0 4px;
+}
+.tab {
+  min-height: 56px;
+  border: 3px solid var(--bb-outline);
+  border-radius: 10px;
+  background: #2a3480;
+  color: #c9d4ff;
+  box-shadow: 0 5px 0 var(--bb-outline);
+  font-family: var(--font-title-stack);
+  font-size: 22px;
+  cursor: pointer;
+  transform: rotate(-2deg);
+}
+.tab + .tab {
+  transform: rotate(2deg);
+}
+.tabOn {
+  background: var(--bb-gold);
+  color: var(--bb-outline);
+}
+.spot {
+  margin: 4px 4px 0;
+}
+.spotInner {
+  padding: 22px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+.spotLabel {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--bb-ice);
+}
+.spotRow {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.spotRank {
+  font-family: var(--font-title-stack);
+  font-size: 52px;
+  line-height: 1;
+  color: var(--bb-cream);
+  -webkit-text-stroke: 4px var(--bb-outline);
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 var(--bb-red);
+}
+.spotLine {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffffff;
+  line-height: 1.5;
+}
+.spotSticker {
+  white-space: nowrap;
+}
+.spotSticker img {
+  vertical-align: middle;
+  margin: 0 4px;
+}
+.bottom {
+  margin-top: auto;
+  padding-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ⚙️ sheet */
+.option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 14px 18px;
+  border: 3px solid var(--bb-outline);
+  border-radius: 12px;
+  box-shadow: 0 6px 0 var(--bb-outline);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transform: rotate(-1deg);
+}
+.option:disabled {
+  cursor: default;
+  filter: saturate(0.4) brightness(0.8);
+}
+.optionGold {
+  background: var(--bb-gold);
+  color: var(--bb-outline);
+}
+.optionRed {
+  background: var(--bb-red);
+  color: #ffffff;
+  transform: rotate(0.8deg);
+}
+.optionTitle {
+  font-family: var(--font-title-stack);
+  font-size: 22px;
+}
+.optionLine {
+  font-size: 13px;
+  font-weight: 800;
+}
+.closeButton {
+  align-self: center;
+  min-height: 48px;
+  padding: 10px 28px;
+  border: 3px solid #5a6aa8;
+  border-radius: 999px;
+  background: transparent;
+  color: #c9d4ff;
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.label {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--bb-ice);
+}
+.input {
+  width: 100%;
+  min-height: 52px;
+  box-sizing: border-box;
+  padding: 10px 16px;
+  border: 3px solid var(--bb-outline);
+  border-radius: 10px;
+  background: #f4f7ff;
+  color: var(--bb-outline);
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 800;
+  margin-bottom: 6px;
+}
+.formAlert {
+  margin: 0;
+  padding: 10px 14px;
+  border: 3px solid var(--bb-outline);
+  border-radius: 10px;
+  background: #ffe3dc;
+  color: #8e1a14;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+.error {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffb4a8;
+}
+.waitLine {
+  margin: 0;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--bb-gold);
+}

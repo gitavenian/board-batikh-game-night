@@ -25,6 +25,12 @@ export const PANEL_PATHS = {
   card: 'M2 3 Q 50 0 98 2 Q 100 50 99 97 Q 50 100 1 98 Q 0 50 2 3 Z',
 } as const;
 
+/**
+ * Offset-outline game-card panel (ux-ui.md shape A family; owner review 2026-12-08: slightly rounded,
+ * outlined game-card corners, still cartoon — not a generic dashboard). The fill sits in place and
+ * the dark outline is printed a little out of place (offset in % of the panel, as on the boards).
+ * Corner radius: --panel-radius (18 px projector, 12 px phones). `path` is kept for call sites.
+ */
 export function WobblyPanel({
   path,
   fill,
@@ -43,11 +49,9 @@ export function WobblyPanel({
   children: ReactNode;
 }) {
   return (
-    <div className={`${styles.wobbly} ${className ?? ''}`} style={style}>
-      <svg className={styles.shapeSvg} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        <path d={PANEL_PATHS[path]} fill={fill} />
-        <path d={PANEL_PATHS[path]} fill="none" stroke="#0E0F24" strokeWidth={stroke} vectorEffect="non-scaling-stroke" transform={`translate(${offset[0]} ${offset[1]})`} />
-      </svg>
+    <div className={`${styles.wobbly} ${className ?? ''}`} style={style} data-shape={path}>
+      <span className={styles.panelFill} style={{ background: fill }} aria-hidden="true" />
+      <span className={styles.panelOutline} style={{ borderWidth: stroke, transform: `translate(${offset[0]}%, ${offset[1]}%)` }} aria-hidden="true" />
       <div className={styles.shapeContent}>{children}</div>
     </div>
   );
