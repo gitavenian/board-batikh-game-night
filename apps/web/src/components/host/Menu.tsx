@@ -48,6 +48,7 @@ export function Menu({ lobby, onSettings }: { lobby: LobbyInfo; onSettings: () =
             selected={selected === key}
             hovered={hovered === key && selected !== key}
             available={available.has(key)}
+            test={(lobby.testGames ?? []).includes(key)}
             played={lobby.played?.[key]}
             detailsAction={available.has(key) ? 'Click again to set up ▶' : 'Coming soon'}
             onClick={() => click(key)}

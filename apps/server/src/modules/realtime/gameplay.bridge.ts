@@ -18,6 +18,7 @@ import type { HostBridge, HostGameEvent, PlayBridge, Refusal } from './bridge';
 import { GAMEPLAY_SCHEMAS, PACKS_SETTING } from './command-schemas';
 import { HostGateway } from './host.gateway';
 import { buildScoreRows, tallyWins, type ScorePlayer } from './scoreboard';
+import { syntheticTestGame } from '../gameplay/synthetic-test-game';
 import { PlayGateway } from './play.gateway';
 
 /**
@@ -254,6 +255,75 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
     if (settings.allowEdits !== undefined) this.nightAllowEdits = settings.allowEdits;
   }
 
+  /**
+   * Laptop-only live game facts for the ⚙️ drawer (Game + Players tabs): scores per score key with its
+   * members, the target (when the game has one), the leaders, pause / finished state. Never secrets.
+   */
+  hostGameInfo(): { gameKey: string; test: boolean; paused: string | null; disconnected: boolean; finished: boolean; target: number | null; scores: { scoreKey: string; members: string[]; score: number }[]; leaders: string[] } | null {
+    const live = this.runner.live;
+    if (!live) return null;
+    const module = this.modules.get(live.gameKey);
+    if (!module) return null;
+    const scores = Object.entries(live.scores).map(([scoreKey, score]) => ({ scoreKey, members: module.membersOf(live.state, scoreKey), score }));
+    const best = scores.length ? Math.max(...scores.map((r) => r.score)) : 0;
+    const target = typeof live.settings.target === 'number' ? live.settings.target : null;
+    return {
+      gameKey: live.gameKey,
+      test: module === syntheticTestGame,
+      paused: live.paused?.reason ?? null,
+      disconnected: live.disconnects.length > 0,
+      finished: !!live.finished,
+      target,
+      scores,
+      leaders: best > 0 ? scores.filter((r) => r.score === best).flatMap((r) => r.members) : [],
+    };
+  }
+
+/**
+   * End-of-night summary (ux-ui.md "End of night"), built BEFORE the night is closed (a test night is
+   * deleted at the end): the games in order with sticker + winners (team name for team wins), the
+   * champion(s) (most wins; ties crowned together), and each member's personal summary (stickers won
+   * tonight, champion or not — no rank). Public data only (names, avatars, stickers).
+   */
+  async nightEndSummary(nightId: string): Promise<{ projector: unknown; personal: Map<string, unknown> } | null> {
+    const night = await this.night.unfinishedNight();
+    if (!night || String(night._id) !== nightId) return null;
+    const summary = await this.history.nightSummary(nightId);
+    if (!summary) return null;
+    const games = await this.history.gameInfo();
+    const stickerOf = new Map(games.map((g) => [g.key, this.photoUrl(g.sticker)]));
+    const settings = await this.players.db.collection('settings').findOne({}, { projection: { championSticker: 1 } });
+    const championStickerUrl = this.photoUrl(settings?.championSticker ?? null);
+    const ids = [...new Set([...night.players.map(String), ...summary.games.flatMap((g) => g.winners.map((w) => w.playerId))])];
+    const docs = new Map((await this.players.find({ _id: { $in: ids } }, { names: 1, color: 1, photo: 1 }).lean()).map((d) => [String(d._id), d]));
+    const person = (id: string, fallback: string) => {
+      const d = docs.get(id);
+      return d ? { id, name: d.names.en, color: d.color, photoUrl: this.photoUrl(d.photo) } : { id, name: fallback, color: '#B9C2D9', photoUrl: null };
+    };
+    const projector = {
+      date: night.date,
+      isTest: night.isTest,
+      games: summary.games.map((g, i) => ({ n: i + 1, gameKey: g.gameKey, gameName: g.gameName, stickerUrl: stickerOf.get(g.gameKey) ?? null, cancelled: g.cancelled, teamName: g.teamName, winners: g.winners.map((w) => person(w.playerId, w.name)) })),
+      champions: summary.champions.map((c) => person(c.playerId, c.name)),
+      championWins: summary.championWins,
+      championStickerUrl,
+    };
+    const championIds = new Set(summary.champions.map((c) => c.playerId));
+    const personal = new Map<string, unknown>();
+    for (const id of night.players.map(String)) {
+      const won = new Map<string, number>();
+      for (const g of summary.games) if (!g.cancelled && g.winners.some((w) => w.playerId === id)) won.set(g.gameKey, (won.get(g.gameKey) ?? 0) + 1);
+      personal.set(id, {
+        me: person(id, 'Player'),
+        stickers: [...won].map(([gameKey, count]) => ({ gameKey, gameName: summary.games.find((g) => g.gameKey === gameKey)?.gameName ?? gameKey, stickerUrl: stickerOf.get(gameKey as never) ?? null, count })),
+        wins: [...won.values()].reduce((a, b) => a + b, 0),
+        champion: championIds.has(id),
+        championStickerUrl: championIds.has(id) ? championStickerUrl : null,
+      });
+    }
+    return { projector, personal };
+  }
+
   /** The night-wide "allow edits after submit" default (⚙️ Night tab). */
   get allowEditsDefault(): boolean {
     return this.nightAllowEdits;
@@ -309,7 +379,7 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
     const order = night.players.map(String);
     const memberSet = new Set(members);
     // Active roster + everyone who belongs to tonight (members, leavers, hidden players who joined).
-    const docs = await this.players.find({ $or: [{ active: true }, { _id: { $in: night.players } }] }, { names: 1, color: 1, isAdmin: 1, photo: 1, active: 1 }).lean();
+    const docs = await this.players.find({ $or: [{ active: true }, { _id: { $in: night.players } }] }, { names: 1, color: 1, isAdmin: 1, photo: 1, active: 1, pronoun: 1 }).lean();
     const byId = new Map(docs.map((d) => [String(d._id), d]));
     const online = this.presenceService.online();
     const publicPlayers: PublicPlayer[] = members
@@ -339,8 +409,14 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
 
     const views = this.runner.views(publicPlayers, admins);
     if (views && live) {
-      this.host.sendProjectorView({ ...views.projector, seq });
-      for (const [playerId, view] of Object.entries(views.players)) await this.play.sendPlayerView(playerId, { ...view, seq, game: { ...(view.game as object), gameKey: live.gameKey } });
+      // Public details of the player shown in the disconnect overlay (name, colour, avatar, pronoun).
+      const overlay = views.projector.overlay;
+      const missing = overlay.kind === 'disconnected' ? byId.get(overlay.playerId) : undefined;
+      const overlayPlayer = missing && overlay.kind === 'disconnected' ? { id: overlay.playerId, name: missing.names.en, color: missing.color, photoUrl: this.photoUrl(missing.photo), pronoun: (missing as { pronoun?: string }).pronoun ?? null } : null;
+      const extra = { gameKey: live.gameKey, test: this.modules.get(live.gameKey) === syntheticTestGame, overlayPlayer };
+      // the projector view only ever goes to authenticated laptop sockets: live scores for the ⚙️ drawer ride along
+      this.host.sendProjectorView({ ...views.projector, seq, game: { ...(views.projector.game as object), ...extra, hostGame: this.hostGameInfo() } });
+      for (const [playerId, view] of Object.entries(views.players)) await this.play.sendPlayerView(playerId, { ...view, seq, game: { ...(view.game as object), ...extra } });
       return;
     }
 
@@ -369,7 +445,8 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
     const base = { seq, screen: setup ? 'setup' : 'menu', players: publicPlayers, timer: { kind: 'none' }, overlay: { kind: 'none' } } as const;
     // Roster players (active profiles) who haven't joined tonight yet: shown as "Waiting…" slots (count only).
     const notJoinedYet = docs.filter((d) => d.active && !order.includes(String(d._id))).length;
-    const lobby = { ready: status.ready, missing: status.missing, notJoinedYet, isTest: night.isTest, games: [...this.modules.keys()], menuOpen: this.menuOpen, played };
+    const lobby = { ready: status.ready, missing: status.missing, notJoinedYet, isTest: night.isTest, games: [...this.modules.keys()], // in memory, but also derived so a server restart returns to the menu (design.md: "a restart returns to the menu")
+      menuOpen: this.menuOpen || (night.gamesPlayed ?? []).length > 0, played, gamesTonight: (night.gamesPlayed ?? []).length, testGames: [...this.modules].filter(([, m]) => m === syntheticTestGame).map(([k]) => k) };
     this.host.sendProjectorView({ audience: 'projector', ...base, game: { lobby, setup, scoreboard } } satisfies ViewMessage);
     for (const p of publicPlayers) {
       const isOwner = setup?.owner === p.id;

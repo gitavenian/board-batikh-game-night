@@ -7,9 +7,15 @@ import { deviceToken } from '@/lib/device-token';
 import { serverUrl } from '@/lib/server-url';
 import { useLastDefined, usePresence } from '@/components/shell/usePresence';
 import type { LobbyInfo, ScoreboardView, SetupInfo } from '@/lib/view-types';
+import { PhoneGame } from '@/components/game/PhoneGame';
+import type { GameScreenView, PlayerEngine } from '@/components/game/types';
+import { PhoneNightSummary } from '@/components/ending/PhoneNightSummary';
+import type { PersonalSummary } from '@/components/ending/types';
+import gameStyles from '@/components/game/game.module.css';
 import { diag } from './DevDiagnostics';
 import { GearButton, PhoneButton, PhoneFrame, Dock, Sheet } from './PhoneParts';
 import { PhoneMenu } from './PhoneMenu';
+import { TestSetup } from './TestSetup';
 import { PhoneScoreboard } from './PhoneScoreboard';
 import { RenameSheet, SettingsSheet, type MyNames } from './PhoneSettings';
 import { GameInProgress, JoinList, Moved, NewPlayer, NotOnList, Notice, PhoneLobby, Rejected, TakeOver, Waiting, type HiddenResult, type JoinPlayer, type Who } from './PhoneScreens';
@@ -28,6 +34,7 @@ interface PhoneView {
     scoreboard?: ScoreboardView | null;
     setup?: SetupInfo | null;
     engine?: { inGame: boolean };
+    test?: boolean;
     gameKey?: string;
   };
 }
@@ -41,7 +48,7 @@ type Flow =
   | { kind: 'rejected'; who: Who | null }
   | { kind: 'takeover'; playerId: string; who: Who; transfer: boolean }
   | { kind: 'moved'; who: Who | null; playerId: string }
-  | { kind: 'removed'; reason: string };
+  | { kind: 'removed'; reason: string; summary?: PersonalSummary };
 
 /**
  * /play — a phone. Server-authoritative: the phone shows the `view` the server sends it and sends
@@ -57,6 +64,9 @@ export function PlayApp() {
   const [takeoverRequest, setTakeoverRequest] = useState<string | null>(null);
   const [menu, setMenu] = useState<'closed' | 'open' | 'rename' | 'confirmLeave'>('closed');
   const [renameError, setRenameError] = useState<string | null>(null);
+  const [receivedAt, setReceivedAt] = useState(0);
+  const [lostSince, setLostSince] = useState<number | null>(null);
+  const [lostLong, setLostLong] = useState(false);
   // the sheet keeps showing what it showed while it slides down
   const lastMenu = useLastDefined(menu === 'closed' ? null : menu);
   const sheet = usePresence(menu !== 'closed');
@@ -78,9 +88,14 @@ export function PlayApp() {
     diag(`app started · connecting to ${serverUrl()}/play`);
     const socket = io(`${serverUrl()}/play`, { path: '/socket.io', transports: ['websocket'], auth: { token: deviceToken() }, reconnectionDelayMax: 4000 });
     socketRef.current = socket;
+    // A (re)connection may reach a restarted server whose view numbers start again: accept its next view.
+    let fresh = true;
     socket.on('connect', () => {
+      fresh = true;
       diag('socket CONNECTED');
       setConnected(true);
+      setLostSince(null);
+      setLostLong(false);
       if (claimOnConnect.current) {
         socket.emit(IDENTITY_EVENTS.claimPlayer, { playerId: claimOnConnect.current });
         claimOnConnect.current = null;
@@ -89,6 +104,7 @@ export function PlayApp() {
     socket.on('disconnect', (reason) => {
       diag(`socket disconnected: ${reason}`);
       setConnected(false);
+      if (reason !== 'io client disconnect') setLostSince(Date.now());
     });
     socket.on('connect_error', (e) => diag(`socket connect_error: ${e.message}`));
     // Connection check (laptop): answer the server's round-trip probe at once.
@@ -102,7 +118,10 @@ export function PlayApp() {
     });
     socket.on(SERVER_EVENTS.view, (v: PhoneView) => {
       diag(`view received (screen: ${v.game?.join ? (v.game.join.nightOpen ? 'join list' : 'night not open') : 'game'})`);
-      setView((cur) => (cur && cur.seq > v.seq ? cur : v));
+      const accept = fresh;
+      fresh = false;
+      setView((cur) => (!accept && cur && cur.seq > v.seq ? cur : v));
+      setReceivedAt(Date.now());
     });
     socket.on(SERVER_EVENTS.claimPending, (p: { requestId: string; reason: string }) => {
       setFlow({ kind: 'waiting', requestId: p.requestId, reason: p.reason, who: pendingWho.current ?? { name: '…', color: '#B9C2D9', photoUrl: null } });
@@ -117,8 +136,8 @@ export function PlayApp() {
       setFlow({ kind: 'moved', who: meRef.current, playerId: p.playerId });
       setIdentity({ status: 'anonymous' });
     });
-    socket.on(SERVER_EVENTS.removed, (p: { reason: string }) => {
-      setFlow({ kind: 'removed', reason: p.reason });
+    socket.on(SERVER_EVENTS.removed, (p: { reason: string; summary?: PersonalSummary }) => {
+      setFlow({ kind: 'removed', reason: p.reason, ...(p.summary ? { summary: p.summary } : {}) });
       setIdentity({ status: 'anonymous' });
       setView(null);
     });
@@ -162,6 +181,13 @@ export function PlayApp() {
     };
   }, []);
 
+  // ux-ui.md "Wi-Fi changed": a phone that can't reach the server for a while says so itself.
+  useEffect(() => {
+    if (lostSince === null) return;
+    const t = setTimeout(() => setLostLong(true), 6000);
+    return () => clearTimeout(t);
+  }, [lostSince]);
+
   useEffect(() => {
     if (!notice) return;
     const t = setTimeout(() => setNotice(null), 3500);
@@ -191,6 +217,22 @@ export function PlayApp() {
   let body;
   if (!connected && identity === null) {
     body = <Notice title="Connecting…" line="Looking for the game server" sub="Make sure you’re on the same Wi-Fi as the laptop." />;
+  } else if (flow.kind === 'removed' && flow.reason === 'nightEnded' && flow.summary) {
+    body = <PhoneNightSummary summary={flow.summary} onDone={reconnect} />;
+  } else if (lostLong && identity?.status === 'active') {
+    body = (
+      <div className={gameStyles.lost} role="alert">
+        <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+          <path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0" />
+          <circle cx="12" cy="19.5" r="1.2" fill="#FFFFFF" />
+        </svg>
+        <h1>Connection lost</h1>
+        <p>
+          Look at the big screen and scan the <span className={gameStyles.gold}>new code</span> with your camera, then tap your avatar.
+        </p>
+        <small>Your spot in the game is saved. This page keeps trying by itself.</small>
+      </div>
+    );
   } else if (flow.kind === 'removed') {
     body =
       flow.reason === 'kicked' ? (
@@ -215,13 +257,15 @@ export function PlayApp() {
     if (view && (view.screen === 'game' || view.screen === 'winner')) {
       const gameKey = view.game?.gameKey;
       const name = gameKey && isGameKey(gameKey) ? GAME_DISPLAY_NAMES[gameKey] : 'A game';
-      body = view.game?.engine?.inGame ? <Notice title="Game on!" line={name} sub="This game’s phone screen comes with the game (next milestones)." /> : <GameInProgress name={me?.name ?? ''} gameName={name} />;
+      body = view.game?.engine?.inGame || view.screen === 'winner' ? <PhoneGame view={view as unknown as GameScreenView<PlayerEngine>} receivedAt={receivedAt} emit={emit} /> : <GameInProgress name={me?.name ?? ''} gameName={name} />;
     } else if (view?.screen === 'setup' && view.game?.setup) {
       const s = view.game.setup;
-      const game = isGameKey(s.game) ? GAME_DISPLAY_NAMES[s.game] : s.game;
+      const game = (view.game?.lobby?.testGames ?? []).includes(s.game) ? 'Test game' : isGameKey(s.game) ? GAME_DISPLAY_NAMES[s.game] : s.game;
       const owner = players.find((p) => p.id === s.owner)?.name ?? 'Someone';
       body =
-        s.owner === active ? (
+        s.owner === active && (view.game?.lobby?.testGames ?? []).includes(s.game) ? (
+          <TestSetup settings={(s as unknown as { settings: Record<string, unknown> }).settings ?? {}} allowEdits={!!(s as unknown as { allowEdits?: boolean }).allowEdits} canStartNow={!!(view.game as { canStartNow?: boolean }).canStartNow} emit={emit} />
+        ) : s.owner === active ? (
           <Notice title={game} line="This game’s setup screen comes with its game milestone." action={{ label: 'Back to the menu', onClick: () => emit(LOBBY_EVENTS.backFromSetup, {}) }} />
         ) : (
           <Notice title={game} line={`${owner} is setting up ${game}…`} sub="Your phone switches when it starts." />
@@ -300,7 +344,7 @@ export function PlayApp() {
     <PhoneFrame menu={active ? <GearButton onClick={() => setMenu('open')} /> : null} docked={!!takeoverRequest} hideBrand={!!active && !!view?.game?.lobby?.menuOpen && !view?.game?.scoreboard && view?.screen === 'menu'}>
       {body}
       {!connected && identity !== null ? <p className="bb-sr-only" role="status">Reconnecting</p> : null}
-      {!connected && identity !== null ? <div style={reconnectStyle}>Reconnecting…</div> : null}
+      {!connected && identity !== null && flow.kind !== 'removed' && !lostLong ? <div style={reconnectStyle}>Reconnecting…</div> : null}
       {notice ? <div style={toastStyle} role="status">{notice}</div> : null}
       {takeoverRequest ? (
         <Dock title="Another phone wants to play as you">

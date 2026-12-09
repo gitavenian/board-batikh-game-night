@@ -14,6 +14,10 @@ export interface LobbyInfo {
   games?: string[];
   menuOpen?: boolean;
   played?: Record<string, PlayedInfo>;
+  /** Games recorded tonight (End night confirmation). */
+  gamesTonight?: number;
+  /** Tiles that are the synthetic TEST game (synthetic test environment only). */
+  testGames?: string[];
 }
 
 export interface ScorePlayer {

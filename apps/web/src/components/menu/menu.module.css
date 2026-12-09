@@ -150,6 +150,12 @@
   pointer-events: none;
 }
 
+.stampTest {
+  border-color: #1a6fb5;
+  color: #1a6fb5;
+  background: rgba(232, 244, 255, 0.95);
+}
+
 /* ✓ Played + winner avatar (projector) */
 .played {
   position: absolute;

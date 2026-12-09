@@ -533,13 +533,16 @@ export class PlayGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   }
 
   /** Kicked from tonight / night ended: `removed` + disconnect every device of the player (or all). */
-  async removePlayer(playerId: string | null, reason: 'kicked' | 'nightEnded'): Promise<void> {
+  async removePlayer(playerId: string | null, reason: 'kicked' | 'nightEnded', personal?: (playerId: string) => unknown): Promise<void> {
     const rooms = playerId ? [`player:${playerId}`, `return:${playerId}`] : null;
     const targets = rooms ? (await Promise.all(rooms.map((r) => this.nsp.in(r).fetchSockets()))).flat() : await this.nsp.fetchSockets();
     for (const t of targets) {
-      const s = this.nsp.sockets.get(t.id);
+      const s = this.nsp.sockets.get(t.id) as PlaySocket | undefined;
       if (!s) continue;
-      s.emit(SERVER_EVENTS.removed, { reason });
+      // End of night: each phone gets ONLY its own player's personal summary (stickers, champion or not).
+      const owner = s.data.presence ?? s.data.returnOnly;
+      const summary = personal && owner ? personal(owner) : null;
+      s.emit(SERVER_EVENTS.removed, { reason, ...(summary ? { summary } : {}) });
       s.disconnect(true);
     }
   }

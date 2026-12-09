@@ -8,6 +8,11 @@ import { useLastDefined, usePresence } from '@/components/shell/usePresence';
 import { ProjectorStage } from '@/components/shell/ProjectorStage';
 import { hostSession, hostSignIn, hostSignOut } from '@/lib/host-api';
 import type { MenuGameView, ScoreboardView } from '@/lib/view-types';
+import { ProjectorGame } from '@/components/game/ProjectorGame';
+import type { GameScreenView, ProjectorEngine } from '@/components/game/types';
+import { EndNightConfirm } from '@/components/ending/EndNightConfirm';
+import { EndNightShow } from '@/components/ending/EndNightShow';
+import type { NightSummary } from '@/components/ending/types';
 import { serverUrl } from '@/lib/server-url';
 import { ApprovalBar, type PendingApproval } from './ApprovalBar';
 import { CancelTonight } from './CancelTonight';
@@ -30,6 +35,8 @@ interface HostView {
   adminName?: string | null;
   /** ⚙️ Night: the night-wide "allow edits after submit" default. */
   allowEdits?: boolean;
+  /** After End night: the summary for the projector (until a new night starts). */
+  summary?: NightSummary;
 }
 
 /** The projector's public `view` (menu / lobby part used in this milestone). */
@@ -37,7 +44,9 @@ interface ProjectorView {
   seq: number;
   screen: string;
   players: PublicPlayer[];
-  game?: MenuGameView;
+  game?: MenuGameView & GameScreenView<ProjectorEngine>['game'];
+  timer?: GameScreenView<ProjectorEngine>['timer'];
+  overlay?: GameScreenView<ProjectorEngine>['overlay'];
 }
 
 type Screen = { kind: 'checking' } | { kind: 'unreachable' } | { kind: 'signIn' } | { kind: 'connecting' } | { kind: 'start' } | { kind: 'lobby'; isTest: boolean };
@@ -59,6 +68,10 @@ export function HostApp() {
   const [joinUrl, setJoinUrl] = useState('');
   const [adminName, setAdminName] = useState<string | null>(null);
   const [allowEdits, setAllowEdits] = useState(false);
+  const [summary, setSummary] = useState<NightSummary | null>(null);
+  const [summaryDone, setSummaryDone] = useState<string | null>(null);
+  const [endNight, setEndNight] = useState<{ open: boolean; busy: boolean }>({ open: false, busy: false });
+  const [receivedAt, setReceivedAt] = useState(0);
   const [drawer, setDrawer] = useState<{ open: boolean; tab: DrawerTab }>({ open: false, tab: 'players' });
   const [checkScreen, setCheck] = useState<{ open: boolean; report: ConnectionReport | null }>({ open: false, report: null });
   const socketRef = useRef<Socket | null>(null);
@@ -68,7 +81,12 @@ export function HostApp() {
     setScreen({ kind: 'connecting' });
     const socket = io(`${serverUrl()}/host`, { path: '/socket.io', transports: ['websocket'], withCredentials: true, reconnectionDelayMax: 4000 });
     socketRef.current = socket;
-    socket.on('connect', () => socket.emit(HOST_EVENTS.hostHello, {}));
+    // A (re)connection may reach a restarted server whose view numbers start again: accept its next view.
+    let fresh = true;
+    socket.on('connect', () => {
+      fresh = true;
+      socket.emit(HOST_EVENTS.hostHello, {});
+    });
     socket.on(SERVER_EVENTS.hostView, (view: HostView) => {
       setBusy(null);
       setApproving(null);
@@ -76,6 +94,7 @@ export function HostApp() {
       if (view.joinUrl) setJoinUrl(view.joinUrl);
       setAdminName(view.adminName ?? null);
       setAllowEdits(!!view.allowEdits);
+      setSummary(view.summary ?? null);
       if (view.night && !view.night.ending) {
         setScreen({ kind: 'lobby', isTest: view.night.isTest });
       } else {
@@ -84,17 +103,23 @@ export function HostApp() {
         setCancel({ open: false, busy: false, error: null });
         setDrawer((d) => ({ ...d, open: false }));
         setCheck({ open: false, report: null });
+        setEndNight({ open: false, busy: false });
       }
     });
     socket.on(SERVER_EVENTS.connectionReport, (report: ConnectionReport) => setCheck((c) => (c.open ? { ...c, report } : c)));
     socket.on(SERVER_EVENTS.view, (view: ProjectorView) => {
-      setProjector((current) => (current && current.seq > view.seq ? current : view));
+      const accept = fresh;
+      fresh = false;
+      setProjector((current) => (!accept && current && current.seq > view.seq ? current : view));
+      setReceivedAt(Date.now());
     });
     socket.on(SERVER_EVENTS.rejected, (r: RejectedPayload) => {
       if (r.event === HOST_EVENTS.cancelNight) {
         setCancel({ open: true, busy: false, error: r.message === 'conflict' ? 'A game was already played tonight — use End night instead.' : 'Tonight could not be cancelled. Try again.' });
       } else if (r.event === HOST_EVENTS.approvePlayer || r.event === HOST_EVENTS.rejectPlayer) {
         setApproving(null);
+      } else if (r.event === HOST_EVENTS.endNight) {
+        setEndNight({ open: true, busy: false });
       } else if (r.event === HOST_EVENTS.openNight) {
         setBusy(null);
         setStartError(r.message === 'alreadyOpen' ? null : 'The night could not be started. Try again.');
@@ -171,6 +196,8 @@ export function HostApp() {
   const gameRunning = projector?.screen === 'game';
   // exits animate before unmounting (owner review 2026-12-08)
   const drawerPresence = usePresence(drawer.open);
+  const endNightPresence = usePresence(endNight.open, 200);
+  const inGame = projector?.screen === 'game' || projector?.screen === 'winner';
   const cancelPresence = usePresence(cancel.open, 200);
   const checkPresence = usePresence(checkScreen.open, 200);
   const board = projector?.game?.scoreboard ?? null;
@@ -196,16 +223,18 @@ export function HostApp() {
   return (
     <ProjectorStage background={<NightScene />}>
       {screen.kind === 'signIn' ? <HostSignIn key="signIn" onSubmit={signIn} /> : null}
-      {screen.kind === 'start' ? <StartNight key="start" busy={busy} error={startError} adminName={adminName} onStart={start} /> : null}
+      {screen.kind === 'start' && summary && summaryDone !== summary.date ? <EndNightShow summary={summary} onDone={() => { setSummaryDone(summary.date); emit(HOST_EVENTS.dismissSummary, {}); }} /> : null}
+      {screen.kind === 'start' && !(summary && summaryDone !== summary.date) ? <StartNight key="start" busy={busy} error={startError} adminName={adminName} onStart={start} /> : null}
       {screen.kind === 'lobby' ? (
         <>
-          {boardPresence.mounted && lastBoard ? (
+          {inGame && projector ? <ProjectorGame view={projector as unknown as GameScreenView<ProjectorEngine>} receivedAt={receivedAt} joinUrl={joinUrl} onSettings={() => openSettings()} /> : null}
+          {!inGame && boardPresence.mounted && lastBoard ? (
             // the scoreboard stands alone over the dimmed scene (Score-*.html); approvals stay reachable
             <Scoreboard board={lastBoard} closing={boardPresence.closing}>
               <ApprovalBar pending={pending} busy={approving} onApprove={(id) => decide(id, true)} onReject={(id) => decide(id, false)} />
             </Scoreboard>
           ) : null}
-          {board ? null : lobby.menuOpen ? (
+          {inGame || board ? null : lobby.menuOpen ? (
             <>
               <Menu key="menu" lobby={lobby} onSettings={() => openSettings()} />
               <ApprovalBar pending={pending} busy={approving} onApprove={(id) => decide(id, true)} onReject={(id) => decide(id, false)} />
@@ -238,6 +267,18 @@ export function HostApp() {
             />
           ) : null}
           {checkPresence.mounted ? <ConnectionCheck closing={checkPresence.closing} players={projector?.players ?? []} report={checkScreen.report} isTest={screen.isTest} joinUrl={joinUrl} onMeasure={measure} onBack={() => setCheck({ open: false, report: null })} /> : null}
+          {endNightPresence.mounted ? (
+            <EndNightConfirm
+              games={projector?.game?.lobby?.gamesTonight ?? 0}
+              isTest={screen.isTest}
+              busy={endNight.busy}
+              closing={endNightPresence.closing}
+              onEnd={() => {
+                if (emit(HOST_EVENTS.endNight, {})) setEndNight({ open: true, busy: true });
+              }}
+              onNotYet={() => setEndNight({ open: false, busy: false })}
+            />
+          ) : null}
           {drawerPresence.mounted ? (
             <SettingsDrawer
               closing={drawerPresence.closing}
@@ -249,6 +290,15 @@ export function HostApp() {
               isTest={screen.isTest}
               allowEdits={allowEdits}
               gameRunning={gameRunning}
+              hostGame={projector?.game?.hostGame ?? null}
+              onPause={() => emit(HOST_EVENTS.pause, { reason: 'host' })}
+              onSkipRound={() => emit(HOST_EVENTS.skipRound, {})}
+              onEndGame={(mode) => emit(HOST_EVENTS.endGame, { mode })}
+              onEditScore={(scoreKey, delta) => emit(HOST_EVENTS.editScore, { scoreKey, delta })}
+              onEndNight={() => {
+                setDrawer((d) => ({ ...d, open: false }));
+                setEndNight({ open: true, busy: false });
+              }}
               onApprove={(id) => decide(id, true)}
               onReject={(id) => decide(id, false)}
               onKick={(playerId, scope) => emit(HOST_EVENTS.kick, { playerId, scope })}

@@ -44,6 +44,8 @@ export class HostGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   private readonly logger = new Logger('HostGateway');
   private readonly rate: RateLimiter;
   private sweepTimer: NodeJS.Timeout | null = null;
+  /** The last End-night summary (shown on the laptop until it starts a new night). */
+  private lastSummary: unknown = null;
   /** LAN testing: the phones' join address for the QR code (null → the laptop page's own address). */
   private readonly joinUrl: string | null;
 
@@ -136,7 +138,7 @@ export class HostGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   private async hostView(): Promise<unknown> {
     const n = await this.night.unfinishedNight();
     const adminName = await this.adminName();
-    if (!n) return { night: null, pending: [], joinUrl: this.joinUrl, adminName };
+    if (!n) return { night: null, pending: [], joinUrl: this.joinUrl, adminName, ...(this.lastSummary ? { summary: this.lastSummary } : {}) };
     const nightId = String(n._id);
     // Host-only details for the Approve / Reject bar (name, colour, avatar, hidden or brand-new).
     const requests = this.approvals.pending(nightId);
@@ -263,6 +265,7 @@ export class HostGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     if (!cmd) return;
     try {
       await this.night.openNight({ isTest: cmd.isTest });
+      this.lastSummary = null;
       await this.broadcastHostView();
       this.bridge?.changed();
     } catch (error) {
@@ -361,13 +364,25 @@ export class HostGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     if (!this.parse(socket, 'endNight', HOST_SCHEMAS.endNight, body)) return;
     try {
       const n = await this.night.unfinishedNight();
-      if (!n) return this.reject(socket, 'endNight', 'notAllowed', 'noOpenNight');
-      await this.night.endNight(n._id);
+      if (!n || n.ending) return this.reject(socket, 'endNight', 'notAllowed', 'noOpenNight');
+      // Summary first: a test night is deleted by the ending. Kept for the laptop until the next night.
+      const summary = (await this.bridge?.nightEndSummary(String(n._id))) ?? null;
+      await this.night.endNight(n._id); // idempotent + recoverable (startup recovery finishes an interrupted ending)
+      this.lastSummary = summary?.projector ?? null;
       this.bridge?.nightEnded(); // the night's live game (if any) ended with it
-      await this.play.removePlayer(null, 'nightEnded');
+      await this.play.removePlayer(null, 'nightEnded', (playerId) => summary?.personal.get(playerId) ?? null);
       await this.broadcastHostView();
     } catch (error) {
       this.fail(socket, 'endNight', error);
     }
+  }
+
+  /** "Back to Start night": the end-of-night show is over — a reload no longer replays it. */
+  @SubscribeMessage(HOST_EVENTS.dismissSummary)
+  async dismissSummary(@ConnectedSocket() socket: HostSocket, @MessageBody() body: unknown): Promise<void> {
+    if (!this.parse(socket, 'dismissSummary', HOST_SCHEMAS.dismissSummary, body)) return;
+    if (!this.lastSummary) return;
+    this.lastSummary = null;
+    await this.broadcastHostView();
   }
 }

@@ -20,6 +20,7 @@ export function GameTile({
   variant,
   selected,
   hovered = false,
+  test = false,
   available,
   played,
   detailsAction,
@@ -30,6 +31,8 @@ export function GameTile({
   variant: 'projector' | 'phone';
   selected: boolean;
   hovered?: boolean;
+  /** Synthetic test environment only: this tile runs the shared-controls TEST game. */
+  test?: boolean;
   available: boolean;
   played?: PlayedInfo;
   detailsAction: string;
@@ -46,7 +49,7 @@ export function GameTile({
       data-game-tile=""
       className={`${styles.tile} ${phone ? styles.tilePhone : ''} ${selected ? styles.tileSelected : ''} ${hovered ? styles.tileHovered : ''} ${available ? '' : styles.tileMuted}`}
       aria-pressed={selected}
-      aria-label={`${name}${available ? '' : ' (coming soon)'}${played ? ', played tonight' : ''}`}
+      aria-label={`${test ? 'Test game' : name}${available ? '' : ' (coming soon)'}${played ? ', played tonight' : ''}`}
       onClick={onClick}
       onPointerEnter={onHover ? (e) => e.pointerType === 'mouse' && onHover(true) : undefined}
       onPointerLeave={onHover ? (e) => e.pointerType === 'mouse' && onHover(false) : undefined}
@@ -67,6 +70,11 @@ export function GameTile({
         </span>
         <span className={styles.caption}>{name}</span>
       </span>
+      {test && !showDetails ? (
+        <span className={`${styles.stamp} ${styles.stampTest}`} aria-hidden="true">
+          Test game
+        </span>
+      ) : null}
       {!available && !showDetails ? (
         <span className={styles.stamp} aria-hidden="true">
           Coming soon

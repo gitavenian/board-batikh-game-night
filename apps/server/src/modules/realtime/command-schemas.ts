@@ -73,6 +73,7 @@ export const HOST_SCHEMAS = {
   kick: z.object({ playerId: objectId, scope: z.enum(['game', 'tonight']) }).strict(),
   nightSettings: z.object({ isTest: z.boolean().optional(), allowEdits: z.boolean().optional() }).strict().refine((v) => v.isTest !== undefined || v.allowEdits !== undefined),
   endNight: z.object({}).strict(),
+  dismissSummary: z.object({}).strict(),
   cancelNight: z.object({}).strict(),
   connectionCheck: z.object({}).strict(),
   /** ⚙️ Pause (opening the ⚙️ overlay sends reason "settingsOpen"). */

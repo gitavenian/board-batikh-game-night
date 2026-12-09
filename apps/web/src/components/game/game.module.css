@@ -1,0 +1,591 @@
+/* Shared game controls — boards screens/pause/*.html (projector 1920×1080 + phones 390×844). */
+
+/* timer chip */
+.timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  padding: 0.3em 0.75em;
+  border: 3px solid var(--bb-outline);
+  border-radius: 999px;
+  background: var(--bb-gold);
+  color: var(--bb-outline);
+  font-weight: 900;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.timerBig {
+  font-size: 40px;
+  border-width: 5px;
+  box-shadow: 0 6px 0 var(--bb-outline);
+}
+.timerWarn {
+  background: #ffd0c8;
+  animation: bb-timer-warn 1s var(--ease-inout) infinite;
+}
+.timerPaused {
+  background: #c9d4ff;
+}
+.timerNote {
+  font-weight: 800;
+  font-size: 0.75em;
+}
+
+/* 3…2…1 */
+.countdown {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.countdownBig {
+  position: absolute;
+}
+.countdownNumber {
+  font-family: var(--font-title-stack);
+  font-size: 150px;
+  line-height: 1;
+  color: var(--bb-cream);
+  -webkit-text-stroke: 8px var(--bb-outline);
+  paint-order: stroke fill;
+  text-shadow: 0 6px 0 var(--bb-red);
+  animation: bb-count 1s var(--ease-out) both;
+}
+.countdownBig .countdownNumber {
+  font-size: 420px;
+  -webkit-text-stroke: 16px var(--bb-outline);
+  text-shadow: 0 12px 0 var(--bb-red);
+}
+
+/* projector game stage */
+.projectorGame {
+  position: absolute;
+  inset: 0;
+}
+.gameLayer {
+  position: absolute;
+  inset: 0;
+}
+.timerSlot {
+  position: absolute;
+  right: 80px;
+  top: 60px;
+}
+.gear {
+  position: absolute;
+  right: 24px;
+  bottom: 24px;
+  width: 52px;
+  height: 52px;
+  border: 3px solid var(--bb-outline);
+  border-radius: 12px;
+  background: rgba(244, 247, 255, 0.85);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 5;
+}
+.placeholder {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 40px 56px;
+  border: 5px solid var(--bb-outline);
+  border-radius: 18px;
+  background: #16155e;
+  font-size: 34px;
+  font-weight: 800;
+  color: #f4f7ff;
+  white-space: nowrap;
+}
+.bigTitle {
+  margin: 0;
+  font-family: var(--font-title-stack);
+  font-weight: 400;
+  font-size: 110px;
+  line-height: 1;
+  color: var(--bb-cream);
+  -webkit-text-stroke: 6px var(--bb-outline);
+  paint-order: stroke fill;
+  text-shadow: 0 4px 0 var(--bb-red);
+}
+
+/* pause / crash / out-of-cards panel (centre) */
+.pausePanel {
+  position: absolute;
+  left: 470px;
+  top: 236px;
+  width: 980px;
+  animation: bb-panel-in var(--dur-base) var(--ease-pop) both;
+}
+.pauseInner {
+  min-height: 540px;
+  box-sizing: border-box;
+  padding: 48px 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  text-align: center;
+}
+.flake {
+  width: 110px;
+  height: 110px;
+}
+.pauseTitle {
+  margin: 0;
+  font-family: var(--font-title-stack);
+  font-weight: 400;
+  font-size: 140px;
+  line-height: 1;
+  color: var(--bb-cream);
+  -webkit-text-stroke: 7px var(--bb-outline);
+  paint-order: stroke fill;
+  text-shadow: 0 5px 0 var(--bb-red);
+}
+.pauseLead {
+  margin: 0;
+  font-size: 40px;
+  font-weight: 900;
+  color: #ffffff;
+}
+.pauseSub {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 800;
+  color: #b7c3ee;
+}
+.chips {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.chip {
+  padding: 14px 30px;
+  font-size: 30px;
+  font-weight: 900;
+}
+@keyframes bb-panel-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+/* disconnect */
+.discPanel {
+  position: absolute;
+  left: 140px;
+  top: 100px;
+  width: 1650px;
+  animation: bb-panel-in var(--dur-base) var(--ease-pop) both;
+}
+.discInner {
+  min-height: 580px;
+  box-sizing: border-box;
+  padding: 56px 60px;
+  display: flex;
+  align-items: center;
+  gap: 48px;
+}
+.discText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.discHead {
+  display: flex;
+  align-items: center;
+  gap: 36px;
+}
+.discTitle {
+  margin: 0;
+  font-family: var(--font-title-stack);
+  font-weight: 400;
+  font-size: 92px;
+  line-height: 1;
+  color: var(--bb-cream);
+  -webkit-text-stroke: 6px var(--bb-outline);
+  paint-order: stroke fill;
+  text-shadow: 0 4px 0 var(--bb-red);
+  overflow-wrap: anywhere;
+}
+.discLine {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 800;
+  color: #ffffff;
+}
+.roleChip {
+  align-self: flex-start;
+  margin: 0;
+  padding: 12px 28px;
+  border: 4px solid var(--bb-outline);
+  border-radius: 999px;
+  background: var(--bb-ice-2);
+  color: var(--bb-outline);
+  font-size: 28px;
+  font-weight: 900;
+}
+.discQr {
+  flex: none;
+  width: 380px;
+  padding: 22px;
+  border: 5px solid var(--bb-outline);
+  border-radius: 14px;
+  background: #ffffff;
+  transform: rotate(1.5deg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.discQr svg {
+  width: 320px;
+  height: 320px;
+}
+.discAddress {
+  font-size: 32px;
+  font-weight: 900;
+  color: var(--bb-outline);
+}
+.chooseLine {
+  position: absolute;
+  left: 120px;
+  top: 740px;
+  margin: 0;
+  font-size: 30px;
+  font-weight: 900;
+  color: #ffffff;
+}
+.choiceRow {
+  position: absolute;
+  left: 130px;
+  top: 800px;
+  width: 1660px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 48px;
+}
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 22px 30px;
+  border: 4px solid var(--bb-outline);
+  border-radius: 14px;
+  box-shadow: 0 8px 0 var(--bb-outline);
+  color: var(--bb-outline);
+  transform: rotate(-1deg);
+}
+.choice b {
+  font-family: var(--font-title-stack);
+  font-weight: 400;
+  font-size: 36px;
+}
+.choice span {
+  font-size: 26px;
+  font-weight: 800;
+}
+
+/* winner (shared fallback until each game's own winner screen) */
+.winner {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 40px;
+}
+.winnerRow {
+  display: flex;
+  gap: 60px;
+}
+.winnerOne {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  animation: bb-pop var(--dur-slow) var(--ease-pop) both;
+}
+.winnerName {
+  font-family: var(--font-title-stack);
+  font-size: 64px;
+  color: var(--bb-cream);
+  -webkit-text-stroke: 5px var(--bb-outline);
+  paint-order: stroke fill;
+  text-shadow: 0 3px 0 var(--bb-red);
+}
+.backLine {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 900;
+  color: var(--bb-gold);
+}
+
+/* synthetic TEST game */
+.testStage {
+  position: absolute;
+  left: 160px;
+  top: 150px;
+  width: 1600px;
+  min-height: 600px;
+  box-sizing: border-box;
+  padding: 48px 56px;
+  border: 5px dashed #8cc8ff;
+  border-radius: 18px;
+  background: rgba(22, 21, 94, 0.92);
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.testStamp {
+  align-self: flex-start;
+  padding: 6px 16px;
+  border: 3px solid #8cc8ff;
+  border-radius: 8px;
+  color: #8cc8ff;
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.testTitle {
+  margin: 0;
+  font-family: var(--font-title-stack);
+  font-weight: 400;
+  font-size: 72px;
+  line-height: 1.05;
+  color: var(--bb-cream);
+}
+.testLine {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 800;
+}
+.testRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.testChip {
+  padding: 8px 18px;
+  border: 3px solid var(--bb-outline);
+  border-radius: 999px;
+  background: #2a3480;
+  font-size: 26px;
+  font-weight: 800;
+}
+.testChip[data-done='yes'] {
+  background: #1f7a4a;
+}
+.testAnswers {
+  margin: 0;
+  padding-left: 1.2em;
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.5;
+}
+
+/* ───────── phones ───────── */
+.phoneBanner {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  margin: 0 -20px;
+  padding: 14px 20px;
+  background: #16155e;
+  border-bottom: 3px solid var(--bb-outline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  animation: bb-banner-in var(--dur-base) var(--ease-out) both;
+}
+@keyframes bb-banner-in {
+  from {
+    transform: translateY(-100%);
+  }
+}
+.bannerTitle {
+  margin: 0;
+  font-family: var(--font-title-stack);
+  font-size: 30px;
+  line-height: 1;
+  color: var(--bb-cream);
+  -webkit-text-stroke: 3px var(--bb-outline);
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 var(--bb-red);
+}
+.bannerSub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 800;
+  color: #c9d4ff;
+}
+.resume {
+  flex: none;
+  min-height: 52px;
+  padding: 10px 20px;
+  border: 3px solid var(--bb-outline);
+  border-radius: 10px;
+  background: #38d17a;
+  box-shadow: 0 5px 0 var(--bb-outline);
+  font-family: var(--font-title-stack);
+  font-size: 24px;
+  color: var(--bb-outline);
+  cursor: pointer;
+}
+.phoneGame {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.phoneTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-right: 60px;
+}
+.phoneCard {
+  padding: 18px;
+  border: 3px solid var(--bb-outline);
+  border-radius: 12px;
+  background: #16155e;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.phoneCard h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 900;
+}
+.phoneCard p {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #c9d4ff;
+}
+.textarea {
+  width: 100%;
+  min-height: 96px;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 3px solid var(--bb-outline);
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 800;
+  resize: vertical;
+}
+.smallRow {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.smallButton {
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 3px solid var(--bb-outline);
+  border-radius: 10px;
+  background: #f4f7ff;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 900;
+  color: var(--bb-outline);
+  cursor: pointer;
+}
+.smallButton:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.choiceButton {
+  width: 100%;
+  min-height: 72px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 14px 18px;
+  border: 3px solid var(--bb-outline);
+  border-radius: 12px;
+  box-shadow: 0 6px 0 var(--bb-outline);
+  font-family: inherit;
+  text-align: left;
+  color: var(--bb-outline);
+  cursor: pointer;
+  transform: rotate(-1deg);
+}
+.choiceButton b {
+  font-family: var(--font-title-stack);
+  font-weight: 400;
+  font-size: 22px;
+}
+.choiceButton span {
+  font-size: 13px;
+  font-weight: 800;
+}
+.lost {
+  margin: 8vh 4px 0;
+  padding: 40px 24px;
+  border: 4px solid var(--bb-outline);
+  border-radius: 12px;
+  background: #16155e;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  color: #ffffff;
+}
+.lost h1 {
+  margin: 0;
+  font-family: var(--font-title-stack);
+  font-weight: 400;
+  font-size: 34px;
+  color: var(--bb-cream);
+  -webkit-text-stroke: 3px var(--bb-outline);
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 var(--bb-red);
+}
+.lost p {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.4;
+}
+.lost small {
+  font-size: 13px;
+  font-weight: 800;
+  color: #c9d4ff;
+}
+.gold {
+  color: var(--bb-gold);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timerWarn,
+  .countdownNumber,
+  .pausePanel,
+  .discPanel,
+  .winnerOne,
+  .phoneBanner {
+    animation: none;
+  }
+}

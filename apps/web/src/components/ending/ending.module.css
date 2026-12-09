@@ -1,0 +1,345 @@
+/* End of night — boards screens/endnight/*.html (projector 1920×1080, phone 390×844). */
+.show {
+  position: absolute;
+  inset: 0;
+}
+.title {
+  margin: 0;
+  font-family: var(--font-title-stack);
+  font-weight: 400;
+  font-size: 104px;
+  line-height: 1;
+  text-align: center;
+  color: var(--bb-cream);
+  -webkit-text-stroke: 6px var(--bb-outline);
+  paint-order: stroke fill;
+  text-shadow: 0 4px 0 var(--bb-red);
+}
+.subtitle {
+  margin: 10px 0 0;
+  text-align: center;
+  font-size: 32px;
+  font-weight: 900;
+  color: #ffffff;
+}
+.timeline {
+  position: absolute;
+  left: 110px;
+  right: 110px;
+  top: 90px;
+  animation: bb-screen-in var(--dur-base) var(--ease-out) both;
+}
+.grid {
+  margin-top: 56px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 56px 76px;
+}
+.card {
+  animation: bb-deal var(--dur-slow) var(--ease-out) var(--delay, 0s) both;
+}
+.cardInner {
+  position: relative;
+  min-height: 236px;
+  box-sizing: border-box;
+  padding: 34px 32px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.gameN {
+  font-size: 28px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #b7c3ee;
+}
+.sticker {
+  object-fit: contain;
+  filter: drop-shadow(0 4px 0 rgba(14, 15, 36, 0.45));
+}
+.cardInner .sticker {
+  position: absolute;
+  right: 24px;
+  top: 16px;
+}
+.gameName {
+  font-family: var(--font-title-stack);
+  font-size: 40px;
+  line-height: 1.05;
+  color: var(--bb-cream);
+  padding-right: 80px;
+}
+.winners {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.avatars {
+  display: flex;
+  gap: 8px;
+}
+.winnerName {
+  font-size: 32px;
+  font-weight: 900;
+  color: #ffffff;
+  overflow-wrap: anywhere;
+}
+.noWinner {
+  font-size: 28px;
+  font-weight: 800;
+  color: #b7c3ee;
+}
+.champion {
+  position: absolute;
+  inset: 0;
+  padding-top: 90px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 26px;
+  animation: bb-screen-in var(--dur-slow) var(--ease-out) both;
+}
+.champRow {
+  margin-top: 50px;
+  display: flex;
+  gap: 80px;
+  justify-content: center;
+}
+.champOne {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+  animation: bb-pop var(--dur-hero) var(--ease-pop) both;
+}
+.champAvatar {
+  position: relative;
+  display: inline-flex;
+}
+.champSticker {
+  position: absolute;
+  right: -40px;
+  bottom: -18px;
+  animation: bb-pop var(--dur-slow) var(--ease-slap) 0.9s both;
+}
+.champName {
+  font-family: var(--font-title-stack);
+  font-size: 84px;
+  line-height: 1;
+  color: var(--bb-cream);
+  -webkit-text-stroke: 6px var(--bb-outline);
+  paint-order: stroke fill;
+  text-shadow: 0 4px 0 var(--bb-red);
+}
+.winsChip {
+  padding: 14px 32px;
+  font-size: 28px;
+  font-weight: 900;
+}
+.champStickers {
+  display: flex;
+  gap: 22px;
+}
+.thanks {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 50px;
+  margin: 0;
+  text-align: center;
+  font-family: var(--font-title-stack);
+  font-size: 64px;
+  color: var(--bb-cream);
+  -webkit-text-stroke: 5px var(--bb-outline);
+  paint-order: stroke fill;
+  text-shadow: 0 3px 0 var(--bb-red);
+}
+.laptopBar {
+  position: absolute;
+  right: 40px;
+  bottom: 34px;
+}
+.laptopButton {
+  padding: 12px 22px;
+  border: 3px solid var(--bb-outline);
+  border-radius: 12px;
+  background: rgba(244, 247, 255, 0.92);
+  font-family: inherit;
+  font-size: 22px;
+  font-weight: 900;
+  color: var(--bb-outline);
+  cursor: pointer;
+}
+
+/* confirm popup */
+.confirm {
+  position: absolute;
+  left: 560px;
+  top: 280px;
+  width: 800px;
+  box-sizing: border-box;
+  padding: 44px 48px 40px;
+  border: 5px solid var(--bb-outline);
+  border-radius: 22px;
+  background: #16155e;
+  box-shadow: 10px 10px 0 var(--bb-outline);
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  color: #ffffff;
+  animation: bb-confirm-in var(--dur-base) var(--ease-pop) both;
+}
+.confirmClosing {
+  animation: bb-confirm-out var(--dur-fast) var(--ease-in) both;
+}
+@keyframes bb-confirm-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+@keyframes bb-confirm-out {
+  to {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+.confirmTitle {
+  margin: 0;
+  font-family: var(--font-title-stack);
+  font-weight: 400;
+  font-size: 64px;
+  color: var(--bb-cream);
+  -webkit-text-stroke: 5px var(--bb-outline);
+  paint-order: stroke fill;
+  text-shadow: 0 3px 0 var(--bb-red);
+}
+.confirmText {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: #c9d4ff;
+}
+.confirmAction {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 18px 26px;
+  border: 4px solid var(--bb-outline);
+  border-radius: 14px;
+  box-shadow: 0 8px 0 var(--bb-outline);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transform: rotate(-1deg);
+}
+.confirmAction b {
+  font-family: var(--font-title-stack);
+  font-weight: 400;
+  font-size: 30px;
+}
+.confirmAction span {
+  font-size: 26px;
+  font-weight: 800;
+}
+.confirmEnd {
+  background: var(--bb-red);
+  color: #ffffff;
+}
+.confirmNo {
+  background: #f4f7ff;
+  color: var(--bb-outline);
+  transform: rotate(0.8deg);
+}
+
+/* phone summary */
+.phone {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+  animation: bb-phone-in var(--dur-base) var(--ease-out) both;
+}
+.phoneAvatar {
+  position: relative;
+  display: inline-flex;
+  margin-top: 30px;
+}
+.phoneTitle {
+  margin: 0;
+  font-family: var(--font-title-stack);
+  font-weight: 400;
+  font-size: 34px;
+  color: var(--bb-cream);
+  -webkit-text-stroke: 4px var(--bb-outline);
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 var(--bb-red);
+  overflow-wrap: anywhere;
+}
+.phoneLead {
+  margin: -4px 0 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: #c9d4ff;
+}
+.phoneList {
+  width: 100%;
+  margin: 18px 0 0;
+  padding: 18px;
+  box-sizing: border-box;
+  list-style: none;
+  border: 3px solid var(--bb-outline);
+  border-radius: 12px;
+  background: #16155e;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.phoneList li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 17px;
+  font-weight: 900;
+  color: #ffffff;
+  text-align: left;
+}
+.phoneThanks {
+  margin: 0;
+  padding-top: 22px;
+  font-family: var(--font-title-stack);
+  font-size: 34px;
+  color: var(--bb-cream);
+  -webkit-text-stroke: 4px var(--bb-outline);
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 var(--bb-red);
+}
+.phoneDone {
+  min-height: 48px;
+  padding: 10px 24px;
+  border: 3px solid var(--bb-outline);
+  border-radius: 999px;
+  background: #16155e;
+  color: #c9d4ff;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: reduce) {
+  .timeline,
+  .card,
+  .champion,
+  .champOne,
+  .champSticker,
+  .confirm,
+  .confirmClosing,
+  .phone {
+    animation: none;
+  }
+}

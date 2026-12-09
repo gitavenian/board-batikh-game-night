@@ -331,7 +331,7 @@ describe.skipIf(!mongoUp)('authentication & socket security (e2e)', () => {
   it('End night: every phone removed; tokens no longer valid; host session expiry/logout signs the laptop out', async () => {
     const removed = once(S.b!, 'removed');
     host.emit('endNight', {});
-    expect(await removed).toEqual({ reason: 'nightEnded' });
+    expect(await removed).toMatchObject({ reason: 'nightEnded' }); // + this player's own end-of-night summary (Milestone 3)
     expect((await connectPhone(T.b!)).id).toEqual({ status: 'anonymous' });
     expect(await conn.db!.collection('devicesessions').countDocuments()).toBe(0);
     expect(await conn.db!.collection('nights').countDocuments()).toBe(0); // it was a test night

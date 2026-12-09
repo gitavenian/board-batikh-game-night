@@ -53,3 +53,12 @@ describe('PHONE_WEB_URL (LAN testing)', () => {
     expect(() => validateEnv({ PHONE_WEB_URL: 'not a url' })).toThrow(/full URL/);
   });
 });
+
+describe('BB_SYNTHETIC_GAMES (Milestone 3 test game)', () => {
+  it('is off by default and refused with real data', () => {
+    expect(validateEnv({}).BB_SYNTHETIC_GAMES).toBe('0');
+    expect(validateEnv({ BB_SYNTHETIC_GAMES: '1' }).BB_SYNTHETIC_GAMES).toBe('1');
+    expect(() => validateEnv({ BB_SYNTHETIC_GAMES: '1', DATA_SET: 'real' })).toThrow(/synthetic/);
+    expect(() => validateEnv({ BB_SYNTHETIC_GAMES: '1', NODE_ENV: 'production' })).toThrow(/synthetic/);
+  });
+});

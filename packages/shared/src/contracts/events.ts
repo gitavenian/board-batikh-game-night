@@ -74,6 +74,8 @@ export const HOST_EVENTS = {
   endGame: 'endGame',
   nightSettings: 'nightSettings',
   endNight: 'endNight',
+  /** "Back to Start night" at the end of the end-of-night show: the laptop stops showing that summary. */
+  dismissSummary: 'dismissSummary',
   /** "Back" right after Start night: remove tonight while no game has been played (nothing saved). */
   cancelNight: 'cancelNight',
   /** ⚙️ Connection check: measure every joined phone's ping time now. */

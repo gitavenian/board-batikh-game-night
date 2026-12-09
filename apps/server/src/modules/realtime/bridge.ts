@@ -27,6 +27,8 @@ export interface HostBridge {
   nightSettings(settings: { allowEdits?: boolean }): void;
   /** The night-wide "allow edits after submit" default (⚙️ Night tab). */
   readonly allowEditsDefault: boolean;
+  /** End-of-night summary for the projector + each member's personal summary (built before closing). */
+  nightEndSummary(nightId: string): Promise<{ projector: unknown; personal: Map<string, unknown> } | null>;
   nightEnded(): void;
   changed(): void;
 }

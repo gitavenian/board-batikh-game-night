@@ -35,6 +35,11 @@ const baseSchema = z.object({
    */
   PHONE_WEB_URL: z.string().trim().optional(),
   /**
+   * Milestone 3 testing (2026-12-09): '1' registers the SYNTHETIC shared-controls test game. Allowed
+   * ONLY with the synthetic data set outside production — refused at startup otherwise.
+   */
+  BB_SYNTHETIC_GAMES: z.enum(['0', '1']).default('0'),
+  /**
    * Host/admin sign-in (decided 2026-12-08): salted scrypt hash of the passphrase, made with
    * `pnpm host:passphrase`. Never the passphrase itself. Unset → host sign-in is disabled.
    */
@@ -72,6 +77,10 @@ export const envSchema = baseSchema.transform((env, ctx) => {
     photoLimits = resolvePhotoLimits(env.PHOTO_LIMITS);
   } catch (error) {
     ctx.addIssue({ code: 'custom', path: ['PHOTO_LIMITS'], message: error instanceof Error ? error.message : String(error) });
+    return z.NEVER;
+  }
+  if (env.BB_SYNTHETIC_GAMES === '1' && (target.kind !== 'synthetic' || env.NODE_ENV === 'production')) {
+    ctx.addIssue({ code: 'custom', path: ['BB_SYNTHETIC_GAMES'], message: 'the synthetic test game is only allowed with DATA_SET=synthetic outside production' });
     return z.NEVER;
   }
   let phoneWebUrl: string | null = null;

@@ -30,8 +30,9 @@ export function PhoneMenu({ lobby, onPick, onScores }: { lobby: LobbyInfo; onPic
             variant="phone"
             selected={selected === key}
             available={available.has(key)}
+            test={(lobby.testGames ?? []).includes(key)}
             played={lobby.played?.[key]}
-            detailsAction={available.has(key) ? 'Tap again ▶' : 'Coming soon'}
+            detailsAction={available.has(key) ? ((lobby.testGames ?? []).includes(key) ? 'Tap again to set up the TEST game ▶' : 'Tap again ▶') : 'Coming soon'}
             onClick={() => {
               if (selected !== key) setSelected(key);
               else onPick(key);

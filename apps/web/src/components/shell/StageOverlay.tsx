@@ -13,11 +13,11 @@ export const StageScaleContext = createContext(1);
  * identically scaled stage, so it keeps the board's 1920×1080 positions. The backdrop fades in and
  * out (motion.md --dur-fast); `closing` plays the exit.
  */
-export function StageOverlay({ children, closing = false, backdrop = 'dim', onBackdrop }: { children: ReactNode; closing?: boolean; backdrop?: 'dim' | 'blur' | 'light' | 'none'; onBackdrop?: () => void }) {
+export function StageOverlay({ children, closing = false, backdrop = 'dim', onBackdrop, layer = 100 }: { children: ReactNode; closing?: boolean; backdrop?: 'dim' | 'blur' | 'light' | 'none'; onBackdrop?: () => void; /** z-order: 100 game overlays · 120 laptop ⚙️ · 200 laptop dialogs (drawer, popups) */ layer?: number }) {
   const scale = useContext(StageScaleContext);
   if (typeof document === 'undefined') return null;
   return createPortal(
-    <div className={`${styles.overlay} ${closing ? styles.closing : ''}`}>
+    <div className={`${styles.overlay} ${closing ? styles.closing : ''}`} style={{ zIndex: layer }}>
       <div className={`${styles.backdrop} ${styles[backdrop]}`} onClick={onBackdrop} aria-hidden="true" />
       <div className={styles.stage} style={{ transform: `translate(-50%, -50%) scale(${scale})` }}>
         {children}

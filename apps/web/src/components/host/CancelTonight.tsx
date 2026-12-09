@@ -15,7 +15,7 @@ export function CancelTonight({ isTest, joined, busy, error, closing = false, on
   // Real confirmation: focus stays inside, Escape = Keep it open (the safe choice).
   const ref = useModal<HTMLDivElement>(busy ? undefined : onKeep);
   return (
-    <StageOverlay backdrop="dim" closing={closing}>
+    <StageOverlay backdrop="dim" closing={closing} layer={200}>
       <div ref={ref} className={`${styles.cancelBox} ${closing ? styles.cancelClosing : ''}`} role="dialog" aria-modal="true" aria-labelledby="cancel-tonight-title">
         <OffsetPanel width={980}>
           <div className={hostStyles.statusPanel}>

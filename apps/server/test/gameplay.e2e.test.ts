@@ -340,7 +340,7 @@ describe.skipIf(!mongoUp)('gameplay over Socket.IO (e2e)', () => {
     // End night: every phone removed; old tokens no longer give access
     const removed = once(S.c!, 'removed');
     host.emit('endNight', {});
-    expect(await removed).toEqual({ reason: 'nightEnded' });
+    expect(await removed).toMatchObject({ reason: 'nightEnded' }); // + this player's own end-of-night summary (Milestone 3)
     const late = phone(T.c!);
     expect(await once<{ status: string }>(late, 'identity')).toEqual({ status: 'anonymous' });
     expect(await refusal(late, 'submit', { payload: 'x' })).toBe('notAllowed');

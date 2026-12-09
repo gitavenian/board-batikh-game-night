@@ -7,6 +7,8 @@ import { StageOverlay } from '@/components/shell/StageOverlay';
 import { useModal } from '@/components/shell/useModal';
 import { useLastDefined, usePresence } from '@/components/shell/usePresence';
 import { loadSoundPrefs, saveSoundPrefs, SOUND_DEFAULTS, type SoundPrefs } from '@/lib/sound-prefs';
+import type { HostGameInfo } from '@/components/game/types';
+import { GAME_DISPLAY_NAMES, isGameKey } from '@board-batikh/shared';
 import type { PendingApproval } from './ApprovalBar';
 import { GearIcon } from './icons';
 import styles from './drawer.module.css';
@@ -39,7 +41,7 @@ function ActionCard({ title, line, fill, ink = '#0E0F24', disabled, onClick }: {
 function KickPopup({ name, gameRunning, closing, onGame, onTonight, onClose }: { name: string; gameRunning: boolean; closing: boolean; onGame: () => void; onTonight: () => void; onClose: () => void }) {
   const ref = useModal<HTMLDivElement>(onClose);
   return (
-    <StageOverlay backdrop="dim" closing={closing} onBackdrop={onClose}>
+    <StageOverlay backdrop="dim" closing={closing} onBackdrop={onClose} layer={210}>
       <div ref={ref} className={`${styles.popup} ${closing ? styles.popupClosing : ''}`} role="dialog" aria-modal="true" aria-labelledby="kick-title">
         <h2 id="kick-title" className={styles.popupTitle}>
           Kick {name}?
@@ -49,6 +51,25 @@ function KickPopup({ name, gameRunning, closing, onGame, onTonight, onClose }: {
         <ActionCard title="From tonight" line="Back to the join screen" fill="#E8302E" ink="#FFFFFF" onClick={onTonight} />
         <button type="button" className={styles.textButton} onClick={onClose} data-autofocus>
           Cancel
+        </button>
+      </div>
+    </StageOverlay>
+  );
+}
+
+function EndGamePopup({ leaderText, gameName, canLeader, closing, onLeader, onCancelGame, onClose }: { leaderText: string; gameName: string; canLeader: boolean; closing: boolean; onLeader: () => void; onCancelGame: () => void; onClose: () => void }) {
+  const ref = useModal<HTMLDivElement>(onClose);
+  return (
+    <StageOverlay backdrop="dim" closing={closing} onBackdrop={onClose} layer={210}>
+      <div ref={ref} className={`${styles.popup} ${closing ? styles.popupClosing : ''}`} role="dialog" aria-modal="true" aria-labelledby="end-game-title">
+        <h2 id="end-game-title" className={styles.popupTitle}>
+          End this game?
+        </h2>
+        <p className={styles.popupLead}>{leaderText}</p>
+        <ActionCard title="Leader wins" line={`The leader gets the ${gameName} sticker (tied leaders share the win)`} fill="#38D17A" disabled={!canLeader} onClick={onLeader} />
+        <ActionCard title="Cancel game" line="No winner · back to menu" fill="#F4F7FF" onClick={onCancelGame} />
+        <button type="button" className={styles.textButton} onClick={onClose} data-autofocus>
+          Not yet
         </button>
       </div>
     </StageOverlay>
@@ -69,7 +90,13 @@ export function SettingsDrawer({
   isTest,
   allowEdits,
   gameRunning,
+  hostGame = null,
   closing = false,
+  onPause,
+  onSkipRound,
+  onEndGame,
+  onEditScore,
+  onEndNight,
   onApprove,
   onReject,
   onKick,
@@ -86,6 +113,13 @@ export function SettingsDrawer({
   isTest: boolean;
   allowEdits: boolean;
   gameRunning: boolean;
+  /** Laptop-only live game facts (scores, target, leaders, pause state). */
+  hostGame?: HostGameInfo | null;
+  onPause: () => void;
+  onSkipRound: () => void;
+  onEndGame: (mode: 'leaderWins' | 'cancel') => void;
+  onEditScore: (scoreKey: string, delta: number) => void;
+  onEndNight: () => void;
   /** Plays the slide-out to the right before it unmounts. */
   closing?: boolean;
   onApprove: (id: string) => void;
@@ -100,6 +134,15 @@ export function SettingsDrawer({
   const [kick, setKick] = useState<PublicPlayer | null>(null);
   const lastKick = useLastDefined(kick);
   const kickPresence = usePresence(!!kick);
+  const [endGame, setEndGame] = useState(false);
+  const endGamePresence = usePresence(endGame);
+  const live = gameRunning && hostGame && !hostGame.finished ? hostGame : null;
+  const gameName = live && isGameKey(live.gameKey) ? (live.test ? 'Test game' : GAME_DISPLAY_NAMES[live.gameKey]) : '';
+  const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? 'Someone';
+  const leaders = live?.leaders ?? [];
+  const leaderScore = live ? Math.max(0, ...live.scores.map((r) => r.score)) : 0;
+  const leaderText = leaders.length === 0 ? 'Nobody has scored yet — Leader wins is not possible.' : `${leaders.map(nameOf).join(' & ')} ${leaders.length > 1 ? 'lead' : 'leads'} with ${leaderScore} point${leaderScore === 1 ? '' : 's'}.`;
+  const scoreOf = (playerId: string) => live?.scores.find((r) => r.members.includes(playerId));
   // The drawer only opens in the browser, so this laptop's saved choices can be read right away.
   const [sound, setSound] = useState<SoundPrefs>(() => (typeof window === 'undefined' ? SOUND_DEFAULTS : loadSoundPrefs()));
   const updateSound = (next: SoundPrefs) => {
@@ -108,7 +151,7 @@ export function SettingsDrawer({
   };
 
   return (
-    <StageOverlay backdrop="blur" closing={closing} onBackdrop={onClose}>
+    <StageOverlay backdrop="blur" closing={closing} onBackdrop={onClose} layer={200}>
       <div ref={ref} className={`${styles.drawer} ${closing ? styles.drawerClosing : ''}`} role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <header className={styles.head}>
           <GearIcon size={56} color="#F4F7FF" />
@@ -131,10 +174,16 @@ export function SettingsDrawer({
         <div className={styles.body} role="tabpanel">
           {tab === 'game' ? (
             <>
-              <ActionCard title="Pause" line="Stops the timer · resume from any phone" fill="#6E9BE0" disabled={!gameRunning} />
-              <ActionCard title="Skip round" line="Throw this round away · same role, fresh card" fill="#C9A13B" disabled={!gameRunning} />
-              <ActionCard title="End game" line="Leader wins or cancel" fill="#B3332F" ink="#FFFFFF" disabled={!gameRunning} />
-              <p className={styles.note}>{gameRunning ? '' : 'No game is running. These work during a game (game milestones).'}</p>
+              <ActionCard
+                title={live?.paused ? 'Paused' : 'Pause'}
+                line={live?.paused ? (live.paused === 'contentExhausted' ? 'Out of cards · skip round or end game' : 'Resume from any phone') : 'Stops the timer · resume from any phone'}
+                fill="#6E9BE0"
+                disabled={!live || !!live.paused || live.disconnected}
+                onClick={onPause}
+              />
+              <ActionCard title="Skip round" line="Throw this round away · same role, fresh card" fill="#C9A13B" disabled={!live} onClick={onSkipRound} />
+              <ActionCard title="End game" line="Leader wins or cancel" fill="#B3332F" ink="#FFFFFF" disabled={!live} onClick={() => setEndGame(true)} />
+              <p className={styles.note}>{live ? `Now: ${gameName}${live.target ? ` · first to ${live.target}` : ''}` : 'No game is running. These work during a game.'}</p>
             </>
           ) : null}
           {tab === 'players' ? (
@@ -162,12 +211,12 @@ export function SettingsDrawer({
                       {p.name}
                       <span className={p.connected ? styles.online : styles.offline}>{p.connected ? 'Connected' : 'Offline'}</span>
                     </span>
-                    <span className={styles.score} aria-label="Score (during a game)">
-                      <button type="button" disabled aria-label={`Lower ${p.name}'s score`}>
+                    <span className={styles.score} aria-label={`${p.name}'s score`}>
+                      <button type="button" disabled={!scoreOf(p.id)} aria-label={`Lower ${p.name}'s score`} onClick={() => scoreOf(p.id) && onEditScore(scoreOf(p.id)!.scoreKey, -1)}>
                         −
                       </button>
-                      <span>{gameRunning ? '' : '—'}</span>
-                      <button type="button" disabled aria-label={`Raise ${p.name}'s score`}>
+                      <span>{scoreOf(p.id)?.score ?? '—'}</span>
+                      <button type="button" disabled={!scoreOf(p.id)} aria-label={`Raise ${p.name}'s score`} onClick={() => scoreOf(p.id) && onEditScore(scoreOf(p.id)!.scoreKey, 1)}>
                         +
                       </button>
                     </span>
@@ -178,7 +227,7 @@ export function SettingsDrawer({
                 ))}
               </ul>
               {players.length === 0 ? <p className={styles.note}>Nobody has joined yet.</p> : null}
-              <p className={styles.note}>Scores can be changed during a game.</p>
+              <p className={styles.note}>{live?.target ? `Reaching ${live.target} ends the game right away.` : 'Scores can be changed during a game.'}</p>
               <button type="button" className={styles.linkButton} onClick={onConnectionCheck}>
                 Connection check
               </button>
@@ -226,7 +275,7 @@ export function SettingsDrawer({
                 </div>
                 <Switch on={isTest} label="Test night" onChange={(v) => onNightSettings({ isTest: v })} />
               </div>
-              <ActionCard title="End night" line="Summary + save · comes with the end-of-night milestone" fill="#E8302E" ink="#FFFFFF" disabled />
+              <ActionCard title="End night" line="Summary + save · asks first" fill="#E8302E" ink="#FFFFFF" onClick={onEndNight} />
               <button type="button" className={styles.linkButton} onClick={onSignOut}>
                 Sign out of this laptop
               </button>
@@ -234,10 +283,27 @@ export function SettingsDrawer({
           ) : null}
         </div>
       </div>
+      {endGamePresence.mounted ? (
+        <EndGamePopup
+          leaderText={leaderText}
+          gameName={gameName}
+          canLeader={leaders.length > 0}
+          closing={endGamePresence.closing}
+          onLeader={() => {
+            if (leaders.length) onEndGame('leaderWins');
+            setEndGame(false);
+          }}
+          onCancelGame={() => {
+            onEndGame('cancel');
+            setEndGame(false);
+          }}
+          onClose={() => setEndGame(false)}
+        />
+      ) : null}
       {kickPresence.mounted && lastKick ? (
         <KickPopup
           name={lastKick.name}
-          gameRunning={gameRunning}
+          gameRunning={!!(live && lastKick && scoreOf(lastKick.id))}
           closing={kickPresence.closing}
           onGame={() => {
             if (kick) onKick(kick.id, 'game');

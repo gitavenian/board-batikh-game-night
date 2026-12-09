@@ -11,9 +11,14 @@ import { ContentHistoryService } from '../selection/content-history.service';
 import { ContentSnapshotService } from '../selection/content-snapshot.service';
 import { SelectionModule } from '../selection/selection.module';
 import { GameRunner, realTimers } from './game-runner';
+import { AppConfigService } from '../../config/app-config.service';
 import { PresenceService } from './presence.service';
+import { syntheticTestGame } from './synthetic-test-game';
 
-/** Registered game modules. Empty until the individual games are implemented (not part of this milestone). */
+/**
+ * Registered game modules. None of the eight real games is implemented yet. With BB_SYNTHETIC_GAMES=1
+ * (synthetic data only — enforced by the env schema) the synthetic shared-controls test game is added.
+ */
 export const GAME_MODULES = Symbol('GAME_MODULES');
 
 @Injectable()
@@ -32,7 +37,7 @@ class GameRunnerShutdown implements OnModuleDestroy {
   imports: [NightModule, SelectionModule],
   providers: [
     PresenceService,
-    { provide: GAME_MODULES, useValue: [] },
+    { provide: GAME_MODULES, inject: [AppConfigService], useFactory: (config: AppConfigService) => (config.get('BB_SYNTHETIC_GAMES') === '1' ? [syntheticTestGame] : []) },
     {
       provide: GameRunner,
       inject: [getModelToken(LIVE_STATE_MODEL), getModelToken(NIGHT_MODEL), NightService, ContentSnapshotService, ContentHistoryService, PresenceService, GAME_MODULES],
