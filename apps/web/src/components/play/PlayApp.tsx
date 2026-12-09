@@ -17,6 +17,7 @@ import { GearButton, PhoneButton, PhoneFrame, Dock, Sheet } from './PhoneParts';
 import { PhoneMenu } from './PhoneMenu';
 import { TestSetup } from './TestSetup';
 import { HerdSetupPhone } from '@/components/games/herd/HerdPhone';
+import { themedGame } from '@/components/games/themes';
 import type { HerdSetupView } from '@/components/games/herd/types';
 import { PhoneScoreboard } from './PhoneScoreboard';
 import { RenameSheet, SettingsSheet, type MyNames } from './PhoneSettings';
@@ -147,6 +148,8 @@ export function PlayApp() {
       if (r.code === 'rateLimited') setNotice('Slow down a little and try again.');
       else if (r.event === LOBBY_EVENTS.pickGame && r.message === 'gameNotAvailable') setNotice('Not ready yet — this game comes with its own milestone.');
       else if (r.event === LOBBY_EVENTS.pickGame && r.code === 'alreadyTaken') setNotice('Someone else is already setting up a game.');
+      else if ((r.event === LOBBY_EVENTS.start || r.event === LOBBY_EVENTS.startNow) && r.code === 'contentExhausted') setNotice('Not enough cards in the chosen packs.');
+      else if ((r.event === LOBBY_EVENTS.start || r.event === LOBBY_EVENTS.startNow) && r.code === 'notAllowed') setNotice('This game needs more players.');
       else if (r.event === IDENTITY_EVENTS.rename) {
         setMenu('rename');
         setRenameError(r.message === 'renameOnlyInLobby' ? 'Rename is only in the lobby or menu.' : 'That didn’t work — check the names and try again.');
@@ -266,7 +269,7 @@ export function PlayApp() {
       const owner = players.find((p) => p.id === s.owner)?.name ?? 'Someone';
       body =
         s.game === 'herd' ? (
-          <HerdSetupPhone setup={s as unknown as HerdSetupView} isOwner={s.owner === active} ownerName={owner} canStartNow={!!(view.game as { canStartNow?: boolean }).canStartNow} emit={emit} />
+          <HerdSetupPhone setup={s as unknown as HerdSetupView} isOwner={s.owner === active} ownerName={owner} players={players} canStartNow={!!(view.game as { canStartNow?: boolean }).canStartNow} emit={emit} />
         ) : s.owner === active && (view.game?.lobby?.testGames ?? []).includes(s.game) ? (
           <TestSetup settings={(s as unknown as { settings: Record<string, unknown> }).settings ?? {}} allowEdits={!!(s as unknown as { allowEdits?: boolean }).allowEdits} canStartNow={!!(view.game as { canStartNow?: boolean }).canStartNow} emit={emit} />
         ) : s.owner === active ? (
@@ -345,7 +348,7 @@ export function PlayApp() {
   }
 
   return (
-    <PhoneFrame menu={active ? <GearButton onClick={() => setMenu('open')} /> : null} docked={!!takeoverRequest} hideBrand={!!active && !!view?.game?.lobby?.menuOpen && !view?.game?.scoreboard && view?.screen === 'menu'}>
+    <PhoneFrame game={active && flow.kind !== 'removed' ? themedGame(view) : null} menu={active ? <GearButton onClick={() => setMenu('open')} /> : null} docked={!!takeoverRequest} hideBrand={!!active && !!view?.game?.lobby?.menuOpen && !view?.game?.scoreboard && view?.screen === 'menu'}>
       {body}
       {!connected && identity !== null ? <p className="bb-sr-only" role="status">Reconnecting</p> : null}
       {!connected && identity !== null && flow.kind !== 'removed' && !lostLong ? <div style={reconnectStyle}>Reconnecting…</div> : null}

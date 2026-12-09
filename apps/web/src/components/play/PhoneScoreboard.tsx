@@ -34,7 +34,7 @@ export function PhoneScoreboard({ board, me, onTab, onHide }: { board: Scoreboar
             <span className={styles.spotRank}>{row ? `#${row.rank}` : '—'}</span>
           </div>
           <p className={styles.spotLine}>
-            {row ? `${row.wins} win${row.wins === 1 ? '' : 's'}` : tonight ? 'No wins yet tonight' : 'No wins yet'}
+            {row ? `${row.wins} win${row.wins === 1 ? '' : 's'}` : <span className={styles.spotEmpty}>{tonight ? 'No wins yet tonight' : 'No wins yet'}</span>}
             {row?.stickers.map((s) => {
               const g = board.games[s.gameKey];
               const src = photoSrc(g?.stickerUrl ?? null);

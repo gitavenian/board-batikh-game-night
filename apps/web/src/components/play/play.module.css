@@ -57,7 +57,7 @@
   color: var(--bb-cream);
   -webkit-text-stroke: 4px var(--bb-outline);
   paint-order: stroke fill;
-  text-shadow: 0 2px 0 var(--bb-red);
+  text-shadow: 0 1px 0 var(--bb-red);
 }
 .titleCenter {
   text-align: center;
@@ -197,14 +197,16 @@
   color: var(--bb-ice);
   text-align: center;
 }
+/* owner 2026-12-09: readable over the snowy scene — solid dark pill, white text */
 .textLink {
   align-self: center;
   min-height: 44px;
-  padding: 8px 16px;
-  border: none;
-  background: none;
-  color: var(--bb-ice);
-  font-size: 15px;
+  padding: 8px 18px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+  background: rgba(14, 15, 36, 0.88);
+  color: #ffffff;
+  font-size: 16px;
   font-weight: 800;
   text-decoration: underline;
   cursor: pointer;
@@ -491,7 +493,7 @@
   color: var(--bb-cream);
   -webkit-text-stroke: 4px var(--bb-outline);
   paint-order: stroke fill;
-  text-shadow: 0 2px 0 var(--bb-red);
+  text-shadow: 0 1px 0 var(--bb-red);
   overflow-wrap: anywhere;
 }
 

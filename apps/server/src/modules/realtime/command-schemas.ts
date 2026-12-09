@@ -41,14 +41,15 @@ export const PLAY_SCHEMAS = {
  * already caps every message at 64 KB.
  */
 export const GAMEPLAY_SCHEMAS = {
-  begin: z.object({ phaseId }).strict(),
+  /** Next/Begin act immediately (no 3…2…1): the phase id is REQUIRED so a double tap never skips a phase. */
+  begin: z.object({ phaseId: z.string().min(1).max(200) }).strict(),
   resume: z.object({}).strict(),
   disconnectChoice: z.object({ choice: z.enum(DISCONNECT_CHOICES) }).strict(),
   addTime: z.object({ phaseId }).strict(),
   draft: z.object({ payload: z.unknown(), phaseId }).strict(),
   submit: z.object({ payload: z.unknown(), phaseId }).strict(),
   edit: z.object({ phaseId }).strict(),
-  next: z.object({ phaseId }).strict(),
+  next: z.object({ phaseId: z.string().min(1).max(200) }).strict(),
   backToMenu: z.object({}).strict(),
   gameAction: z.object({ action: z.unknown(), phaseId }).strict(),
   pickGame: z.object({ game: z.enum(GAME_KEYS) }).strict(),

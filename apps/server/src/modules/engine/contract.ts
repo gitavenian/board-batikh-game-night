@@ -49,6 +49,11 @@ export interface PhaseInfo {
   nextBy: string | 'anyone' | null;
   /** Key role holder this phase (judge, reader, Guesser…), for the disconnect popup. */
   roleHolder: string | null;
+  /**
+   * Next/Begin runs a 3…2…1 before the next phase. Default false: manual Next transitions are immediate
+   * (owner correction 2026-12-09) — set it only where an approved game rule requires a countdown.
+   */
+  nextCountdown?: boolean;
 }
 
 export interface SubmissionEntry {

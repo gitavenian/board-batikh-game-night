@@ -40,7 +40,7 @@
   color: var(--bb-cream);
   -webkit-text-stroke: 6px var(--bb-outline);
   paint-order: stroke fill;
-  text-shadow: 0 4px 0 var(--bb-red);
+  text-shadow: 0 1px 0 var(--bb-red);
 }
 
 /* top right: night chip + Back (the board's Connection check + ⚙️ come in Milestone 2) */
@@ -249,10 +249,11 @@
 .banner {
   margin-top: auto;
   flex: none;
-  height: 76px;
+  min-height: 76px;
 }
+/* owner 2026-12-09: the whole instruction stays visible — it wraps (2 lines max at this width) instead of being cut */
 .bannerInner {
-  height: 76px;
+  min-height: 76px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -260,13 +261,14 @@
   color: var(--bb-outline);
   font-size: 28px;
   font-weight: 800;
-  padding: 0 32px;
+  padding: 10px 32px;
 }
 .bannerText {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-align: center;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 /* Approve bar (under the panel, same width; message and buttons in separate columns) */

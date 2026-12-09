@@ -47,7 +47,7 @@
   color: #fff4d6;
   -webkit-text-stroke: 5px var(--bb-outline);
   paint-order: stroke fill;
-  text-shadow: 0 3px 0 var(--bb-red);
+  text-shadow: 0 1px 0 var(--bb-red);
 }
 .close {
   width: 64px;
@@ -324,7 +324,7 @@
   color: #fff4d6;
   -webkit-text-stroke: 5px var(--bb-outline);
   paint-order: stroke fill;
-  text-shadow: 0 3px 0 var(--bb-red);
+  text-shadow: 0 1px 0 var(--bb-red);
   overflow-wrap: anywhere;
 }
 .popupLead {

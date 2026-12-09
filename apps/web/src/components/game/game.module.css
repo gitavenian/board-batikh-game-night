@@ -33,32 +33,70 @@
 }
 
 /* 3…2…1 */
+/* shared 3…2…1 overlay (owner 2026-12-09: dimmed backdrop on projector AND phones) */
 .countdown {
-  position: fixed;
+  position: absolute;
   inset: 0;
-  z-index: 60;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 18px;
   pointer-events: none;
 }
-.countdownBig {
-  position: absolute;
+.countdownScrim {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  background: rgba(8, 9, 24, 0.72);
+  animation: bb-scrim-in 300ms var(--ease-out) both;
+}
+@keyframes bb-scrim-in {
+  from {
+    opacity: 0;
+  }
+}
+.countdownLead {
+  font-family: var(--font-title-stack);
+  font-size: 30px;
+  color: var(--bb-cream);
+  -webkit-text-stroke: 4px var(--bb-outline);
+  paint-order: stroke fill;
+  text-shadow: 0 1px 0 var(--bb-red);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.countdownRing {
+  display: grid;
+  place-items: center;
+  width: 180px;
+  height: 180px;
+  border-radius: 50%;
+  border: 8px solid rgba(255, 255, 255, 0.85);
+  background: rgba(14, 15, 36, 0.6);
 }
 .countdownNumber {
   font-family: var(--font-title-stack);
-  font-size: 150px;
+  font-size: 120px;
   line-height: 1;
   color: var(--bb-cream);
   -webkit-text-stroke: 8px var(--bb-outline);
   paint-order: stroke fill;
-  text-shadow: 0 6px 0 var(--bb-red);
+  text-shadow: 0 1px 0 var(--bb-red);
   animation: bb-count 1s var(--ease-out) both;
 }
+.countdownBig .countdownLead {
+  font-size: 96px;
+  -webkit-text-stroke: 10px var(--bb-outline);
+}
+.countdownBig .countdownRing {
+  width: 460px;
+  height: 460px;
+  border-width: 16px;
+}
 .countdownBig .countdownNumber {
-  font-size: 420px;
-  -webkit-text-stroke: 16px var(--bb-outline);
-  text-shadow: 0 12px 0 var(--bb-red);
+  font-size: 320px;
+  -webkit-text-stroke: 14px var(--bb-outline);
 }
 
 /* projector game stage */
@@ -113,7 +151,7 @@
   color: var(--bb-cream);
   -webkit-text-stroke: 6px var(--bb-outline);
   paint-order: stroke fill;
-  text-shadow: 0 4px 0 var(--bb-red);
+  text-shadow: 0 1px 0 var(--bb-red);
 }
 
 /* pause / crash / out-of-cards panel (centre) */
@@ -148,7 +186,7 @@
   color: var(--bb-cream);
   -webkit-text-stroke: 7px var(--bb-outline);
   paint-order: stroke fill;
-  text-shadow: 0 5px 0 var(--bb-red);
+  text-shadow: 0 1px 0 var(--bb-red);
 }
 .pauseLead {
   margin: 0;
@@ -217,7 +255,7 @@
   color: var(--bb-cream);
   -webkit-text-stroke: 6px var(--bb-outline);
   paint-order: stroke fill;
-  text-shadow: 0 4px 0 var(--bb-red);
+  text-shadow: 0 1px 0 var(--bb-red);
   overflow-wrap: anywhere;
 }
 .discLine {
@@ -325,7 +363,7 @@
   color: var(--bb-cream);
   -webkit-text-stroke: 5px var(--bb-outline);
   paint-order: stroke fill;
-  text-shadow: 0 3px 0 var(--bb-red);
+  text-shadow: 0 1px 0 var(--bb-red);
 }
 .backLine {
   margin: 0;
@@ -427,7 +465,7 @@
   color: var(--bb-cream);
   -webkit-text-stroke: 3px var(--bb-outline);
   paint-order: stroke fill;
-  text-shadow: 0 2px 0 var(--bb-red);
+  text-shadow: 0 1px 0 var(--bb-red);
 }
 .bannerSub {
   margin: 4px 0 0;
@@ -562,7 +600,7 @@
   color: var(--bb-cream);
   -webkit-text-stroke: 3px var(--bb-outline);
   paint-order: stroke fill;
-  text-shadow: 0 2px 0 var(--bb-red);
+  text-shadow: 0 1px 0 var(--bb-red);
 }
 .lost p {
   margin: 0;

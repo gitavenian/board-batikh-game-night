@@ -438,7 +438,15 @@ export function dispatch<S>(module: GameModule<S>, current: LiveGame<S>, actor: 
       if (info.nextBy !== 'anyone' && info.nextBy !== playerId) return reject('notYourTurn');
       if (live.paused) return reject('paused');
       if (live.countdown) return reject('alreadyTaken');
-      live.countdown = { endsAt: now + live.engine.countdownMs, pending: 'next' };
+      // Owner correction 2026-12-09: manual Next transitions are IMMEDIATE (no 3…2…1) unless the game's
+      // phase explicitly asks for a countdown. The 3…2…1 stays for "everyone submitted".
+      if (info.nextCountdown) {
+        live.countdown = { endsAt: now + live.engine.countdownMs, pending: 'next' };
+        break;
+      }
+      const result = module.onNext(live.state, contextOf(live, deps));
+      if (!result.ok) return reject(result.code);
+      applyGameResult(module, live, result, now, effects);
       break;
     }
 

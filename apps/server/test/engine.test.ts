@@ -25,12 +25,10 @@ const code = (live: LiveGame<SampleState>, actor: Actor, cmd: EngineCommand) => 
   const r = dispatch(sampleGame, live, actor, cmd, deps());
   return r.ok ? 'ok' : r.code;
 };
-/** intro → (Next by starter) → countdown → write phase */
+/** intro → (Next by starter, immediate) → write phase */
 function toWrite(engine: Partial<{ allowEdits: boolean }> = {}) {
   let live = newGame(engine);
   live = run(live, ph('p1'), { type: 'next' }).live;
-  now += 3000;
-  live = run(live, SYS, { type: 'tick' }).live;
   expect(live.state.stage).toBe('write');
   return live;
 }
@@ -45,13 +43,14 @@ describe('authorization and phase flow', () => {
     expect(code(live, ph('p2'), { type: 'next' })).toBe('notYourTurn'); // intro: the starter taps Begin
   });
 
-  it('Next → 3…2…1 → the next phase starts with its own timer; ticks only when due', () => {
+  it('Next is immediate (owner 2026-12-09): the next phase starts with its own timer; a stale second tap is refused', () => {
     let live = newGame();
-    live = run(live, ph('p1'), { type: 'next' }).live;
-    expect(code(live, ph('p1'), { type: 'next' })).toBe('alreadyTaken');
-    expect(code(live, SYS, { type: 'tick' })).toBe('notAllowed'); // not due yet
-    now += 3000;
-    live = run(live, SYS, { type: 'tick' }).live;
+    const introPhase = live.phaseId;
+    live = run(live, ph('p1'), { type: 'next', phaseId: introPhase }).live;
+    expect(live.countdown).toBeNull();
+    expect(live.state.stage).toBe('write');
+    expect(code(live, ph('p1'), { type: 'next', phaseId: introPhase })).toBe('stalePhase'); // double tap
+    expect(code(live, SYS, { type: 'tick' })).toBe('notAllowed'); // nothing due
     expect(live.timer).toEqual({ kind: 'running', endsAt: now + 60_000 });
     expect(nextDeadline(live)).toBe(now + 60_000);
   });
@@ -188,12 +187,12 @@ describe('pause, disconnects, kick, skip, end, scores', () => {
     expect(live.countdown).toEqual({ endsAt: now + 3000, pending: 'phaseEnd' });
     now += 3000;
     live = run(live, SYS, { type: 'tick' }).live; // result phase
-    live = run(live, ph('p1'), { type: 'next' }).live;
     live = run(live, HOST, { type: 'pause', reason: 'settingsOpen' }).live;
+    expect(code(live, ph('p1'), { type: 'next' })).toBe('paused');
     live = run(live, ph('p3'), { type: 'resume' }).live;
     expect(live.countdown).toBeNull();
     expect(live.state.stage).toBe('result');
-    expect(run(live, ph('p1'), { type: 'next' }).live.countdown?.pending).toBe('next');
+    expect(run(live, ph('p1'), { type: 'next' }).live.countdown).toBeNull(); // immediate, no 3…2…1
   });
 
   it('kick from this game / from tonight; skip round keeps the role holder; nobody scores', () => {
@@ -276,8 +275,6 @@ describe('content exhaustion (approved decision 4)', () => {
     now += 3000;
     live = (c(live, SYS, { type: 'tick' }, content) as { live: LiveGame<ContentGameState> }).live;
     live = (c(live, ph('p1'), { type: 'next' }, content) as { live: LiveGame<ContentGameState> }).live;
-    now += 3000;
-    live = (c(live, SYS, { type: 'tick' }, content) as { live: LiveGame<ContentGameState> }).live;
     expect(live.state.options).toHaveLength(2); // q1 & q2 still unseen by p2
     // simulate everything already seen by the next guesser → exhausted
     const seenAll = { ...content, seenBy: { p2: ['c0', 'c1', 'c2'], p3: ['c0', 'c1', 'c2'] } };

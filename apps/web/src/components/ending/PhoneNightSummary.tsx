@@ -18,6 +18,9 @@ export function PhoneNightSummary({ summary, onDone }: { summary: PersonalSummar
       <span className={styles.phoneAvatar}>
         <Avatar name={me.name} color={me.color} photoUrl={me.photoUrl} size={120} outline={4} />
         {summary.champion ? <Crown width={64} style={{ position: 'absolute', right: -14, top: -30, transform: 'rotate(35deg)' }} /> : null}
+        {/* owner 2026-12-09: the champion's phone shows the configured Night champion sticker (test nights too — nothing is saved) */}
+        {/* eslint-disable-next-line @next/next/no-img-element -- signed, short-lived API image */}
+        {summary.champion && photoSrc(summary.championStickerUrl) ? <img className={styles.phoneChampSticker} src={photoSrc(summary.championStickerUrl)!} alt="Night champion sticker" width={74} height={74} /> : null}
       </span>
       <h1 className={styles.phoneTitle}>{summary.champion ? 'Night champion!' : `Good game, ${me.name}!`}</h1>
       <p className={styles.phoneLead}>{summary.wins ? `You won ${summary.wins} game${summary.wins === 1 ? '' : 's'} tonight` : 'No stickers tonight · Next time!'}</p>

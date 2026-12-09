@@ -104,9 +104,7 @@ describe.skipIf(!mongoUp)('game runner: lobby, commands, persistence, recovery (
     const runner = makeRunner();
     let live = (await runner.start({ night: nightId, game: 'cah' })) as LiveGame<{ stage: string }>; // all 4 connected now
     expect(live.starter).toBe(P[1]); // rotation moved on
-    await runner.handle({ kind: 'player', playerId: P[1]! }, { type: 'next' });
-    clock.advance(3000);
-    expect(await runner.runDue()).toBe(true);
+    await runner.handle({ kind: 'player', playerId: P[1]! }, { type: 'next' }); // immediate (owner 2026-12-09)
     live = runner.live as LiveGame<{ stage: string }>;
     expect(live.state.stage).toBe('write');
     const phase = live.phaseId;

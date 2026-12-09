@@ -13,7 +13,7 @@
   color: var(--bb-cream);
   -webkit-text-stroke: 6px var(--bb-outline);
   paint-order: stroke fill;
-  text-shadow: 0 4px 0 var(--bb-red);
+  text-shadow: 0 1px 0 var(--bb-red);
 }
 .subtitle {
   margin: 10px 0 0;
@@ -130,7 +130,7 @@
   color: var(--bb-cream);
   -webkit-text-stroke: 6px var(--bb-outline);
   paint-order: stroke fill;
-  text-shadow: 0 4px 0 var(--bb-red);
+  text-shadow: 0 1px 0 var(--bb-red);
 }
 .winsChip {
   padding: 14px 32px;
@@ -153,7 +153,7 @@
   color: var(--bb-cream);
   -webkit-text-stroke: 5px var(--bb-outline);
   paint-order: stroke fill;
-  text-shadow: 0 3px 0 var(--bb-red);
+  text-shadow: 0 1px 0 var(--bb-red);
 }
 .laptopBar {
   position: absolute;
@@ -213,7 +213,7 @@
   color: var(--bb-cream);
   -webkit-text-stroke: 5px var(--bb-outline);
   paint-order: stroke fill;
-  text-shadow: 0 3px 0 var(--bb-red);
+  text-shadow: 0 1px 0 var(--bb-red);
 }
 .confirmText {
   margin: 0;
@@ -270,6 +270,13 @@
   display: inline-flex;
   margin-top: 30px;
 }
+.phoneChampSticker {
+  position: absolute;
+  right: -34px;
+  bottom: -14px;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 0 rgba(14, 15, 36, 0.45));
+}
 .phoneTitle {
   margin: 0;
   font-family: var(--font-title-stack);
@@ -278,7 +285,7 @@
   color: var(--bb-cream);
   -webkit-text-stroke: 4px var(--bb-outline);
   paint-order: stroke fill;
-  text-shadow: 0 2px 0 var(--bb-red);
+  text-shadow: 0 1px 0 var(--bb-red);
   overflow-wrap: anywhere;
 }
 .phoneLead {
@@ -317,7 +324,7 @@
   color: var(--bb-cream);
   -webkit-text-stroke: 4px var(--bb-outline);
   paint-order: stroke fill;
-  text-shadow: 0 2px 0 var(--bb-red);
+  text-shadow: 0 1px 0 var(--bb-red);
 }
 .phoneDone {
   min-height: 48px;

@@ -1,21 +1,29 @@
 'use client';
 
+import type { GameKey } from '@board-batikh/shared';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
-import { NightScene } from '@/components/shell/NightScene';
+import { GAME_THEMES, ThemedBackground } from '@/components/games/themes';
 import { WobblyPanel } from '@/components/shell/Shapes';
 import { useModal } from '@/components/shell/useModal';
 import styles from './play.module.css';
 
-/** Phone frame (Join-Phone board): right part of the night scene + snow, header, content column. */
-export function PhoneFrame({ children, menu, docked = false, hideBrand = false }: { children: ReactNode; menu?: ReactNode; docked?: boolean; hideBrand?: boolean }) {
+/**
+ * Phone page: background + brand line + content. `game` = the game whose own look applies (owner
+ * correction 2026-12-09: from setup on, every phone shows the selected game's background, not the
+ * Christmas scene); null = the shared night scene.
+ */
+export function PhoneFrame({ children, menu, docked = false, hideBrand = false, game = null }: { children: ReactNode; menu?: ReactNode; docked?: boolean; hideBrand?: boolean; game?: GameKey | null }) {
+  const theme = game ? GAME_THEMES[game] : undefined;
   return (
-    <div className={`${styles.page} ${docked ? styles.pageDocked : ''}`}>
-      <NightScene variant="phone" />
+    <div className={`${styles.page} ${docked ? styles.pageDocked : ''} ${theme?.phoneClass ?? ''}`} data-game={game ?? undefined}>
+      <ThemedBackground game={game} variant="phone" />
       <div className={styles.column}>
         <div className={styles.brandRow} hidden={hideBrand}>
           {/* eslint-disable-next-line @next/next/no-img-element -- static local artwork */}
           <img className={styles.brandLogo} src="/images/brand/logo-sticker.png" alt="Board Batikh logo" />
-          <p className={styles.brandName}>Board Batikh</p>
+          <p className={styles.brandName} data-part="brand-name">
+            Board Batikh
+          </p>
         </div>
         {menu}
         {children}

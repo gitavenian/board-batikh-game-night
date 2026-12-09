@@ -25,7 +25,7 @@
   color: var(--bb-cream);
   -webkit-text-stroke: 4px var(--bb-outline);
   paint-order: stroke fill;
-  text-shadow: 0 2px 0 var(--bb-red);
+  text-shadow: 0 1px 0 var(--bb-red);
 }
 .scoresButton {
   flex: none;
@@ -65,7 +65,7 @@
   color: var(--bb-cream);
   -webkit-text-stroke: 4px var(--bb-outline);
   paint-order: stroke fill;
-  text-shadow: 0 2px 0 var(--bb-red);
+  text-shadow: 0 1px 0 var(--bb-red);
 }
 .scoreLead {
   margin: -6px 0 0;
@@ -130,7 +130,7 @@
   color: var(--bb-cream);
   -webkit-text-stroke: 4px var(--bb-outline);
   paint-order: stroke fill;
-  text-shadow: 0 2px 0 var(--bb-red);
+  text-shadow: 0 1px 0 var(--bb-red);
 }
 .spotLine {
   margin: 0;
@@ -138,6 +138,11 @@
   font-weight: 800;
   color: #ffffff;
   line-height: 1.5;
+}
+.spotEmpty {
+  font-weight: 400;
+  text-shadow: none;
+  color: #dbe3ff;
 }
 .spotSticker {
   white-space: nowrap;

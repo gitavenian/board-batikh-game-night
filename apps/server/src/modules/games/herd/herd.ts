@@ -33,8 +33,11 @@ export interface HerdQuestion {
 }
 
 export interface HerdMoment {
+  /** Stable identity of the completed round (one per round number — a round completes once). */
+  id: string;
   round: number;
   question: string;
+  dir: 'ltr' | 'rtl';
   answer: string;
   others: number;
   points: number;
@@ -68,6 +71,8 @@ export interface HerdState {
   result: (RoundResult & { cowFrom: string | null; cowTo: string | null }) | null;
   cow: string | null;
   moments: Record<string, HerdMoment[]>;
+  /** Round numbers that completed (points applied). Optional for states saved before 2026-12-09. */
+  completed?: number[];
   exhausted: boolean;
 }
 
@@ -152,6 +157,25 @@ function questionFromDraw(snap: ContentSnapshot | undefined, deck: DeckState, dr
   return { kind: 'card', drawId, text: rec.display.text ?? '', language: rec.display.language, dir: rec.display.dir, translationAr: rec.display.translationAr?.text ?? null };
 }
 
+/**
+ * The completed round's winning moments (owner 2026-12-09: the winner screens show the actual question
+ * card + the player's winning answer). Idempotent per round: a round number that already has a moment
+ * for a player is never recorded twice (refresh, reconnect, restart or a repeated action).
+ */
+export function recordMoments(s: HerdState): Record<string, HerdMoment[]> {
+  const moments: Record<string, HerdMoment[]> = { ...s.moments };
+  if (!s.result || (s.completed ?? []).includes(s.round)) return moments;
+  for (const g of s.result.groups) {
+    if (!g.points) continue;
+    for (const m of g.members) {
+      if ((moments[m] ?? []).some((x) => x.round === s.round)) continue;
+      const answer = s.answers.find((x) => x.playerId === m)?.text ?? g.answers[0]!;
+      moments[m] = [...(moments[m] ?? []), { id: `r${s.round}`, round: s.round, question: s.question?.text ?? '', dir: s.question?.dir ?? 'ltr', answer, others: g.members.length - 1, points: g.points }];
+    }
+  }
+  return moments;
+}
+
 function nextReader(s: HerdState, joinOrder: readonly string[]): string {
   return nextInJoinOrder(joinOrder, s.reader, s.players) ?? s.players[0] ?? s.reader;
 }
@@ -191,6 +215,7 @@ export const herdGame: GameModule<HerdState> = {
       result: null,
       cow: null,
       moments: {},
+      completed: [],
       exhausted: false,
     };
   },
@@ -250,8 +275,10 @@ export const herdGame: GameModule<HerdState> = {
   onNext(s, ctx) {
     if (s.stage === 'intro') return { ok: true, state: drawOptions({ ...freshRound(s), round: 1 }, ctx) };
     if (s.stage === 'reveal' && s.result) {
-      // Scores + the pink cow are applied together here; reaching the target ends the game (checkWinner).
-      return { ok: true, state: { ...s, stage: 'scoreboard', cow: s.result.cowTo ?? s.cow }, awards: s.result.awards };
+      // The round COMPLETES here: scores, the pink cow and the winning moments are applied together,
+      // exactly once per round (the stage guard + the round id make a repeated Next a no-op);
+      // reaching the target ends the game (checkWinner).
+      return { ok: true, state: { ...s, stage: 'scoreboard', cow: s.result.cowTo ?? s.cow, moments: recordMoments(s), completed: [...new Set([...(s.completed ?? []), s.round])] }, awards: s.result.awards };
     }
     if (s.stage === 'scoreboard') {
       const reader = nextReader(s, ctx.joinOrder);
@@ -300,15 +327,9 @@ export const herdGame: GameModule<HerdState> = {
         const result = scoreRound(current, s.scoring);
         const cowFrom = s.cow;
         const cowTo = s.pinkCow && result.aloneOne && result.aloneOne !== s.cow ? result.aloneOne : null;
-        const moments = { ...s.moments };
-        for (const g of result.groups) {
-          if (!g.points) continue;
-          for (const m of g.members) {
-            const answer = s.answers.find((x) => x.playerId === m)?.text ?? g.answers[0]!;
-            moments[m] = [...(moments[m] ?? []), { round: s.round, question: s.question?.text ?? '', answer, others: g.members.length - 1, points: g.points }];
-          }
-        }
-        return { ok: true, state: { ...s, stage: 'reveal', result: { ...result, cowFrom, cowTo }, moments, mergeRev: s.mergeRev + 1 } };
+        // Winning moments are recorded together with the points (reveal → Next), never here: a round
+        // skipped during the reveal is discarded and must leave no winning moment behind.
+        return { ok: true, state: { ...s, stage: 'reveal', result: { ...result, cowFrom, cowTo }, mergeRev: s.mergeRev + 1 } };
       }
       return { ok: false, code: 'invalidPayload' };
     }
@@ -330,7 +351,16 @@ export const herdGame: GameModule<HerdState> = {
   },
 
   skipRound(s, ctx) {
-    // ⚙️ Skip round: same reader, this round thrown away, fresh options
+    // ⚙️ Skip round (approved rule): the UNFINISHED round is thrown away — nobody scores, no winning
+    // moment — and the SAME reader gets fresh options.
+    // Owner bug report 2026-12-09 (same reader twice + duplicate round key): on the scoreboard the round
+    // is already COMPLETE (points and moments applied), so there is nothing to throw away — re-running
+    // it with the same reader repeated a finished round. On the scoreboard Skip now starts the next
+    // round with the next reader (the normal rotation, exactly once).
+    if (s.stage === 'scoreboard') {
+      const reader = nextReader(s, ctx.joinOrder);
+      return drawOptions({ ...freshRound(s), reader, round: s.round + 1, skips: 0 }, ctx);
+    }
     return drawOptions({ ...freshRound(s), skips: s.skips + 1, round: Math.max(1, s.round) }, ctx);
   },
 
@@ -364,7 +394,8 @@ export const herdGame: GameModule<HerdState> = {
       scores: showScores ? scores : null,
       nextReader: s.stage === 'scoreboard' || s.stage === 'reveal' ? nextReader(s, s.joinOrder) : null,
       finalScores: scores,
-      moments: Object.fromEntries(Object.entries(s.moments).map(([k, v]) => [k, v.length])),
+      // public once revealed: every player's winning rounds (question + their answer) for the winner screen
+      moments: s.moments,
     };
   },
 

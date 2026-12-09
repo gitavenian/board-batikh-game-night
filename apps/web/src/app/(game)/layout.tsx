@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import type { ReactNode } from 'react';
 import '@/styles/motion.css';
@@ -28,6 +28,9 @@ const body = localFont({
   variable: '--font-body',
   display: 'swap',
 });
+
+/** Phones: draw edge to edge and respect the safe areas (notch / home bar) with env(safe-area-inset-*). */
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover' };
 
 export const metadata: Metadata = {
   title: 'Board Batikh',

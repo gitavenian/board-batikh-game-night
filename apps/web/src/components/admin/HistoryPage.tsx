@@ -15,6 +15,19 @@ interface HistoryOverview {
 }
 type Op = { kind: 'player'; id: string; name: string; what: 'seen' | 'asked' } | { kind: 'others' } | { kind: 'markKnown' } | { kind: 'full' } | null;
 
+/**
+ * History categories (owner 2026-12-09). The two future owner-only Test-night Seen protections are
+ * APPROVED requirements whose tracking and eligibility arrive with their games' milestones — shown here as
+ * "not tracked yet" with no counts (nothing is faked). Personalized cards need no permanent personal Seen
+ * list. The existing repetition + name-combination history stays as it is.
+ */
+const HISTORY_CATEGORIES: { key: string; name: string; protects: string; active: boolean; pending?: string }[] = [
+  { key: 'fishySeen', name: 'Sounds Fishy · Seen', protects: 'Questions each player has seen (strict; the admin player’s Seen is kept in test nights)', active: true },
+  { key: 'eayAsked', name: 'Enough About You · Asked', protects: 'Questions already asked about each player (strict)', active: true },
+  { key: 'quiplashOwner', name: 'Quiplash · owner prompts', protects: 'Prompts assigned to the admin player in a test night (owner-only Seen)', active: false, pending: 'Arrives with the Quiplash milestone · not tracked yet' },
+  { key: 'wavelengthOwner', name: 'Wavelength · warm-ups', protects: 'Warm-up cards whose fixed target is revealed while the admin player plays (owner-only Seen)', active: false, pending: 'Arrives with the Wavelength milestone · not tracked yet' },
+];
+
 function Bar({ value, max, color }: { value: number; max: number; color: string }) {
   return (
     <div className={s.bar} role="progressbar" aria-valuemin={0} aria-valuemax={max} aria-valuenow={value}>
@@ -106,6 +119,31 @@ export function HistoryPage({ overview }: { overview: Overview | null }) {
                     Reset asked
                   </button>
                 </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className={s.panel} style={{ marginTop: 18, padding: '14px 18px' }}>
+        <h2 className={s.sectionTitle} style={{ margin: '0 0 8px' }}>
+          History categories
+        </h2>
+        <table className={s.table}>
+          <thead>
+            <tr>
+              <th>Category</th>
+              <th>Protects</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {HISTORY_CATEGORIES.map((c) => (
+              <tr key={c.key}>
+                <td>
+                  <b>{c.name}</b>
+                </td>
+                <td>{c.protects}</td>
+                <td>{c.active ? <span className={s.pillGold}>Active</span> : <span className={s.muted}>{c.pending}</span>}</td>
               </tr>
             ))}
           </tbody>

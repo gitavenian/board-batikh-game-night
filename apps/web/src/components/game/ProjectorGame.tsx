@@ -226,11 +226,7 @@ export function ProjectorGame({ view, receivedAt, joinUrl, onSettings }: { view:
           <GearIcon size={24} />
         </button>
       </StageOverlay>
-      {overlay.kind === 'countdown' ? (
-        <StageOverlay backdrop="none">
-          <Countdown endsAt={overlay.endsAt} serverNow={overlay.serverNow} receivedAt={receivedAt} size="projector" />
-        </StageOverlay>
-      ) : null}
+      {overlay.kind === 'countdown' ? <Countdown endsAt={overlay.endsAt} serverNow={overlay.serverNow} receivedAt={receivedAt} size="projector" /> : null}
     </div>
   );
 }

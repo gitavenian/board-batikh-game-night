@@ -45,10 +45,13 @@ export interface HerdProjectorView {
   scores: Record<string, number> | null;
   nextReader: string | null;
   finalScores: Record<string, number>;
-  moments: Record<string, number>;
+  moments: Record<string, HerdMoment[]>;
 }
 export interface HerdMoment {
+  /** Stable round identity (one per completed round). Older saved states may lack it. */
+  id?: string;
   round: number;
+  dir?: 'ltr' | 'rtl';
   question: string;
   answer: string;
   others: number;

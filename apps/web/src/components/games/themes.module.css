@@ -1,0 +1,9 @@
+/* Phone page looks per game (owner correction 2026-12-09): the shared header line, brand mark and gear
+   sit on the game's own background. Data hooks come from PhoneFrame (data-part=…). */
+.herdPhone {
+  background: #fdfdfb;
+  color: #151515;
+}
+.herdPhone [data-part='brand-name'] {
+  color: #151515;
+}

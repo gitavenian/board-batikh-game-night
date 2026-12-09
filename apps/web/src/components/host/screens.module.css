@@ -8,7 +8,7 @@
   color: var(--bb-cream);
   -webkit-text-stroke: 6px var(--bb-outline);
   paint-order: stroke fill;
-  text-shadow: 0 4px 0 var(--bb-red);
+  text-shadow: 0 1px 0 var(--bb-red);
 }
 
 /* menu */
@@ -218,7 +218,7 @@
   color: var(--bb-cream);
   -webkit-text-stroke: 5px var(--bb-outline);
   paint-order: stroke fill;
-  text-shadow: 0 3px 0 var(--bb-red);
+  text-shadow: 0 1px 0 var(--bb-red);
 }
 .scoreRowsCompact .scoreWins {
   font-size: 48px;
@@ -260,8 +260,9 @@
   justify-content: center;
   text-align: center;
   font-size: 34px;
-  font-weight: 800;
-  color: #c9d4ff;
+  font-weight: 400;
+  text-shadow: none;
+  color: #dbe3ff;
 }
 .noWins {
   display: flex;
@@ -274,8 +275,11 @@
   font-weight: 800;
   color: #ffffff;
 }
+/* owner 2026-12-09: empty-state text = regular weight, no shadow */
 .noWinsLabel {
-  color: #b7c3ee;
+  color: #c9d4ff;
+  font-weight: 400;
+  text-shadow: none;
 }
 .noWinsPlayer {
   display: inline-flex;

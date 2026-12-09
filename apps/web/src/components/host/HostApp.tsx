@@ -3,7 +3,7 @@
 import { HOST_EVENTS, SERVER_EVENTS, type PublicPlayer, type RejectedPayload } from '@board-batikh/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
-import { NightScene } from '@/components/shell/NightScene';
+import { ThemedBackground, themedGame } from '@/components/games/themes';
 import { useLastDefined, usePresence } from '@/components/shell/usePresence';
 import { ProjectorStage } from '@/components/shell/ProjectorStage';
 import { hostSession, hostSignIn, hostSignOut } from '@/lib/host-api';
@@ -225,7 +225,7 @@ export function HostApp() {
   const setupInfo = projector?.screen === 'setup' ? ((projector as unknown as { game?: { setup?: HerdSetupView | null } }).game?.setup ?? null) : null;
   const herdSetup = setupInfo?.game === 'herd' ? setupInfo : null;
   return (
-    <ProjectorStage background={<NightScene />}>
+    <ProjectorStage background={<ThemedBackground game={screen.kind === 'lobby' ? themedGame(projector) : null} variant="projector" />}>
       {screen.kind === 'signIn' ? <HostSignIn key="signIn" onSubmit={signIn} /> : null}
       {screen.kind === 'start' && summary && summaryDone !== summary.date ? <EndNightShow summary={summary} onNext={(at) => emit(HOST_EVENTS.summaryNext, { at })} onDone={() => { setSummaryDone(summary.date); emit(HOST_EVENTS.dismissSummary, {}); }} /> : null}
       {screen.kind === 'start' && !(summary && summaryDone !== summary.date) ? <StartNight key="start" busy={busy} error={startError} adminName={adminName} onStart={start} /> : null}

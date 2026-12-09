@@ -10,14 +10,15 @@ const SPOT_A = 'M20 5 C 45 -8 80 6 88 30 C 98 58 80 92 52 95 C 24 98 2 78 4 52 C
 const SPOT_B = 'M15 20 C 30 0 70 -4 90 18 C 104 36 92 70 70 84 C 46 100 12 92 4 66 C -2 46 4 30 15 20 Z';
 const SPOT_C = 'M30 4 C 60 -2 96 16 94 46 C 92 76 66 100 38 92 C 12 86 -2 62 6 36 C 10 20 16 8 30 4 Z';
 
-const PROJECTOR_SPOTS: [string, CSSProperties, string][] = [
-  [SPOT_A, { left: -130, top: -120, width: 330, height: 260, transform: 'rotate(10deg)' }, '#151515'],
-  [SPOT_B, { left: 1700, top: -110, width: 340, height: 280, transform: 'rotate(-20deg)' }, '#151515'],
-  [SPOT_C, { left: -130, top: 800, width: 340, height: 360, transform: 'rotate(15deg)' }, '#151515'],
-  [SPOT_A, { left: 1680, top: 820, width: 360, height: 320, transform: 'rotate(30deg)' }, '#151515'],
-  [SPOT_B, { left: 1790, top: 460, width: 150, height: 130 }, '#F27BAE'],
-  [SPOT_A, { left: -40, top: 470, width: 110, height: 100, transform: 'rotate(20deg)' }, '#F27BAE'],
-  [SPOT_C, { left: 860, top: 1010, width: 260, height: 150, transform: 'rotate(-10deg)' }, '#151515'],
+/** Projector spots: corner-anchored, sized in vmin (1080 px design height → 100vmin). */
+const v = (px: number) => `${(px / 10.8).toFixed(2)}vmin`;
+const VIEWPORT_SPOTS: [string, CSSProperties, string][] = [
+  [SPOT_A, { left: v(-130), top: v(-120), width: v(330), height: v(260), transform: 'rotate(10deg)' }, '#151515'],
+  [SPOT_B, { right: v(-120), top: v(-110), width: v(340), height: v(280), transform: 'rotate(-20deg)' }, '#151515'],
+  [SPOT_C, { left: v(-130), bottom: v(-80), width: v(340), height: v(360), transform: 'rotate(15deg)' }, '#151515'],
+  [SPOT_A, { right: v(-120), bottom: v(-60), width: v(360), height: v(320), transform: 'rotate(30deg)' }, '#151515'],
+  [SPOT_B, { right: v(-20), top: '42%', width: v(150), height: v(130) }, '#F27BAE'],
+  [SPOT_A, { left: v(-40), top: '44%', width: v(110), height: v(100), transform: 'rotate(20deg)' }, '#F27BAE'],
 ];
 const PHONE_SPOTS: [string, CSSProperties, string][] = [
   [SPOT_A, { left: -60, top: -50, width: 130, height: 100, transform: 'rotate(10deg)' }, '#151515'],
@@ -26,11 +27,17 @@ const PHONE_SPOTS: [string, CSSProperties, string][] = [
   [SPOT_C, { left: -60, bottom: -40, width: 140, height: 120, transform: 'rotate(15deg)' }, '#151515'],
 ];
 
-/** Cow-spot background + pastel snow (decorative; content always sits above it). */
-export function HerdBackdrop({ phone = false }: { phone?: boolean }) {
+/**
+ * Cow-spot background + pastel snow (decorative; content always sits above it). Owner correction
+ * 2026-12-09: drawn over the WHOLE window (projector) / the whole phone page — never a centred box
+ * with the Christmas scene around it. Spots are anchored to the corners and sized from the short side,
+ * so any window shape keeps them in the corners, clear of the centred content.
+ */
+export function HerdBackdrop({ variant = 'projector' }: { variant?: 'projector' | 'phone' }) {
+  const phone = variant === 'phone';
   return (
-    <div className={s.backdrop} aria-hidden="true">
-      {(phone ? PHONE_SPOTS : PROJECTOR_SPOTS).map(([d, style, fill], i) => (
+    <div className={`${s.backdrop} ${phone ? s.backdropPhone : s.backdropViewport}`} aria-hidden="true">
+      {(phone ? PHONE_SPOTS : VIEWPORT_SPOTS).map(([d, style, fill], i) => (
         <svg key={i} className={s.spot} style={style} viewBox="0 0 100 100" preserveAspectRatio="none">
           <path d={d} fill={fill} />
         </svg>
@@ -106,10 +113,10 @@ export function PinkCow({ width = 190, className, style }: { width?: number; cla
 }
 
 /** White question card with a mint (or pink) wave and the peeking cow. */
-export function QuestionCard({ label, text, dir = 'ltr', wave = 'mint', size = 'projector', children, selected, onClick, className }: { label?: string; text: ReactNode; dir?: 'ltr' | 'rtl'; wave?: 'mint' | 'pink'; size?: 'projector' | 'phone' | 'small'; children?: ReactNode; selected?: boolean; onClick?: () => void; className?: string }) {
+export function QuestionCard({ label, text, dir = 'ltr', wave = 'mint', size = 'projector', children, selected, onClick, className, style }: { label?: string; text: ReactNode; dir?: 'ltr' | 'rtl'; wave?: 'mint' | 'pink'; size?: 'projector' | 'phone' | 'small'; children?: ReactNode; selected?: boolean; onClick?: () => void; className?: string; style?: CSSProperties }) {
   const Tag = onClick ? 'button' : 'div';
   return (
-    <Tag type={onClick ? 'button' : undefined} className={`${s.card} ${s[`card_${size}`]} ${selected ? s.cardSelected : ''} ${className ?? ''}`} onClick={onClick} aria-pressed={onClick ? !!selected : undefined}>
+    <Tag type={onClick ? 'button' : undefined} className={`${s.card} ${s[`card_${size}`]} ${selected ? s.cardSelected : ''} ${className ?? ''}`} style={style} onClick={onClick} aria-pressed={onClick ? !!selected : undefined}>
       <svg className={s.wave} viewBox="0 0 100 36" preserveAspectRatio="none" aria-hidden="true">
         <path d="M0 14 C 20 4 40 24 60 12 C 75 4 88 8 100 14 L100 36 L0 36 Z" fill={wave === 'mint' ? '#5ED3C2' : '#F27BAE'} />
       </svg>

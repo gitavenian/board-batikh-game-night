@@ -8,7 +8,8 @@ import { PauseBanner, useOnce, type Emit } from '@/components/game/PhoneGame';
 import { TimerChip } from '@/components/game/Timer';
 import type { GameScreenView, PlayerEngine } from '@/components/game/types';
 import { Avatar } from '@/components/shell/Avatar';
-import { HerdBackdrop, PinkCow, QuestionCard } from './HerdArt';
+import { photoSrc } from '@/lib/photo';
+import { PinkCow, QuestionCard } from './HerdArt';
 import type { HerdPlayerView, HerdSetupView } from './types';
 import s from './herd.module.css';
 
@@ -31,7 +32,7 @@ export function HerdPhone({ view, receivedAt, emit }: { view: GameScreenView<Pla
   const send = (event: string, body: Record<string, unknown> = {}) => emit(event, { ...body, phaseId });
 
   let body: React.ReactNode;
-  if (finished) body = <PhoneEnd g={g} players={players} me={me} score={view.you?.score ?? 0} finished={finished} emit={emit} />;
+  if (finished) body = <PhoneEnd g={g} players={players} me={me} score={view.you?.score ?? 0} finished={finished} stickerUrl={(view.game as { stickerUrl?: string | null }).stickerUrl ?? null} emit={emit} />;
   else if (g.stage === 'intro') body = <Intro g={g} players={players} canNext={engine.canNext} onBegin={() => send(GAME_EVENTS.next)} seq={view.seq} />;
   else if (g.stage === 'choosing') body = g.isReader ? <ReaderPick g={g} seq={view.seq} send={send} /> : <Waiting title={`${nameOf(players, g.reader)} is choosing a question…`} sub="Look at the screen" />;
   else if (g.stage === 'writing') body = g.isReader ? <ReaderWrite engine={engine} seq={view.seq} send={send} paused={paused} players={players} /> : <Waiting title={`${nameOf(players, g.reader)} is writing a question…`} sub="Get ready to answer" />;
@@ -42,7 +43,6 @@ export function HerdPhone({ view, receivedAt, emit }: { view: GameScreenView<Pla
 
   return (
     <div className={s.phone}>
-      <HerdBackdrop phone />
       <div className={s.phoneInner}>
         <PauseBanner view={view} receivedAt={receivedAt} onResume={() => emit(GAME_EVENTS.resume, {})} />
         {!finished && (g.stage === 'answering' || g.stage === 'writing') ? (
@@ -413,42 +413,45 @@ function Board({ g, players, score, canNext, seq, onNext }: { g: HerdPlayerView;
   );
 }
 
-function PhoneEnd({ g, players, me, score, finished, emit }: { g: HerdPlayerView; players: PublicPlayer[]; me: string; score: number; finished: { winners: string[]; cancelled: boolean }; emit: Emit }) {
-  const won = finished.winners.includes(me);
+function PhoneEnd({ g, players, me, score, finished, stickerUrl, emit }: { g: HerdPlayerView; players: PublicPlayer[]; me: string; score: number; finished: { winners: string[]; cancelled: boolean }; stickerUrl: string | null; emit: Emit }) {
+  const won = finished.winners.includes(me) && !finished.cancelled;
   const p = players.find((x) => x.id === me);
+  const sticker = photoSrc(stickerUrl);
   return (
     <>
-      <div className={s.result}>
-        {p ? (
-          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}>
-            <Avatar name={p.name} color={p.color} photoUrl={p.photoUrl} size={84} outline={4} />
-          </div>
-        ) : null}
-        <div className={s.resultBig} style={{ fontSize: 40 }}>
-          {finished.cancelled ? 'Game cancelled' : won ? 'You won!' : 'Game over'}
-        </div>
-        <b>
-          {score} {score === 1 ? 'cow' : 'cows'}
-          {g.hasCow ? ' · ended with the pink cow' : ''}
-          {won ? ' · the sticker is yours' : ''}
-        </b>
-        {!won && !finished.cancelled && finished.winners.length ? <p className={s.phoneSub}>{finished.winners.map((id) => nameOf(players, id)).join(' & ')} won</p> : null}
-      </div>
+      {p ? (
+        <span className={s.endAvatar}>
+          <Avatar name={p.name} color={p.color} photoUrl={p.photoUrl} size={116} outline={5} />
+          {/* eslint-disable-next-line @next/next/no-img-element -- signed, short-lived API image */}
+          {won && sticker ? <img className={s.endSticker} src={sticker} alt="Herd Mentality sticker" /> : null}
+        </span>
+      ) : null}
+      {won ? <p className={s.endWon}>You won</p> : null}
+      <h1 className={s.title} style={{ margin: 0, textAlign: 'center', fontSize: 30 }}>
+        {finished.cancelled ? 'Game cancelled' : won ? 'Herd Mentality' : 'Game over'}
+      </h1>
+      <p className={s.endSub}>
+        {score} {score === 1 ? 'cow' : 'cows'}
+        {g.hasCow ? ' · ended with the pink cow' : ''}
+        {won ? ' · the sticker is yours' : ''}
+      </p>
+      {!won && !finished.cancelled && finished.winners.length ? <p className={s.endSub}>{finished.winners.map((id) => nameOf(players, id)).join(' & ')} won</p> : null}
       <div className={s.title} style={{ fontSize: 16 }}>
         Your herd moments
       </div>
       {g.moments.length ? (
-        <ul className={s.moments}>
-          {g.moments.map((m) => (
-            <li key={m.round}>
-              <span dir="auto">{m.question}</span>
-              <br />
-              <b dir="auto">{m.answer}</b> · with {m.others} {m.others === 1 ? 'other' : 'others'} · +{m.points}
-            </li>
+        <div className={s.endMoments}>
+          {g.moments.map((m, i) => (
+            <div key={m.id ?? `${m.round}-${i}`} className={s.endMoment}>
+              <span dir={m.dir ?? 'auto'}>{m.question}</span>
+              <span className={s.wonA}>
+                <b dir="auto">{m.answer}</b> with {m.others} {m.others === 1 ? 'other' : 'others'}
+              </span>
+            </div>
           ))}
-        </ul>
+        </div>
       ) : (
-        <p className={s.phoneSub}>No herd moments this time</p>
+        <p className={s.endEmpty}>No herd moments this time</p>
       )}
       <Dock>
         <button type="button" className={s.btnMint} onClick={() => emit(GAME_EVENTS.backToMenu, {})}>
@@ -459,8 +462,7 @@ function PhoneEnd({ g, players, me, score, finished, emit }: { g: HerdPlayerView
   );
 }
 
-/** Phone · Herd setup (Herd-Phone-Setup): the setup owner's controls; others see Herd-Phone-SetupWait. */
-export function HerdSetupPhone({ setup, isOwner, ownerName, canStartNow, emit }: { setup: HerdSetupView; isOwner: boolean; ownerName: string; canStartNow: boolean; emit: Emit }) {
+export function HerdSetupPhone({ setup, isOwner, ownerName, canStartNow, emit, players = [] }: { setup: HerdSetupView; isOwner: boolean; ownerName: string; canStartNow: boolean; emit: Emit; players?: PublicPlayer[] }) {
   const st = setup.settings as Record<string, unknown>;
   const [starting, setStarting] = useState(false);
   // last value this phone sent per setting: rapid taps step from it, not from a view that has not caught up yet
@@ -473,9 +475,13 @@ export function HerdSetupPhone({ setup, isOwner, ownerName, canStartNow, emit }:
   if (!isOwner)
     return (
       <div className={s.phone}>
-        <HerdBackdrop phone />
-        <div className={s.phoneInner}>
+          <div className={s.phoneInner}>
           <Waiting title="Herd Mentality" sub={`${ownerName} is setting up · look at the screen`} />
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'center' }}>
+            {players.map((p) => (
+              <Avatar key={p.id} name={p.name} color={p.color} photoUrl={p.photoUrl} size={50} outline={3} muted={!p.connected} />
+            ))}
+          </div>
         </div>
       </div>
     );
@@ -524,7 +530,6 @@ export function HerdSetupPhone({ setup, isOwner, ownerName, canStartNow, emit }:
   const LANG: Record<string, string> = { en: 'English', ar: 'Arabic', hy: 'Armenian' };
   return (
     <div className={s.phone}>
-      <HerdBackdrop phone />
       <div className={s.phoneInner}>
         <h2 className={s.title} style={{ margin: 0, textAlign: 'center', fontSize: 24 }}>
           Herd Mentality

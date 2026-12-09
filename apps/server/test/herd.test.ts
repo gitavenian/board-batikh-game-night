@@ -76,8 +76,8 @@ describe('Herd module in the shared engine', () => {
     now += ms;
     return run(live, { kind: 'system' }, { type: 'tick' });
   };
-  /** Next → the shared 3…2…1 → the phase changes. */
-  const next = (live: LiveGame<HerdState>, who: string) => tick(run(live, pl(who), { type: 'next' }));
+  /** Next → the phase changes immediately (owner 2026-12-09: no 3…2…1 for manual Next). */
+  const next = (live: LiveGame<HerdState>, who: string) => run(live, pl(who), { type: 'next' });
   const start = (settings: Record<string, unknown> = {}, admin: string[] = ['p3']) =>
     createLiveGame(herdGame, { players: P, joinOrder: P, starter: 'p1', settings: { scoring: 'classic', target: 3, answerSeconds: 30, writeSeconds: 60, options: 4, pinkCow: true, showExample: true, ...settings }, adminPlayers: admin }, deps());
   const toAnswering = (live: LiveGame<HerdState>) => {
@@ -215,8 +215,6 @@ describe('Herd module in the shared engine', () => {
     const tiny = snap([q(1)]);
     let ex = createLiveGame(herdGame, { players: P, joinOrder: P, starter: 'p1', settings: { options: 4 } }, deps(tiny));
     ex = dispatch(herdGame, ex, pl('p1'), { type: 'next' }, deps(tiny)).live as LiveGame<HerdState>;
-    now += 3100;
-    ex = dispatch(herdGame, ex, { kind: 'system' }, { type: 'tick' }, deps(tiny)).live as LiveGame<HerdState>;
     expect(ex.state.offers.length).toBe(1); // fewer options when fewer are eligible
     ex = dispatch(herdGame, ex, pl('p1'), { type: 'gameAction', action: { type: 'pick', drawId: ex.state.offers[0] } }, deps(tiny)).live as LiveGame<HerdState>;
     for (const p of P) ex = dispatch(herdGame, ex, pl(p), { type: 'submit', payload: 'same' }, deps(tiny)).live as LiveGame<HerdState>;
@@ -224,11 +222,7 @@ describe('Herd module in the shared engine', () => {
     ex = dispatch(herdGame, ex, { kind: 'system' }, { type: 'tick' }, deps(tiny)).live as LiveGame<HerdState>;
     ex = dispatch(herdGame, ex, pl('p1'), { type: 'gameAction', action: { type: 'done', rev: 0 } }, deps(tiny)).live as LiveGame<HerdState>;
     ex = dispatch(herdGame, ex, pl('p1'), { type: 'next' }, deps(tiny)).live as LiveGame<HerdState>;
-    now += 3100;
-    ex = dispatch(herdGame, ex, { kind: 'system' }, { type: 'tick' }, deps(tiny)).live as LiveGame<HerdState>;
     ex = dispatch(herdGame, ex, pl('p1'), { type: 'next' }, deps(tiny)).live as LiveGame<HerdState>;
-    now += 3100;
-    ex = dispatch(herdGame, ex, { kind: 'system' }, { type: 'tick' }, deps(tiny)).live as LiveGame<HerdState>;
     expect(ex.state.exhausted).toBe(true);
     expect(ex.paused?.reason).toBe('contentExhausted');
   });
@@ -278,5 +272,44 @@ describe('Herd module in the shared engine', () => {
     expect(live.paused).toBeNull();
     live = run(live, pl("p1"), { type: "submit", payload: "x" });
     expect(live.state.stage).toBe("answering");
+  });
+
+  // Owner bug report 2026-12-09: same reader twice after Skip round + duplicate round key on the phone.
+  const playRound = (live: LiveGame<HerdState>) => {
+    live = toAnswering(live);
+    live = answerAll(live, { p1: 'cake', p2: 'cake', p3: 'cake', p4: 'pie' });
+    return run(live, pl(mergeController(live.state)), { type: 'gameAction', action: { type: 'done', rev: live.state.mergeRev } });
+  };
+  it('skip during the reveal discards the round: no points, no winning moment, same reader, fresh options', () => {
+    let live = playRound(start({ target: 10 }));
+    expect(live.state.stage).toBe('reveal');
+    live = run(live, HOST, { type: 'skipRound' });
+    expect(live.state.stage).toBe('choosing');
+    expect(live.state.reader).toBe('p1');
+    expect(Object.values(live.scores).every((v) => v === 0)).toBe(true);
+    expect(Object.values(live.state.moments).flat()).toHaveLength(0);
+  });
+  it('a completed round is never replayed: skip on the scoreboard moves on to the next reader exactly once', () => {
+    let live = playRound(start({ target: 10 }));
+    const phase = live.phaseId;
+    live = run(live, pl('p1'), { type: 'next', phaseId: phase }); // reveal → scoreboard (points + moments)
+    expect(live.state.stage).toBe('scoreboard');
+    expect(dispatch(herdGame, live, pl('p1'), { type: 'next', phaseId: phase }, deps()).ok).toBe(false); // repeated tap
+    expect(live.scores.p2).toBe(1);
+    live = run(live, HOST, { type: 'skipRound' });
+    expect(live.state.reader).toBe('p2');
+    expect(live.state.round).toBe(2);
+    expect(live.scores.p2).toBe(1);
+    // round 2 completes: moments have one entry per completed round, unique ids
+    live = playRound(live);
+    live = run(live, pl('p2'), { type: 'next' });
+    const ids = live.state.moments.p2!.map((m) => m.id);
+    expect(ids).toEqual(['r1', 'r2']);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(live.state.moments.p2![0]!.question).toContain('Synthetic herd question');
+    // restart (JSON round-trip) keeps exactly the same results
+    const restored = JSON.parse(JSON.stringify(live)) as LiveGame<HerdState>;
+    expect(restored.state.moments).toEqual(live.state.moments);
+    expect(restored.scores).toEqual(live.scores);
   });
 });

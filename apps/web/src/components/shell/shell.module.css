@@ -85,7 +85,7 @@
   color: var(--bb-cream);
   -webkit-text-stroke: 8px var(--bb-outline);
   paint-order: stroke fill;
-  text-shadow: 0 5px 0 var(--bb-red);
+  text-shadow: 0 1px 0 var(--bb-red);
 }
 .brandCompact .logo {
   width: 160px;
@@ -94,7 +94,7 @@
 .brandCompact .title {
   font-size: 96px;
   -webkit-text-stroke: 6px var(--bb-outline);
-  text-shadow: 0 4px 0 var(--bb-red);
+  text-shadow: 0 1px 0 var(--bb-red);
 }
 
 /* ---------- shape B: hand-cut button ---------- */

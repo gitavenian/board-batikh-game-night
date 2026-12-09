@@ -6,18 +6,52 @@ import { useTimerLeft } from '@/components/game/Timer';
 import { formatClock } from '@/components/game/useServerClock';
 import { Avatar } from '@/components/shell/Avatar';
 import { photoSrc } from '@/lib/photo';
-import { CardBack, CowFace, HerdBackdrop, PinkCow, QuestionCard } from './HerdArt';
+import { CardBack, CowFace, PinkCow, QuestionCard } from './HerdArt';
 import type { HerdProjectorView, HerdSetupView } from './types';
 import s from './herd.module.css';
 
 const byId = (players: PublicPlayer[]) => new Map(players.map((p) => [p.id, p]));
 const nameOf = (players: PublicPlayer[], id: string | null | undefined) => (id ? (players.find((p) => p.id === id)?.name ?? 'Someone') : '');
 
-/** Seats on an ellipse around the question card, starting at the top, clockwise. */
-function seats(n: number, cy = 500, rx = 640, ry = 360): { x: number; y: number }[] {
+/** Seat block size (avatar + name + answer bubble, max 2 lines) and the clearance kept from the card. */
+export const SEAT_W = 280;
+export const SEAT_H = 190;
+const GAP = 24;
+
+/** Question-card width for the circle: smaller with more players (owner 2026-12-09: 9 players must fit). */
+export function ringCardWidth(n: number): number {
+  return n >= 8 ? 500 : n >= 6 ? 540 : 600;
+}
+
+/**
+ * Seats around the question card (owner correction 2026-12-09: no avatar, name or answer may touch the
+ * card, for any number of players up to nine). Seat centres are spread evenly along a rectangle drawn
+ * around the card at a distance of half a seat + a gap, starting at the top centre, clockwise — so every
+ * seat block stays completely outside the card. Pure; exported for the layout test.
+ */
+export function seats(n: number, cy = 500, cardW = 600): { x: number; y: number }[] {
+  const cardH = (cardW * 5) / 7;
+  const hw = cardW / 2 + SEAT_W / 2 + GAP;
+  const hh = cardH / 2 + SEAT_H / 2 + GAP;
+  const per = 4 * hw + 4 * hh;
   return Array.from({ length: n }, (_, i) => {
-    const a = -Math.PI / 2 + (2 * Math.PI * i) / Math.max(n, 1);
-    return { x: 960 + rx * Math.cos(a), y: cy + ry * Math.sin(a) };
+    let t = (per * i) / Math.max(n, 1);
+    // walk the rectangle clockwise from the top centre
+    const legs: [number, (d: number) => { x: number; y: number }][] = [
+      [hw, (d) => ({ x: d, y: -hh })],
+      [2 * hh, (d) => ({ x: hw, y: -hh + d })],
+      [2 * hw, (d) => ({ x: hw - d, y: hh })],
+      [2 * hh, (d) => ({ x: -hw, y: hh - d })],
+      [hw, (d) => ({ x: -hw + d, y: -hh })],
+    ];
+    for (const [len, at] of legs) {
+      if (t <= len) {
+        const p = at(t);
+        return { x: 960 + p.x, y: cy + p.y };
+      }
+      t -= len;
+    }
+    return { x: 960, y: cy - hh };
   });
 }
 
@@ -83,14 +117,15 @@ export function HerdProjector({ view, players, engine, timer, receivedAt, sticke
       </div>
     );
   } else if (view.stage === 'answering') {
-    const pos = seats(inGame.length);
+    const cardW = ringCardWidth(inGame.length);
+    const pos = seats(inGame.length, 520, cardW);
     const locked = engine.submitted.filter((id) => view.players.includes(id)).length;
     body = (
       <>
         <TimerPill timer={timer} receivedAt={receivedAt} />
         <div className={s.tag}>Reader: {reader}</div>
-        <div className={s.center} style={{ top: 500 }}>
-          <QuestionCard label={`Question ${view.round}`} text={view.question?.text ?? ''} dir={view.question?.dir} />
+        <div className={s.center} style={{ top: 520 }}>
+          <QuestionCard label={`Question ${view.round}`} text={view.question?.text ?? ''} dir={view.question?.dir} style={{ width: cardW }} />
         </div>
         {inGame.map((p, i) => (
           <Seat key={p.id} p={p} pos={pos[i]!} submitted={engine.submitted.includes(p.id)} editing={engine.editing.includes(p.id)} cow={view.cow === p.id} />
@@ -101,14 +136,15 @@ export function HerdProjector({ view, players, engine, timer, receivedAt, sticke
       </>
     );
   } else if (view.stage === 'merging') {
-    const pos = seats(inGame.length, 505, 650, 305);
+    const cardW = ringCardWidth(inGame.length);
+    const pos = seats(inGame.length, 520, cardW);
     const groupOf = new Map<string, { id: string; n: number; index: number }>();
     view.groups.forEach((g, gi) => g.members.forEach((m) => groupOf.set(m, { id: g.id, n: g.members.length, index: gi + 1 })));
     body = (
       <>
         <div className={`${s.title} ${s.mergeTitle}`}>Same answer? Decide out loud</div>
-        <div className={s.center} style={{ top: 470 }}>
-          <QuestionCard text={view.question?.text ?? ''} dir={view.question?.dir} wave="pink" />
+        <div className={s.center} style={{ top: 520 }}>
+          <QuestionCard text={view.question?.text ?? ''} dir={view.question?.dir} wave="pink" style={{ width: cardW }} />
         </div>
         {inGame.map((p, i) => {
           const a = view.answers.find((x) => x.playerId === p.id);
@@ -137,7 +173,6 @@ export function HerdProjector({ view, players, engine, timer, receivedAt, sticke
 
   return (
     <div className={s.root}>
-      <HerdBackdrop />
       <div className={s.layer} key={`${view.stage}:${view.round}:${engine.finished ? 'end' : ''}`}>
         {body}
       </div>
@@ -290,9 +325,21 @@ function Winner({ view, players, finished, stickerUrl }: { view: HerdProjectorVi
   const headline = finished.cancelled ? 'Game cancelled' : w.length ? `${w.map((p) => p.name).join(' & ')} ${w.length > 1 ? 'lead' : 'leads'} the herd!` : 'Game over';
   const sticker = photoSrc(stickerUrl);
   const order = [...view.players].sort((a, b) => (scores[b] ?? 0) - (scores[a] ?? 0));
+  // owner 2026-12-09: the actual question cards the winner won, with their winning answers
+  const won = finished.cancelled ? [] : w.flatMap((p) => view.moments?.[p.id] ?? []);
+  const shown = won.slice(-5);
   return (
     <>
-      <h1 className={`${s.title} ${s.winnerName}`} style={{ fontSize: Math.min(76, Math.floor(1700 / (headline.length * 0.82))) }}>
+      {!finished.cancelled && w[0] ? (
+        <div className={s.winnerAvatar}>
+          <span className={s.avatarWrap} style={{ display: 'inline-block' }}>
+            <Avatar name={w[0].name} color={w[0].color} photoUrl={w[0].photoUrl} size={240} outline={10} />
+            {/* eslint-disable-next-line @next/next/no-img-element -- signed, short-lived API image */}
+            {sticker ? <img className={s.winnerSticker} src={sticker} alt="Herd Mentality sticker" /> : null}
+          </span>
+        </div>
+      ) : null}
+      <h1 className={`${s.title} ${s.winnerName}`} style={{ fontSize: Math.min(84, Math.floor(1700 / (headline.length * 0.82))), top: finished.cancelled ? 260 : undefined }}>
         {headline}
       </h1>
       {!finished.cancelled && w[0] ? (
@@ -300,19 +347,31 @@ function Winner({ view, players, finished, stickerUrl }: { view: HerdProjectorVi
           {scores[w[0].id] ?? 0} cows · {view.cow === w[0].id ? 'with the pink cow' : 'no pink cow'}
         </div>
       ) : null}
-      {!finished.cancelled && w[0] ? (
-        <div className={s.winnerAvatar}>
-          <span className={s.avatarWrap} style={{ display: 'inline-block' }}>
-            <Avatar name={w[0].name} color={w[0].color} photoUrl={w[0].photoUrl} size={320} outline={10} />
-            {/* eslint-disable-next-line @next/next/no-img-element -- signed, short-lived API image */}
-            {sticker ? <img className={s.winnerSticker} src={sticker} alt="Herd Mentality sticker" /> : null}
-          </span>
+      {shown.length ? (
+        <div className={s.wonRow}>
+          {won.length > shown.length ? <span className={s.wonMore}>+{won.length - shown.length} more</span> : null}
+          {shown.map((m, i) => (
+            <div key={m.id ?? `${m.round}-${i}`} className={s.wonCard} style={{ animationDelay: `${1800 + i * 80}ms` }}>
+              <span className={s.wonQ} dir={m.dir ?? 'auto'}>
+                {m.question}
+              </span>
+              <span className={s.wonA}>
+                <b dir="auto">{m.answer}</b> with {m.others} {m.others === 1 ? 'other' : 'others'}
+              </span>
+            </div>
+          ))}
         </div>
       ) : null}
       {view.settings.pinkCow ? (
-        <div className={s.pen} style={finished.cancelled ? { left: 750 } : undefined}>
-          <div className={s.fence} />
-          <PinkCow width={220} className={s.penCow} />
+        // the pen: pickets behind, the pink cow standing ON the green ground in front of them (Herd-Winner board)
+        <div className={s.pen} aria-hidden="true">
+          <div className={s.pickets}>
+            {Array.from({ length: 16 }, (_, i) => (
+              <span key={i} className={s.picket} />
+            ))}
+          </div>
+          <div className={s.ground} />
+          <PinkCow width={150} className={s.penCow} />
         </div>
       ) : null}
       <div className={s.strip}>
@@ -321,7 +380,7 @@ function Winner({ view, players, finished, stickerUrl }: { view: HerdProjectorVi
           return p ? (
             <span key={id} className={s.stripItem}>
               <Avatar name={p.name} color={p.color} photoUrl={p.photoUrl} size={44} outline={3} />
-              {p.name} · {scores[id] ?? 0}
+              {scores[id] ?? 0}
               {view.cow === id ? <PinkCow width={46} /> : null}
             </span>
           ) : null;
@@ -351,7 +410,6 @@ export function HerdSetupProjector({ setup, players }: { setup: HerdSetupView; p
   const connected = players.filter((p) => p.connected).length;
   return (
     <div className={s.root}>
-      <HerdBackdrop />
       <div className={s.layer}>
         <h1 className={`${s.title} ${s.setupTitle}`}>
           Herd
@@ -360,7 +418,14 @@ export function HerdSetupProjector({ setup, players }: { setup: HerdSetupView; p
         </h1>
         <div className={s.setupBy}>
           {nameOf(players, setup.owner)} is setting up…
-          <div style={{ fontSize: 26, color: '#555', marginTop: 8 }}>{connected} connected</div>
+          <div style={{ fontSize: 26, color: '#555', marginTop: 8 }}>
+            Playing · {connected} / {players.length} connected
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 14, maxWidth: 620 }}>
+            {players.map((p) => (
+              <Avatar key={p.id} name={p.name} color={p.color} photoUrl={p.photoUrl} size={58} outline={4} muted={!p.connected} />
+            ))}
+          </div>
         </div>
         <div className={s.setupPanel}>
           {rows.map(([key, label, value]) => (
