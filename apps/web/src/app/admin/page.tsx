@@ -1,11 +1,6 @@
-import { ConnectionBadge } from '@/components/shared/ConnectionBadge';
+import { AdminApp } from '@/components/admin/AdminApp';
 
+/** /admin — laptop-only content and history management (host sign-in; proxy 404s it off the laptop). */
 export default function Page() {
-  return (
-    <main>
-      <h1>Admin (laptop)</h1>
-      <p>Foundation placeholder — screens come later.</p>
-      <ConnectionBadge />
-    </main>
-  );
+  return <AdminApp />;
 }

@@ -37,6 +37,8 @@
     "db:backup:real": "node scripts/run-with-data-set.mjs real pnpm --filter @board-batikh/server db:backup",
     "seen:admin": "pnpm --filter @board-batikh/server seen:admin",
     "seen:admin:real": "node scripts/run-with-data-set.mjs real pnpm --filter @board-batikh/server seen:admin",
+    "translations": "pnpm --filter @board-batikh/server translations",
+    "translations:real": "node scripts/run-with-data-set.mjs real pnpm --filter @board-batikh/server translations",
     "import:restrictions": "pnpm --filter @board-batikh/server import:restrictions",
     "import:restrictions:real": "node scripts/run-with-data-set.mjs real pnpm --filter @board-batikh/server import:restrictions"
   },

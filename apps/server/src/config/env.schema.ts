@@ -40,6 +40,8 @@ const baseSchema = z.object({
    */
   BB_SYNTHETIC_GAMES: z.enum(['0', '1']).default('0'),
   /** End-of-night "Tonight's winners" timeline: games per page (owner default 6, 2026-12-09). */
+  /** /admin verified backups (2026-12-09): folder OUTSIDE the repo. Unset → <repo parent>/_backups. */
+  ADMIN_BACKUP_ROOT: z.string().trim().optional(),
   END_NIGHT_GAMES_PER_PAGE: z.coerce.number().int().min(1).max(12).default(6),
   /**
    * Host/admin sign-in (decided 2026-12-08): salted scrypt hash of the passphrase, made with

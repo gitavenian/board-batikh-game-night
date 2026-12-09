@@ -1,0 +1,192 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { api } from '@/lib/admin-api';
+import type { Overview } from './AdminApp';
+import { Avatar, Counts, errText, SafeOperation } from './ui';
+import s from './admin.module.css';
+
+interface HistoryOverview {
+  totals: { fishyQuestions: number; eayQuestions: number };
+  nightOpen: boolean;
+  protectedPlayer: string | null;
+  protectedProblem: string | null;
+  players: { id: string; name: string; color: string; photoUrl: string | null; isAdmin: boolean; active: boolean; seen: number; asked: number }[];
+}
+type Op = { kind: 'player'; id: string; name: string; what: 'seen' | 'asked' } | { kind: 'others' } | { kind: 'markKnown' } | { kind: 'full' } | null;
+
+function Bar({ value, max, color }: { value: number; max: number; color: string }) {
+  return (
+    <div className={s.bar} role="progressbar" aria-valuemin={0} aria-valuemax={max} aria-valuenow={value}>
+      <div className={s.barFill} style={{ width: `${max ? Math.min(100, (value / max) * 100) : 0}%`, background: color }} />
+    </div>
+  );
+}
+
+/**
+ * Seen & asked (boards screens/admin/Seen; safeguards 2026-12-08, owner 2026-12-09): per-player
+ * resets (never the admin player's Seen), reset others' Seen, mark-known for the admin player, and
+ * the approved full gameplay reset. Each: preview → verified backup → typed confirmation → verify.
+ */
+export function HistoryPage({ overview }: { overview: Overview | null }) {
+  const [data, setData] = useState<HistoryOverview | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [op, setOp] = useState<Op>(null);
+  const load = useCallback(() => {
+    api
+      .get<HistoryOverview>('/admin/history')
+      .then(setData)
+      .catch((e) => setError(errText(e)));
+  }, []);
+  useEffect(load, [load]);
+  const admin = data?.players.find((p) => p.id === data.protectedPlayer);
+  const blocked = data?.nightOpen ? 'A night is open — end it before changing history.' : null;
+
+  return (
+    <>
+      <header className={s.head}>
+        <div>
+          <h1 className={s.title}>Seen &amp; asked</h1>
+          <p className={s.sub}>Sounds Fishy questions a player has seen · Enough About You questions asked about them · kept across nights</p>
+        </div>
+        <div className={s.actions}>
+          <button type="button" className={s.btn} disabled={!!blocked || !admin} onClick={() => setOp({ kind: 'markKnown' })}>
+            Mark all known for {admin?.name ?? 'admin player'}
+          </button>
+          <button type="button" className={s.btnDanger} disabled={!!blocked || !admin} onClick={() => setOp({ kind: 'others' })}>
+            Reset others&apos; Seen
+          </button>
+          <button type="button" className={s.btnDanger} disabled={!!blocked || !admin} onClick={() => setOp({ kind: 'full' })}>
+            Full gameplay reset…
+          </button>
+        </div>
+      </header>
+      {blocked ? <p className={s.warn}>{blocked}</p> : null}
+      {data && !admin ? <p className={s.warn}>{data.protectedProblem === 'multipleAdminPlayers' ? 'More than one admin player is set — fix that on the Players page.' : 'No admin player is set — protected operations stay unavailable until one is chosen on the Players page.'}</p> : null}
+      {error ? <p className={s.error}>{error}</p> : null}
+      <div className={`${s.panel} ${s.tableWrap}`}>
+        <table className={s.table}>
+          <thead>
+            <tr>
+              <th>Player</th>
+              <th colSpan={2}>Sounds Fishy seen</th>
+              <th colSpan={2}>Enough About You asked</th>
+              <th>
+                <span className={s.sr}>Reset</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {(data?.players ?? []).map((p) => (
+              <tr key={p.id} className={p.active ? '' : s.rowOff}>
+                <td>
+                  <div className={s.who}>
+                    <Avatar name={p.name} color={p.color} photoUrl={p.photoUrl} size={36} />
+                    <b>{p.name}</b>
+                    {p.isAdmin ? <span className={s.pillGold}>admin · Seen protected</span> : null}
+                  </div>
+                </td>
+                <td style={{ whiteSpace: 'nowrap' }}>
+                  {p.seen} of {data?.totals.fishyQuestions}
+                </td>
+                <td style={{ width: '18%' }}>
+                  <Bar value={p.seen} max={data?.totals.fishyQuestions ?? 0} color="#3BA1C8" />
+                </td>
+                <td style={{ whiteSpace: 'nowrap' }}>
+                  {p.asked} of {data?.totals.eayQuestions}
+                </td>
+                <td style={{ width: '18%' }}>
+                  <Bar value={p.asked} max={data?.totals.eayQuestions ?? 0} color="#D24444" />
+                </td>
+                <td style={{ whiteSpace: 'nowrap' }}>
+                  <button type="button" className={`${s.btn} ${s.btnSmall}`} disabled={!!blocked || p.isAdmin || !p.seen} title={p.isAdmin ? "The admin player's Seen is protected" : undefined} onClick={() => setOp({ kind: 'player', id: p.id, name: p.name, what: 'seen' })}>
+                    Reset seen
+                  </button>{' '}
+                  <button type="button" className={`${s.btn} ${s.btnSmall}`} disabled={!!blocked || !p.asked} onClick={() => setOp({ kind: 'player', id: p.id, name: p.name, what: 'asked' })}>
+                    Reset asked
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className={s.hint} style={{ marginTop: 14 }}>
+        Test nights: Asked is kept; Seen is kept only for the admin player. Only the question the Guesser picked is marked seen.
+        {overview?.database.kind === 'real' ? ' You are on the real database — every operation here asks for a backup first.' : ''}
+      </p>
+
+      <SafeOperation
+        open={op?.kind === 'player'}
+        title={op?.kind === 'player' ? `Reset ${op.name}'s ${op.what === 'seen' ? 'Sounds Fishy Seen' : 'Enough About You Asked'}?` : ''}
+        purpose="reset-player-history"
+        loadPreview={() => (op?.kind === 'player' ? api.get(`/admin/history/player/${op.id}/${op.what}/preview`) : Promise.reject(new Error('no op')))}
+        renderPreview={(p: { remove: number }) => <Counts items={[['records removed', p.remove]]} />}
+        actionLabel="Reset"
+        apply={(p, ctx) => (op?.kind === 'player' ? api.post(`/admin/history/player/${op.id}/${op.what}/reset`, { fingerprint: p.fingerprint, backupId: ctx.backupId, confirmDatabase: ctx.confirmDatabase }) : Promise.reject(new Error('no op')))}
+        renderResult={(r: { removed: number }) => <p>{r.removed} record(s) removed.</p>}
+        onClose={() => setOp(null)}
+        onDone={load}
+      />
+      <SafeOperation
+        open={op?.kind === 'others'}
+        title="Reset every other player's Sounds Fishy Seen?"
+        purpose="reset-seen-others"
+        loadPreview={() => api.get('/admin/history/seen-others/preview')}
+        renderPreview={(p: { keep: number; remove: number; affectedPlayers: number }) => (
+          <>
+            <p>{admin?.name ?? 'The admin player'}&apos;s Seen is kept. Asked and everything else stay.</p>
+            <Counts items={[['removed', p.remove], ['players affected', p.affectedPlayers], ['admin Seen kept', p.keep]]} />
+          </>
+        )}
+        actionLabel="Reset others' Seen"
+        apply={(p: { fingerprint: string; protectedPlayer?: string }, ctx) => api.post('/admin/history/seen-others/reset', { fingerprint: p.fingerprint, expectedProtectedPlayer: p.protectedPlayer, backupId: ctx.backupId, confirmDatabase: ctx.confirmDatabase })}
+        renderResult={(r: { removed: number; kept: number }) => <Counts items={[['removed', r.removed], ['kept', r.kept]]} />}
+        onClose={() => setOp(null)}
+        onDone={load}
+      />
+      <SafeOperation
+        open={op?.kind === 'markKnown'}
+        title={`Mark Sounds Fishy questions as known by ${admin?.name ?? 'the admin player'}?`}
+        purpose="mark-known"
+        needsBackup={false}
+        loadPreview={() => api.get('/admin/history/mark-known/preview')}
+        renderPreview={(p: { questions: number; toAdd: number }) => (
+          <>
+            <p>Additive only — nothing is removed.</p>
+            <Counts items={[['questions', p.questions], ['will be marked', p.toAdd]]} />
+          </>
+        )}
+        actionLabel="Mark known"
+        apply={(p: { fingerprint: string; protectedPlayer?: string }, ctx) => api.post('/admin/history/mark-known/apply', { fingerprint: p.fingerprint, expectedProtectedPlayer: p.protectedPlayer, confirmDatabase: ctx.confirmDatabase })}
+        renderResult={(r: { added: number }) => <p>{r.added} question(s) marked.</p>}
+        onClose={() => setOp(null)}
+        onDone={load}
+      />
+      <SafeOperation
+        open={op?.kind === 'full'}
+        title="Full gameplay reset"
+        purpose="full-gameplay-reset"
+        confirmPhrase="RESET GAMEPLAY"
+        loadPreview={() => api.get('/admin/history/full-reset/preview')}
+        renderPreview={(p: { clears: Record<string, number>; keeps: Record<string, number> }) => (
+          <>
+            <p>
+              <b>Clears</b> all night history (results, wins, earned stickers), live state, phone sessions, Asked, repetition history and every Seen record except the admin player&apos;s:
+            </p>
+            <Counts items={[['nights', p.clears.nights ?? 0], ['Seen removed', p.clears.seensRemoved ?? 0], ['Asked', p.clears.askeds ?? 0], ['playthroughs', p.clears.playthroughs ?? 0], ['cards shown', p.clears.cardshowns ?? 0], ['name history', p.clears.cardnamehistories ?? 0], ['phone sessions', p.clears.devicesessions ?? 0], ['live state', p.clears.livestates ?? 0]]} />
+            <p>
+              <b>Keeps</b> players, photos, games + stickers, settings, packs, cards and private restrictions:
+            </p>
+            <Counts items={[['admin Seen kept', p.keeps.adminSeen ?? 0], ['players', p.keeps.players ?? 0], ['cards', p.keeps.cards ?? 0], ['photos', p.keeps.photos ?? 0]]} />
+          </>
+        )}
+        actionLabel="Reset gameplay"
+        apply={(p, ctx) => api.post('/admin/history/full-reset/apply', { fingerprint: p.fingerprint, backupId: ctx.backupId, confirmDatabase: ctx.confirmDatabase, confirmPhrase: ctx.phrase })}
+        renderResult={(r: { removed: Record<string, number>; keptAdminSeen: number }) => <Counts items={[...Object.entries(r.removed), ['admin Seen kept', r.keptAdminSeen] as [string, number]]} />}
+        onClose={() => setOp(null)}
+        onDone={load}
+      />
+    </>
+  );
+}

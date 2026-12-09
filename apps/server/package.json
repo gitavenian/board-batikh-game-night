@@ -21,6 +21,7 @@
     "make:synthetic-workbook": "tsx --tsconfig tsconfig.json scripts/make-synthetic-workbook.ts",
     "db:backup": "tsx --tsconfig tsconfig.json scripts/db-backup.ts",
     "seen:admin": "tsx --tsconfig tsconfig.json scripts/seen-admin.ts",
+    "translations": "tsx --tsconfig tsconfig.json scripts/translations.ts",
     "import:restrictions": "tsx --tsconfig tsconfig.json scripts/import-restrictions.ts"
   },
   "dependencies": {
