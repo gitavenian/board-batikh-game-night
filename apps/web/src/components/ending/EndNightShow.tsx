@@ -1,6 +1,5 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import { Crown } from '@/components/game/Crown';
 import { Avatar } from '@/components/shell/Avatar';
 import { BlobBadge, WobblyPanel } from '@/components/shell/Shapes';
@@ -8,8 +7,6 @@ import { photoSrc } from '@/lib/photo';
 import type { NightSummary } from './types';
 import styles from './ending.module.css';
 
-const PER_PAGE = 6;
-const PAGE_MS = 7000;
 
 function Sticker({ url, size, alt }: { url: string | null; size: number; alt: string }) {
   const src = photoSrc(url);
@@ -20,19 +17,16 @@ function Sticker({ url, size, alt }: { url: string | null; size: number; alt: st
 /**
  * Projector · End of night (ux-ui.md; boards screens/endnight/EndNight-Summary.html + Champion.html):
  * step 1 "Tonight's winners" — the games in order as night-panel cards appearing one by one (pages of
- * six); step 2 the night champion(s) with the cartoon crown (ties crowned together), then "Thanks
+ * six by default, configurable on the server); Next ▶ only — no automatic advance (owner 2026-12-09); the
+ * step lives on the server, so every laptop tab shows the same page and a double press cannot skip one;
+ * step 2 the night champion(s) with the cartoon crown (ties crowned together), then "Thanks
  * for playing" stays. The laptop can skip ahead and, at the end, go back to Start night.
  */
-export function EndNightShow({ summary, onDone }: { summary: NightSummary; onDone: () => void }) {
-  const pages = Math.max(1, Math.ceil(summary.games.length / PER_PAGE));
-  const [step, setStep] = useState<{ kind: 'timeline'; page: number } | { kind: 'champion' }>(summary.games.length ? { kind: 'timeline', page: 0 } : { kind: 'champion' });
-  useEffect(() => {
-    if (step.kind !== 'timeline') return;
-    const t = setTimeout(() => setStep(step.page + 1 < pages ? { kind: 'timeline', page: step.page + 1 } : { kind: 'champion' }), PAGE_MS);
-    return () => clearTimeout(t);
-  }, [step, pages]);
+export function EndNightShow({ summary, onNext, onDone }: { summary: NightSummary; onNext: (at: number) => void; onDone: () => void }) {
+  const PER_PAGE = summary.perPage;
+  const step: { kind: 'timeline'; page: number } | { kind: 'champion' } = summary.step < summary.pages ? { kind: 'timeline', page: summary.step } : { kind: 'champion' };
   const date = new Date(summary.date).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
-  const next = () => setStep(step.kind === 'timeline' && step.page + 1 < pages ? { kind: 'timeline', page: step.page + 1 } : { kind: 'champion' });
+  const next = () => onNext(summary.step);
 
   return (
     <div className={styles.show}>

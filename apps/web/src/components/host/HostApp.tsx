@@ -223,7 +223,7 @@ export function HostApp() {
   return (
     <ProjectorStage background={<NightScene />}>
       {screen.kind === 'signIn' ? <HostSignIn key="signIn" onSubmit={signIn} /> : null}
-      {screen.kind === 'start' && summary && summaryDone !== summary.date ? <EndNightShow summary={summary} onDone={() => { setSummaryDone(summary.date); emit(HOST_EVENTS.dismissSummary, {}); }} /> : null}
+      {screen.kind === 'start' && summary && summaryDone !== summary.date ? <EndNightShow summary={summary} onNext={(at) => emit(HOST_EVENTS.summaryNext, { at })} onDone={() => { setSummaryDone(summary.date); emit(HOST_EVENTS.dismissSummary, {}); }} /> : null}
       {screen.kind === 'start' && !(summary && summaryDone !== summary.date) ? <StartNight key="start" busy={busy} error={startError} adminName={adminName} onStart={start} /> : null}
       {screen.kind === 'lobby' ? (
         <>
@@ -236,7 +236,7 @@ export function HostApp() {
           ) : null}
           {inGame || board ? null : lobby.menuOpen ? (
             <>
-              <Menu key="menu" lobby={lobby} onSettings={() => openSettings()} />
+              <Menu key="menu" lobby={lobby} joinUrl={joinUrl} onSettings={() => openSettings()} />
               <ApprovalBar pending={pending} busy={approving} onApprove={(id) => decide(id, true)} onReject={(id) => decide(id, false)} />
             </>
           ) : (

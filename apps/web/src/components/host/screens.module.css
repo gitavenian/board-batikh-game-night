@@ -289,3 +289,100 @@
     animation: none;
   }
 }
+
+/* Late joiners: small QR button on the menu + large QR overlay (owner 2026-12-09) */
+.qrButton {
+  width: 64px;
+  height: 64px;
+  border: 4px solid var(--bb-outline);
+  border-radius: 14px;
+  background: #f4f7ff;
+  box-shadow: 0 8px 0 var(--bb-outline);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(1.5deg);
+}
+.qrButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.qrButton:focus-visible,
+.joinQrClose:focus-visible {
+  outline: 4px solid var(--bb-gold);
+  outline-offset: 4px;
+}
+.joinQrBox {
+  position: absolute;
+  left: 560px;
+  top: 90px;
+  width: 800px;
+  box-sizing: border-box;
+  padding: 40px 48px 36px;
+  border: 6px solid var(--bb-outline);
+  border-radius: 18px;
+  background: #fff4d6;
+  box-shadow: 14px 16px 0 var(--bb-outline);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  color: var(--bb-outline);
+  animation: bb-joinqr-in var(--dur-base) var(--ease-pop) both;
+}
+.joinQrClosing {
+  animation: bb-joinqr-out var(--dur-fast) var(--ease-in) both;
+}
+.joinQrTitle {
+  margin: 0;
+  font-family: var(--font-title-stack);
+  font-weight: 400;
+  font-size: 52px;
+}
+.joinQr {
+  width: 600px;
+  height: 600px;
+  border: 4px solid var(--bb-outline);
+  border-radius: 10px;
+  padding: 6px;
+  background: #ffffff;
+}
+.joinQrAddress {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 800;
+}
+.joinQrAddress span {
+  font-weight: 900;
+}
+.joinQrClose {
+  min-width: 220px;
+  min-height: 64px;
+  border: 4px solid var(--bb-outline);
+  border-radius: 999px;
+  background: #16155e;
+  color: #f4f7ff;
+  font: inherit;
+  font-size: 28px;
+  font-weight: 900;
+  cursor: pointer;
+}
+@keyframes bb-joinqr-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+@keyframes bb-joinqr-out {
+  to {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .joinQrBox,
+  .joinQrClosing {
+    animation: none;
+  }
+}

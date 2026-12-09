@@ -6,6 +6,7 @@ import { GameTile } from '@/components/menu/GameTile';
 import { useTileSelection } from '@/components/menu/useTileSelection';
 import type { LobbyInfo } from '@/lib/view-types';
 import { GearIcon } from './icons';
+import { LateJoinQr } from './LateJoinQr';
 import styles from './screens.module.css';
 
 /**
@@ -13,7 +14,7 @@ import styles from './screens.module.css';
  * first "Pick a game" on a phone. The laptop mouse only shows details (hover / first click); a
  * second click says to set it up on a phone — setup always belongs to a player.
  */
-export function Menu({ lobby, onSettings }: { lobby: LobbyInfo; onSettings: () => void }) {
+export function Menu({ lobby, joinUrl, onSettings }: { lobby: LobbyInfo; joinUrl: string; onSettings: () => void }) {
   const [selected, setSelected] = useTileSelection();
   const [hovered, setHovered] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -34,6 +35,7 @@ export function Menu({ lobby, onSettings }: { lobby: LobbyInfo; onSettings: () =
         <h1 className={styles.bigTitle}>Pick a game!</h1>
         <div className={styles.menuHint}>
           <span>Click once for details, again to set up</span>
+          <LateJoinQr joinUrl={joinUrl} />
           <button type="button" className={styles.gearButton} aria-label="Settings" onClick={onSettings}>
             <GearIcon />
           </button>

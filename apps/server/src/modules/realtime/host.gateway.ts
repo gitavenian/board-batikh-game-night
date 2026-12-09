@@ -45,7 +45,9 @@ export class HostGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   private readonly rate: RateLimiter;
   private sweepTimer: NodeJS.Timeout | null = null;
   /** The last End-night summary (shown on the laptop until it starts a new night). */
-  private lastSummary: unknown = null;
+  /** End-of-night show kept for the laptop: projector summary + the shared step (pages 0…n-1, then n = champion). */
+  private lastSummary: { games: unknown[]; perPage: number; pages: number; step: number } | null = null;
+  private readonly perPage: number;
   /** LAN testing: the phones' join address for the QR code (null → the laptop page's own address). */
   private readonly joinUrl: string | null;
 
@@ -60,6 +62,7 @@ export class HostGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     @InjectModel(NIGHT_MODEL) private readonly nights: Model<NightDoc>,
   ) {
     this.rate = new RateLimiter(config.get('SOCKET_RATE_LIMIT'), 10_000);
+    this.perPage = config.get('END_NIGHT_GAMES_PER_PAGE');
     const phoneOrigin = config.get('PHONE_WEB_ORIGIN');
     this.joinUrl = phoneOrigin ? `${phoneOrigin}/play` : null;
     this.play.onPendingChanged = () => void this.broadcastHostView();
@@ -368,13 +371,26 @@ export class HostGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
       // Summary first: a test night is deleted by the ending. Kept for the laptop until the next night.
       const summary = (await this.bridge?.nightEndSummary(String(n._id))) ?? null;
       await this.night.endNight(n._id); // idempotent + recoverable (startup recovery finishes an interrupted ending)
-      this.lastSummary = summary?.projector ?? null;
+      const projector = summary?.projector as { games: unknown[] } | undefined;
+      const pages = projector ? Math.ceil(projector.games.length / this.perPage) : 0;
+      this.lastSummary = projector ? { ...projector, perPage: this.perPage, pages, step: 0 } : null; // no games → straight to the champion step
       this.bridge?.nightEnded(); // the night's live game (if any) ended with it
       await this.play.removePlayer(null, 'nightEnded', (playerId) => summary?.personal.get(playerId) ?? null);
       await this.broadcastHostView();
     } catch (error) {
       this.fail(socket, 'endNight', error);
     }
+  }
+
+  /** End-of-night Next ▶: advances only if pressed on the current step — double clicks / two laptop tabs never skip a page. */
+  @SubscribeMessage(HOST_EVENTS.summaryNext)
+  async summaryNext(@ConnectedSocket() socket: HostSocket, @MessageBody() body: unknown): Promise<void> {
+    const cmd = this.parse(socket, 'summaryNext', HOST_SCHEMAS.summaryNext, body);
+    if (!cmd) return;
+    const s = this.lastSummary;
+    if (!s || cmd.at !== s.step || s.step >= s.pages) return;
+    s.step += 1;
+    await this.broadcastHostView();
   }
 
   /** "Back to Start night": the end-of-night show is over — a reload no longer replays it. */

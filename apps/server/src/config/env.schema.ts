@@ -39,6 +39,8 @@ const baseSchema = z.object({
    * ONLY with the synthetic data set outside production — refused at startup otherwise.
    */
   BB_SYNTHETIC_GAMES: z.enum(['0', '1']).default('0'),
+  /** End-of-night "Tonight's winners" timeline: games per page (owner default 6, 2026-12-09). */
+  END_NIGHT_GAMES_PER_PAGE: z.coerce.number().int().min(1).max(12).default(6),
   /**
    * Host/admin sign-in (decided 2026-12-08): salted scrypt hash of the passphrase, made with
    * `pnpm host:passphrase`. Never the passphrase itself. Unset → host sign-in is disabled.

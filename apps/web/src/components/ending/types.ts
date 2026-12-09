@@ -11,6 +11,11 @@ export interface NightSummary {
   champions: SummaryPerson[];
   championWins: number;
   championStickerUrl: string | null;
+  /** Server-owned show position (owner 2026-12-09: manual Next only, same on every laptop tab). */
+  perPage: number;
+  pages: number;
+  /** 0…pages-1 = timeline pages, pages = champion step. */
+  step: number;
 }
 export interface PersonalSummary {
   me: SummaryPerson;

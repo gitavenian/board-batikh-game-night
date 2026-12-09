@@ -171,6 +171,14 @@ describe.skipIf(!mongoUp)('shared controls + night ending (e2e)', () => {
     host.emit('endNight', {});
     expect((await again).code).toBe('notAllowed');
     expect(await conn.db!.collection('nights').countDocuments({})).toBe(0);
+    // Manual Next only, server-owned step; two presses on the same step advance once (no skipping)
+    expect(lastHostView.summary).toMatchObject({ perPage: 6, pages: 1, step: 0 });
+    host.emit('summaryNext', { at: 0 });
+    host.emit('summaryNext', { at: 0 });
+    await until2(() => lastHostView?.summary?.step === 1);
+    host.emit('summaryNext', { at: 1 }); // champion step is the last one
+    await new Promise((r) => setTimeout(r, 300));
+    expect(lastHostView.summary.step).toBe(1);
     // "Back to Start night": a reload no longer replays the show
     host.emit('dismissSummary', {});
     await until2(() => lastHostView && !lastHostView.summary);

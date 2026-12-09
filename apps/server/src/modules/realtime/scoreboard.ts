@@ -2,7 +2,7 @@ import { GAME_KEYS, type GameKey } from '@board-batikh/shared';
 
 /**
  * Lobby scoreboard rows (ux-ui.md "Lobby scoreboard"): players ranked by wins; ties share the same
- * rank (standard competition ranking: 2, 1, 1, 0 → #1, #2, #2 and the next win count would be #4);
+ * rank (DENSE ranking, owner 2026-12-09: wins 3, 2, 2, 1 → #1, #2, #2, #3);
  * players without wins go to one "No wins yet" line, alphabetically. Stickers = one per game won,
  * with a count (×2 when the same game was won twice), in the menu's game order.
  */
@@ -27,7 +27,8 @@ export function buildScoreRows(players: ScorePlayer[], winsByGame: Map<string, R
     return { ...p, wins: stickers.reduce((n, s) => n + s.count, 0), stickers };
   });
   const withWins = scored.filter((p) => p.wins > 0).sort((a, b) => b.wins - a.wins || a.name.localeCompare(b.name));
-  const rows = withWins.map((p) => ({ ...p, rank: 1 + withWins.filter((q) => q.wins > p.wins).length }));
+  const distinct = [...new Set(withWins.map((p) => p.wins))]; // descending
+  const rows = withWins.map((p) => ({ ...p, rank: 1 + distinct.indexOf(p.wins) }));
   const noWins = scored
     .filter((p) => p.wins === 0)
     .map(({ playerId, name, color, photoUrl, deleted }) => ({ playerId, name, color, photoUrl, ...(deleted ? { deleted } : {}) }))

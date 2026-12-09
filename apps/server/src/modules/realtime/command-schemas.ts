@@ -74,6 +74,7 @@ export const HOST_SCHEMAS = {
   nightSettings: z.object({ isTest: z.boolean().optional(), allowEdits: z.boolean().optional() }).strict().refine((v) => v.isTest !== undefined || v.allowEdits !== undefined),
   endNight: z.object({}).strict(),
   dismissSummary: z.object({}).strict(),
+  summaryNext: z.object({ at: z.number().int().min(0).max(1000) }).strict(),
   cancelNight: z.object({}).strict(),
   connectionCheck: z.object({}).strict(),
   /** ⚙️ Pause (opening the ⚙️ overlay sends reason "settingsOpen"). */
