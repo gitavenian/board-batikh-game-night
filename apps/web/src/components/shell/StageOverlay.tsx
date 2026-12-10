@@ -17,7 +17,7 @@ export function StageOverlay({ children, closing = false, backdrop = 'dim', onBa
   const scale = useContext(StageScaleContext);
   if (typeof document === 'undefined') return null;
   return createPortal(
-    <div className={`${styles.overlay} ${closing ? styles.closing : ''}`} style={{ zIndex: layer }}>
+    <div className={`${styles.overlay} ${closing ? styles.closing : ''} ${backdrop === 'none' ? styles.passThrough : ''}`} style={{ zIndex: layer }}>
       <div className={`${styles.backdrop} ${styles[backdrop]}`} onClick={onBackdrop} aria-hidden="true" />
       <div className={styles.stage} style={{ transform: `translate(-50%, -50%) scale(${scale})` }}>
         {children}

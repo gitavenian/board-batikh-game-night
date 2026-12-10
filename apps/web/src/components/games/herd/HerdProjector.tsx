@@ -2,6 +2,7 @@
 
 import type { PublicPlayer, TimerView } from '@board-batikh/shared';
 import type { CSSProperties } from 'react';
+import { RecapPager } from '@/components/game/RecapPager';
 import { useTimerLeft } from '@/components/game/Timer';
 import { formatClock } from '@/components/game/useServerClock';
 import { Avatar } from '@/components/shell/Avatar';
@@ -327,7 +328,6 @@ function Winner({ view, players, finished, stickerUrl }: { view: HerdProjectorVi
   const order = [...view.players].sort((a, b) => (scores[b] ?? 0) - (scores[a] ?? 0));
   // owner 2026-12-09: the actual question cards the winner won, with their winning answers
   const won = finished.cancelled ? [] : w.flatMap((p) => view.moments?.[p.id] ?? []);
-  const shown = won.slice(-5);
   return (
     <>
       {!finished.cancelled && w[0] ? (
@@ -347,11 +347,16 @@ function Winner({ view, players, finished, stickerUrl }: { view: HerdProjectorVi
           {scores[w[0].id] ?? 0} cows · {view.cow === w[0].id ? 'with the pink cow' : 'no pink cow'}
         </div>
       ) : null}
-      {shown.length ? (
-        <div className={s.wonRow}>
-          {won.length > shown.length ? <span className={s.wonMore}>+{won.length - shown.length} more</span> : null}
-          {shown.map((m, i) => (
-            <div key={m.id ?? `${m.round}-${i}`} className={s.wonCard} style={{ animationDelay: `${1800 + i * 80}ms` }}>
+      {won.length ? (
+        // owner 2026-12-10: every won round stays reachable (5 per page, laptop ‹ › — never silently omitted)
+        <RecapPager
+          items={won}
+          perPage={5}
+          className={s.wonRow}
+          pagerClassName={s.wonPager}
+          render={(page, offset) =>
+            page.map((m, j) => (
+            <div key={m.id ?? `${m.round}-${offset + j}`} className={s.wonCard} style={{ animationDelay: `${(offset ? 0 : 1800) + j * 80}ms` }}>
               <span className={s.wonQ} dir={m.dir ?? 'auto'}>
                 {m.question}
               </span>
@@ -359,8 +364,9 @@ function Winner({ view, players, finished, stickerUrl }: { view: HerdProjectorVi
                 <b dir="auto">{m.answer}</b> with {m.others} {m.others === 1 ? 'other' : 'others'}
               </span>
             </div>
-          ))}
-        </div>
+            ))
+          }
+        />
       ) : null}
       {view.settings.pinkCow ? (
         // the pen: pickets behind, the pink cow standing ON the green ground in front of them (Herd-Winner board)

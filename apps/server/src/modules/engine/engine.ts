@@ -197,7 +197,7 @@ export function activePlayers(live: LiveGame): string[] {
 }
 
 function contextOf(live: LiveGame, deps: EngineDeps): GameContext {
-  return { now: deps.now, rng: deps.rng, settings: live.settings, players: activePlayers(live), joinOrder: live.joinOrder, ...(deps.content ? { content: deps.content } : {}) };
+  return { now: deps.now, rng: deps.rng, settings: live.settings, players: activePlayers(live), joinOrder: live.joinOrder, submitted: Object.keys(live.submissions), ...(deps.content ? { content: deps.content } : {}) };
 }
 
 /** Submitters who still count for "everyone submitted" (not excluded, not absent). */
@@ -401,7 +401,7 @@ export function dispatch<S>(module: GameModule<S>, current: LiveGame<S>, actor: 
       if (playerId! in live.submissions) return reject('alreadySubmitted');
       if (live.countdown) return reject('wrongPhase');
       if (timeUp) return reject('timeUp');
-      const invalid = module.validateSubmission(live.state, playerId!, command.payload);
+      const invalid = module.validateSubmission(live.state, playerId!, command.payload, contextOf(live, deps));
       if (invalid) return reject(invalid);
       live.submissions = sortedRecord({ ...live.submissions, [playerId!]: command.payload });
       delete live.drafts[playerId!];

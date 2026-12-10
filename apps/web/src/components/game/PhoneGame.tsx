@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Avatar } from '@/components/shell/Avatar';
 import { Countdown } from './Countdown';
 import { HerdPhone } from '@/components/games/herd/HerdPhone';
+import { CahPhone } from '@/components/games/cah/CahPhone';
 import { TimerChip, useTimerLeft } from './Timer';
 import type { GameScreenView, OverlayPlayer, PlayerEngine } from './types';
 import { formatClock } from './useServerClock';
@@ -220,6 +221,7 @@ export function PhoneGame({ view, receivedAt, emit }: { view: GameScreenView<Pla
   const name = isGameKey(gameKey) ? GAME_DISPLAY_NAMES[gameKey] : 'Game';
   if (view.overlay.kind === 'disconnected' && view.screen !== 'winner') return <DisconnectChoices view={view} emit={emit} />;
   if (gameKey === 'herd' && view.game?.game) return <HerdPhone view={view} receivedAt={receivedAt} emit={emit} />;
+  if (gameKey === 'cah' && view.game?.game) return <CahPhone view={view} receivedAt={receivedAt} emit={emit} />;
   if (view.screen === 'winner') return <PhoneWinner view={view} emit={emit} />;
   return (
     <div className={styles.phoneGame}>

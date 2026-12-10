@@ -111,7 +111,7 @@ export function drawCards(snap: ContentSnapshot, current: DeckState, req: DrawRe
     let resetNames = false;
     if (card.slots.length) {
       const part: DisplayPart = { card: card.id, slots: card.slots, names: null };
-      if (req.deferNames) {
+      if (req.deferNames === true || (req.deferNames === 'byCard' && card.fillTiming === 'reveal')) {
         if (!validAssignments(snap.restrictions, players, [part], req.fixedNames).length) continue; // silently skipped
         names = null;
       } else {
@@ -134,7 +134,7 @@ export function drawCards(snap: ContentSnapshot, current: DeckState, req: DrawRe
 }
 
 function recordNames(state: DeckState, rec: DrawRecord, slots: readonly number[]): void {
-  if (!rec.names || !slots.length) return;
+  if (!rec.names || !slots.length || rec.namesRecorded) return;
   const key = comboKey(slots, rec.names);
   if (rec.resetNames && !state.namesReset.includes(rec.card)) {
     state.namesReset.push(rec.card);
@@ -157,6 +157,33 @@ export function pickDraw(snap: ContentSnapshot, current: DeckState, drawId: stri
   for (const d of Object.values(state.draws)) if (d.offer === target.offer && d.status === 'offered') delete state.draws[d.drawId];
   if (!state.shown.includes(target.card)) state.shown.push(target.card);
   recordNames(state, target, cardIndex(snap).get(target.card)?.slots ?? []);
+  return state;
+}
+
+/**
+ * A single offered draw becomes SHOWN on its own (CAH white cards played on the black card), WITHOUT
+ * releasing any other draw. Its name combination is recorded once (a fill-at-reveal card accepted on a
+ * display already recorded it).
+ */
+export function showDraw(snap: ContentSnapshot, current: DeckState, drawId: string): DeckState | null {
+  const rec = current.draws[drawId];
+  if (!rec) return null;
+  if (rec.status === 'shown') return current;
+  const state = clone(current);
+  const target: DrawRecord = { ...rec, status: 'shown' };
+  state.draws[drawId] = target;
+  if (!state.shown.includes(target.card)) state.shown.push(target.card);
+  recordNames(state, target, cardIndex(snap).get(target.card)?.slots ?? []);
+  return state;
+}
+
+/** Drops a draw (e.g. a hand card discarded by a swap) and never draws its card again this playthrough. */
+export function discardDraw(current: DeckState, drawId: string): DeckState {
+  const rec = current.draws[drawId];
+  if (!rec) return current;
+  const state = clone(current);
+  delete state.draws[drawId];
+  if (!state.excluded.includes(rec.card)) state.excluded.push(rec.card);
   return state;
 }
 
@@ -190,21 +217,35 @@ export function acceptCombination(
   visibleDrawIds: readonly string[],
   submitted: string | readonly string[],
   rng: Rng,
-): { ok: true; state: DeckState; record: DrawRecord; records: DrawRecord[] } | { ok: false } {
+  /**
+   * Parts of the display that are NOT deck cards (live-written text: a custom black card, written white
+   * answers) with their own pseudo ids. names = already shown (fixed) or null (assigned now, jointly).
+   * They take part in the whole-display checks (exactly-two-people pair rule); no card rule applies.
+   */
+  extra: readonly DisplayPart[] = [],
+): { ok: true; state: DeckState; record: DrawRecord | null; records: DrawRecord[]; extraNames: NameAssignment[] } | { ok: false } {
   const submittedIds = typeof submitted === 'string' ? [submitted] : [...submitted];
-  if (!submittedIds.length || new Set(submittedIds).size !== submittedIds.length) return { ok: false };
+  if ((!submittedIds.length && !extra.length) || new Set(submittedIds).size !== submittedIds.length) return { ok: false };
   const cards = cardIndex(snap);
   const all = [...visibleDrawIds, ...submittedIds].map((id) => current.draws[id]);
   if (all.some((d) => !d || !cards.has(d.card))) return { ok: false };
-  const parts: DisplayPart[] = all.map((d) => ({ card: d!.card, slots: cards.get(d!.card)!.slots, names: d!.names }));
-  if (parts.slice(0, visibleDrawIds.length).some((p) => p.names === null)) return { ok: false }; // visible cards are already filled
+  const deckParts: DisplayPart[] = all.map((d) => ({ card: d!.card, slots: cards.get(d!.card)!.slots, names: d!.names }));
+  if (deckParts.slice(0, visibleDrawIds.length).some((p) => p.names === null)) return { ok: false }; // visible cards are already filled
+  const parts: DisplayPart[] = [...deckParts, ...extra.map((p) => ({ card: p.card, slots: p.slots, names: p.names }))];
   const state = clone(current);
-  const freeIdx = parts.map((p, i) => (p.names === null ? i : -1)).filter((i) => i >= 0);
+  const freeIdx = parts.map((p, i) => (p.names === null && p.slots.length ? i : p.names === null ? -2 : -1)).filter((i) => i >= 0);
+  // a part without slots needs no names
+  for (const p of parts) if (p.names === null && !p.slots.length) p.names = {};
+  const extraNames: NameAssignment[] = extra.map((p) => p.names ?? {});
   if (freeIdx.length) {
     const used = Object.fromEntries(freeIdx.map((i) => [parts[i]!.card, usedCombos(snap, state, parts[i]!.card)]));
     const chosen = chooseJointAssignment(snap.restrictions, playerIds(snap), parts, used, rng);
     if (!chosen) return { ok: false };
     freeIdx.forEach((partIndex, k) => {
+      if (partIndex >= all.length) {
+        extraNames[partIndex - all.length] = chosen.names[k]!;
+        return;
+      }
       const rec: DrawRecord = { ...state.draws[all[partIndex]!.drawId]! };
       state.draws[rec.drawId] = rec;
       const card = cards.get(rec.card)!;
@@ -214,12 +255,13 @@ export function acceptCombination(
       rec.display = display;
       rec.secrets = secrets;
       recordNames(state, rec, card.slots);
+      rec.namesRecorded = true;
     });
   } else if (!displayValid(snap.restrictions, parts.map((p) => ({ card: p.card, slots: p.slots, names: p.names ?? {} })))) {
     return { ok: false };
   }
   const records = submittedIds.map((id) => state.draws[id]!);
-  return { ok: true, state, record: records[0]!, records };
+  return { ok: true, state, record: records[0] ?? null, records, extraNames };
 }
 
 /** Sounds Fishy: the PICKED question is seen by everyone playing (strict, persisted, never reshuffled). */

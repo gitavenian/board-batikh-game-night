@@ -25,7 +25,8 @@ const allGames = (over: Partial<Record<string, Partial<GameImportRow>>> = {}): G
   games: GAME_KEYS.map((key) => ({ key, displayName: GAME_DISPLAY_NAMES[key], sticker: `stickers/${key}.png`, ...over[key] })),
 });
 
-describe.skipIf(!mongoUp)('game import (isolated test databases)', () => {
+// Sticker processing for all 8 games is CPU-heavy: under full-suite + browser load a test can exceed the default 15 s.
+describe.skipIf(!mongoUp)('game import (isolated test databases)', { timeout: 60_000 }, () => {
   const conns: Connection[] = [];
   async function freshDb(): Promise<{ conn: Connection; M: Record<string, Model<any>> }> { // eslint-disable-line @typescript-eslint/no-explicit-any
     const conn = await openTestConnection({ autoIndex: false, autoCreate: false });

@@ -3,6 +3,7 @@
 import type { GameKey } from '@board-batikh/shared';
 import type { ReactNode } from 'react';
 import { NightScene } from '@/components/shell/NightScene';
+import { CahBackdrop } from './cah/CahArt';
 import { HerdBackdrop } from './herd/HerdArt';
 import t from './themes.module.css';
 
@@ -26,6 +27,7 @@ export interface GameTheme {
 
 export const GAME_THEMES: Partial<Record<GameKey, GameTheme>> = {
   herd: { Backdrop: ({ variant }) => <HerdBackdrop variant={variant} />, phoneClass: t.herdPhone! },
+  cah: { Backdrop: ({ variant }) => <CahBackdrop variant={variant} />, phoneClass: t.cahPhone! },
 };
 
 interface ViewLike {

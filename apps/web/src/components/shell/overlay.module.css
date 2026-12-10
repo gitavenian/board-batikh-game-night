@@ -27,6 +27,10 @@
 .none {
   pointer-events: none;
 }
+/* no backdrop (e.g. the projector ⚙️ layer): the window stays clickable around the overlay's own content */
+.passThrough {
+  pointer-events: none;
+}
 .stage {
   position: absolute;
   left: 50%;

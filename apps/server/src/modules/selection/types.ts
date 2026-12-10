@@ -144,6 +144,8 @@ export interface DrawRecord {
   offer: number;
   /** Every valid name combination of this card had been used: its name history restarts when shown. */
   resetNames?: boolean;
+  /** The name combination was already added to this playthrough's history (fill-at-reveal cards accepted on a display). */
+  namesRecorded?: boolean;
   display: DisplayCard;
   secrets: DrawSecrets;
 }
@@ -190,8 +192,12 @@ export interface DrawRequest {
   unaskedAbout?: string;
   /** Strict: not shown in an earlier playthrough tonight (EAY same-night rule). */
   notShownTonight?: boolean;
-  /** Hand cards "fill at reveal": names assigned only when the combination is validated. */
-  deferNames?: boolean;
+  /**
+   * Hand cards "fill at reveal": names assigned only when the combination is validated.
+   * 'byCard' = each card's own fill timing decides (CAH white cards: /admin "At reveal" → deferred,
+   * otherwise filled when dealt — design.md "Hand cards … when the name is filled").
+   */
+  deferNames?: boolean | 'byCard';
 }
 
 export type DrawResult =

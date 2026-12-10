@@ -22,6 +22,11 @@ export const REJECTION_CODES = [
   'waitingForPlayers',
   /** No valid round can proceed with the eligible content — the laptop host decides (skip round / end game). */
   'contentExhausted',
+  /**
+   * CAH: the submitted card(s) can't be played on this black card — the player picks other cards. Generic
+   * on purpose: it never says why (private restrictions are never revealed).
+   */
+  'combinationNotAllowed',
 ] as const;
 export type RejectionCode = (typeof REJECTION_CODES)[number];
 

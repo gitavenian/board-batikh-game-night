@@ -733,10 +733,11 @@ button.card:active {
   font-weight: 400;
   text-transform: uppercase;
 }
-.wonMore {
-  align-self: center;
-  font-size: 22px;
-  font-weight: 900;
+/* winner recap pager (owner 2026-12-10): between the won cards and the pen, never over text */
+.wonPager {
+  left: 50%;
+  top: 668px;
+  transform: translateX(-50%);
 }
 .pen {
   position: absolute;

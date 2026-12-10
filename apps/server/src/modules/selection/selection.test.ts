@@ -205,7 +205,7 @@ describe('CAH combinations (decision 5)', () => {
     const accepted = acceptCombination(s, w.state, [b.draws[0]!.drawId], reveal.drawId, rng());
     expect(accepted.ok).toBe(true);
     if (!accepted.ok) return;
-    expect(accepted.record.names![1]).toBe(b.draws[0]!.names![1]); // pa+pb forbidden → same person
+    expect(accepted.record!.names![1]).toBe(b.draws[0]!.names![1]); // pa+pb forbidden → same person
     expect(accepted.state.draws[b.draws[0]!.drawId]!.names).toEqual(b.draws[0]!.names);
   });
   it('a dealt white that would complete a forbidden pair is rejected before acceptance', () => {

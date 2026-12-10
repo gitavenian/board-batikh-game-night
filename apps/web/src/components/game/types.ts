@@ -10,6 +10,8 @@ export interface ProjectorEngine {
 export interface PlayerEngine extends Omit<ProjectorEngine, 'submitted' | 'editing'> {
   inGame: boolean;
   submitted: boolean;
+  /** Public ✓ list (join order) — e.g. the CAH judge sees who has played. */
+  submittedIds?: string[];
   yourSubmission?: unknown;
   yourDraft?: unknown;
   editing: boolean;

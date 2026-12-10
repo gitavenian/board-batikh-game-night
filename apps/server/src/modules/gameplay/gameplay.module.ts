@@ -15,12 +15,23 @@ import { AppConfigService } from '../../config/app-config.service';
 import { PresenceService } from './presence.service';
 import { syntheticTestGame } from './synthetic-test-game';
 import { herdGame } from '../games/herd/herd';
+import { cahGame } from '../games/cah/cah';
+import type { GameModule } from '../engine/contract';
 
 /**
- * Registered game modules. None of the eight real games is implemented yet. With BB_SYNTHETIC_GAMES=1
- * (synthetic data only — enforced by the env schema) the synthetic shared-controls test game is added.
+ * Registered game modules (in build order): Herd Mentality, Cards Against Humanity. With
+ * BB_SYNTHETIC_GAMES=1 (synthetic data only — enforced by the env schema) the synthetic shared-controls
+ * test game is added under the slot of a game that isn't built yet. Two modules can never share a key.
  */
 export const GAME_MODULES = Symbol('GAME_MODULES');
+
+export function registeredModules(synthetic: boolean): GameModule<unknown>[] {
+  const modules = [herdGame, cahGame, ...(synthetic ? [syntheticTestGame] : [])] as GameModule<unknown>[];
+  const keys = modules.map((m) => m.key);
+  const dup = keys.find((k, i) => keys.indexOf(k) !== i);
+  if (dup) throw new Error(`Two game modules use the key "${dup}"`);
+  return modules;
+}
 
 @Injectable()
 class GameRunnerShutdown implements OnModuleDestroy {
@@ -38,7 +49,7 @@ class GameRunnerShutdown implements OnModuleDestroy {
   imports: [NightModule, SelectionModule],
   providers: [
     PresenceService,
-    { provide: GAME_MODULES, inject: [AppConfigService], useFactory: (config: AppConfigService) => (config.get('BB_SYNTHETIC_GAMES') === '1' ? [herdGame, syntheticTestGame] : [herdGame]) },
+    { provide: GAME_MODULES, inject: [AppConfigService], useFactory: (config: AppConfigService) => registeredModules(config.get('BB_SYNTHETIC_GAMES') === '1') },
     {
       provide: GameRunner,
       inject: [getModelToken(LIVE_STATE_MODEL), getModelToken(NIGHT_MODEL), NightService, ContentSnapshotService, ContentHistoryService, PresenceService, GAME_MODULES],

@@ -6,8 +6,10 @@ import { nextInJoinOrder, secondsToTimer } from '../engine';
  * has no real rules or content — it only exercises the shared engine (timers, 3…2…1, pause/resume,
  * disconnects, role transfer, +30 s, edit-after-submit, Next, skip round, score edits, end game,
  * content exhaustion, winner, history). Registered ONLY when BB_SYNTHETIC_GAMES=1 with the synthetic
- * data set (never with real data, never in production) — see gameplay.module.ts. It borrows the
- * `cah` slot because night history requires one of the eight keys; the menu labels it TEST.
+ * data set (never with real data, never in production) — see gameplay.module.ts. It borrows the slot of
+ * a game that is NOT built yet because night history requires one of the eight keys; the menu labels it
+ * TEST. Moved from `cah` to `hues` (Hues and Cues: not built yet, a starter game without teams — Wavelength results need a team name) on 2026-12-09, before the
+ * real Cards Against Humanity module was registered; the module registry refuses duplicate keys.
  *
  * Shape: intro (judge taps Begin) → write (everyone but the judge, anonymous, timed, +30 s) →
  * result (judge taps Next) → next round with the next judge. First to `target` points wins.
@@ -26,7 +28,7 @@ export interface SyntheticTestState {
   exhausted: boolean;
 }
 
-export const SYNTHETIC_TEST_GAME_KEY = 'cah' as const;
+export const SYNTHETIC_TEST_GAME_KEY = 'hues' as const;
 
 export const syntheticTestGame: GameModule<SyntheticTestState> = {
   key: SYNTHETIC_TEST_GAME_KEY,

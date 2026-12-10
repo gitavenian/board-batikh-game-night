@@ -24,6 +24,8 @@ export interface GameContext {
    * Absent for games without content (Hues) and in engine tests that need none.
    */
   content?: ContentSnapshot;
+  /** Players who have submitted in the current phase (public ✓ — e.g. CAH: no hand swap after submitting). */
+  submitted?: readonly string[];
 }
 
 export interface SetupContext extends GameContext {
@@ -78,8 +80,11 @@ export interface GameModule<S = unknown> {
   settingsSpec: SettingsSpec;
   setup(ctx: SetupContext): S;
   phase(state: S): PhaseInfo;
-  /** Validates a submission payload (shape/allowed values) before the engine stores it. */
-  validateSubmission(state: S, playerId: string, payload: unknown): RejectionCode | null;
+  /**
+   * Validates a submission payload (shape/allowed values) before the engine stores it. `ctx` carries the
+   * content snapshot (CAH validates the complete black + white display before accepting it).
+   */
+  validateSubmission(state: S, playerId: string, payload: unknown, ctx?: GameContext): RejectionCode | null;
   /** Phase ended: everyone submitted (after 3…2…1) or the timer ran out. */
   onPhaseEnd(state: S, input: PhaseEndInput, ctx: GameContext): ActionResult<S>;
   /** Role holder tapped Next/Begin (after 3…2…1). */

@@ -436,7 +436,7 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
       const overlay = views.projector.overlay;
       const missing = overlay.kind === 'disconnected' ? byId.get(overlay.playerId) : undefined;
       const overlayPlayer = missing && overlay.kind === 'disconnected' ? { id: overlay.playerId, name: missing.names.en, color: missing.color, photoUrl: this.photoUrl(missing.photo), pronoun: (missing as { pronoun?: string }).pronoun ?? null } : null;
-      const extra = { gameKey: live.gameKey, test: this.modules.get(live.gameKey) === syntheticTestGame, overlayPlayer, stickerUrl: await this.stickerOf(live.gameKey) };
+      const extra = { gameKey: live.gameKey, test: this.modules.get(live.gameKey) === syntheticTestGame, overlayPlayer, stickerUrl: await this.stickerOf(live.gameKey), introCredit: await this.introCredit(live) };
       // the projector view only ever goes to authenticated laptop sockets: live scores for the ⚙️ drawer ride along
       this.host.sendProjectorView({ ...views.projector, seq, game: { ...(views.projector.game as object), ...extra, hostGame: this.hostGameInfo() } });
       for (const [playerId, view] of Object.entries(views.players)) await this.play.sendPlayerView(playerId, { ...view, seq, game: { ...(view.game as object), ...extra } });
@@ -482,6 +482,22 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
         game: { lobby, setup, scoreboard, isSetupOwner: isOwner, canTakeOverSetup: !!setup && !isOwner && !setup.ownerConnected, canStart: isOwner, canStartNow: isOwner && !status.ready },
       } satisfies ViewMessage);
     }
+  }
+
+  private credits: { playthrough: string; text: string | null } | null = null;
+  /**
+   * CAH intro credit (decisions.md content data decisions + owner brief 2026-12-09): shown when a selected
+   * CAH pack carries a licensed-source credit + licence (the Classic pack) — "Cards from Cards Against
+   * Humanity LLC, CC BY-NC-SA 2.0". Other pack credits stay admin-only. Cached per playthrough.
+   */
+  private async introCredit(live: { gameKey: string; meta?: { playthrough: string; packs?: { pack: string }[] } }): Promise<string | null> {
+    if (live.gameKey !== 'cah' || !live.meta?.packs?.length) return null;
+    if (this.credits?.playthrough === live.meta.playthrough) return this.credits.text;
+    const packs = await this.packModel.find({ _id: { $in: live.meta.packs.map((p) => p.pack) }, game: 'cah' }, { credit: 1, license: 1 }).lean<{ credit?: string | null; license?: string | null }[]>();
+    const p = packs.find((x) => x.credit && x.license);
+    const text = p ? `Cards from ${p.credit}, ${p.license}` : null;
+    this.credits = { playthrough: live.meta.playthrough, text };
+    return text;
   }
 
   private stickers: { at: number; map: Map<string, string | null> } | null = null;

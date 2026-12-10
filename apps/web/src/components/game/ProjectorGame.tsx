@@ -9,6 +9,8 @@ import { GearIcon } from '@/components/host/icons';
 import { Countdown } from './Countdown';
 import { HerdProjector } from '@/components/games/herd/HerdProjector';
 import type { HerdProjectorView } from '@/components/games/herd/types';
+import { CahProjector } from '@/components/games/cah/CahProjector';
+import type { CahProjectorView } from '@/components/games/cah/types';
 import { TimerChip, useTimerLeft } from './Timer';
 import type { GameScreenView, OverlayPlayer, ProjectorEngine } from './types';
 import { formatClock } from './useServerClock';
@@ -195,10 +197,15 @@ export function ProjectorGame({ view, receivedAt, joinUrl, onSettings }: { view:
   const overlay = view.overlay;
   const winner = view.screen === 'winner';
   const herd = gameKey === 'herd' && view.game?.game ? (view.game.game as HerdProjectorView) : null;
+  const cah = gameKey === 'cah' && view.game?.game ? (view.game.game as CahProjectorView) : null;
+  const engineInfo = { submitted: view.game?.engine?.submitted ?? [], editing: view.game?.engine?.editing ?? [], finished: view.game?.engine?.finished ?? null };
+  const extra = view.game as { stickerUrl?: string | null; introCredit?: string | null } | undefined;
   return (
     <div className={styles.projectorGame}>
       {herd ? (
         <HerdProjector view={herd} players={view.players} engine={{ submitted: view.game?.engine?.submitted ?? [], editing: view.game?.engine?.editing ?? [], finished: view.game?.engine?.finished ?? null }} timer={view.timer} receivedAt={receivedAt} stickerUrl={(view.game as { stickerUrl?: string | null }).stickerUrl ?? null} />
+      ) : cah ? (
+        <CahProjector view={cah} players={view.players} engine={engineInfo} timer={view.timer} receivedAt={receivedAt} stickerUrl={extra?.stickerUrl ?? null} introCredit={extra?.introCredit ?? null} />
       ) : winner ? (
         <Winner view={view} />
       ) : (

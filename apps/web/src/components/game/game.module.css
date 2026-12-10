@@ -627,3 +627,44 @@
     animation: none;
   }
 }
+
+/* Winner recap pager (owner 2026-12-10: every won round stays reachable; laptop-controlled, no auto-advance) */
+.recapPager {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  z-index: 5;
+}
+/* used only when the game passes no positioning class of its own */
+.recapPagerDefault {
+  left: 50%;
+  bottom: 150px;
+  transform: translateX(-50%);
+}
+.recapLabel {
+  font-size: 24px;
+  font-weight: 700;
+  min-width: 210px;
+  text-align: center;
+}
+.recapBtn {
+  width: 52px;
+  height: 52px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  color: #111;
+  font-size: 34px;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+}
+.recapBtn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}

@@ -24,6 +24,8 @@ export interface PlayerEngineView {
   inGame: boolean;
   /** "Submitted ✓ + what they submitted" until the reveal. */
   submitted: boolean;
+  /** Who has submitted (join order) — the same public ✓ the projector shows (CAH judge's phone). */
+  submittedIds: string[];
   yourSubmission?: unknown;
   /** Restores the typing box after a refresh. */
   yourDraft?: unknown;
@@ -96,6 +98,7 @@ export function buildViews<S>(
       phaseId: live.phaseId,
       inGame: isIn,
       submitted,
+      submittedIds,
       editing: live.editing.includes(id),
       canEdit: live.engine.allowEdits && submitted && !everyoneIn && !live.countdown && left > 0,
       canNext: !live.paused && !live.countdown && (info.nextBy === 'anyone' ? isIn : info.nextBy === id),

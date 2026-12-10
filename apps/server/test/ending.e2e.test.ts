@@ -123,15 +123,15 @@ describe.skipIf(!mongoUp)('shared controls + night ending (e2e)', () => {
   it('pause → resume, score edit → winner, back to menu, End night summary + personal summaries; test night keeps nothing', async () => {
     host.emit('hostHello', {});
     await once(host, 'hostView');
-    await conn.db!.collection('games').updateOne({ key: 'cah' }, { $setOnInsert: { key: 'cah', displayName: 'Synthetic test game', sticker: null, stickerChangedAt: null, createdAt: new Date(), updatedAt: new Date() } }, { upsert: true });
+    await conn.db!.collection('games').updateOne({ key: 'hues' }, { $setOnInsert: { key: 'hues', displayName: 'Synthetic test game', sticker: null, stickerChangedAt: null, createdAt: new Date(), updatedAt: new Date() } }, { upsert: true });
     host.emit('openNight', { isTest: true });
     await once(host, 'hostView');
     const pa = await join('a');
     const pb = await join('b');
     const pc = await join('c');
     pa.s.emit('openMenu', {});
-    await until(pb.s, (v) => v.game?.lobby?.menuOpen === true && (v.game.lobby.testGames ?? []).includes('cah'));
-    pa.s.emit('pickGame', { game: 'cah' });
+    await until(pb.s, (v) => v.game?.lobby?.menuOpen === true && (v.game.lobby.testGames ?? []).includes('hues'));
+    pa.s.emit('pickGame', { game: 'hues' });
     await until(pa.s, (v) => v.screen === 'setup');
     pa.s.emit('start', {});
     const g = await until(pb.s, (v) => v.screen === 'game');
@@ -157,14 +157,14 @@ describe.skipIf(!mongoUp)('shared controls + night ending (e2e)', () => {
     const rb = once<{ reason: string; summary?: any }>(pb.s, 'removed'); // eslint-disable-line @typescript-eslint/no-explicit-any
     host.emit('endNight', {});
     const sv = await until2(() => lastHostView?.summary);
-    expect(sv.games.map((x: { gameKey: string; winners: { id: string }[] }) => [x.gameKey, x.winners.map((w) => w.id)])).toEqual([['cah', [P.b]]]);
+    expect(sv.games.map((x: { gameKey: string; winners: { id: string }[] }) => [x.gameKey, x.winners.map((w) => w.id)])).toEqual([['hues', [P.b]]]);
     expect(sv.champions.map((c: { id: string }) => c.id)).toEqual([P.b]);
     expect(sv.championWins).toBe(1);
     const [a, b] = [await ra, await rb];
     expect(a.reason).toBe('nightEnded');
     expect(a.summary).toMatchObject({ champion: false, wins: 0, stickers: [] });
     expect(b.summary).toMatchObject({ champion: true, wins: 1 });
-    expect(b.summary.stickers.map((x: { gameKey: string }) => x.gameKey)).toEqual(['cah']);
+    expect(b.summary.stickers.map((x: { gameKey: string }) => x.gameKey)).toEqual(['hues']);
     expect(JSON.stringify(a.summary)).not.toContain(P.c); // only its own data
     // not repeatable; a test night keeps nothing permanent
     const again = once<{ code: string }>(host, 'rejected');
