@@ -329,7 +329,7 @@ export function CahSetupProjector({ setup, players }: { setup: HerdSetupView; pl
       const tones = chosen.get(p.id)?.tones;
       return tones && tones.length < 4 ? `${short} (${tones.map((t) => t[0]!.toUpperCase() + t.slice(1)).join(', ')})` : short;
     });
-  const sec = (v: unknown) => (v === 'noLimit' ? 'No limit' : `${v}s`);
+  const sec = (v: unknown) => (v === 'noLimit' ? '∞ No limit' : `${v}s`);
   const rules: [string, string, string, boolean?][] = [
     ['packs', 'Packs', packNames.length ? packNames.join(' · ') : 'Pick at least one', true],
     ['target', 'Points to win', String(st.target)],

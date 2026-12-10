@@ -334,7 +334,7 @@ export function MemeSetupProjector({ setup, players }: { setup: HerdSetupView; p
   const captionPacks = opts.filter((p) => p.kind !== 'photos' && chosen.has(p.id)).map((p) => short(p.name));
   const photoPacks = opts.filter((p) => p.kind === 'photos' && chosen.has(p.id)).map((p) => short(p.name));
   const changed = setup.justChanged;
-  const secs = (v: unknown) => (v === 'noLimit' ? 'No limit' : `${v}s`);
+  const secs = (v: unknown) => (v === 'noLimit' ? '∞ No limit' : `${v}s`);
   const rows: [string, string, string[]][] = [
     ['Caption packs', captionPacks.join(' · ') || 'None', ['packs']],
     ['Photo packs', photoPacks.join(' · ') || 'None (upload only)', ['packs']],

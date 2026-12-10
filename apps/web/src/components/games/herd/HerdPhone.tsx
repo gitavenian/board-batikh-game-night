@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { Countdown } from '@/components/game/Countdown';
 import { PauseBanner, useOnce, type Emit } from '@/components/game/PhoneGame';
 import { TimerChip } from '@/components/game/Timer';
+import { TimerSetting } from '@/components/game/TimerSetting';
 import type { GameScreenView, PlayerEngine } from '@/components/game/types';
 import { Avatar } from '@/components/shell/Avatar';
 import { photoSrc } from '@/lib/photo';
@@ -495,7 +496,10 @@ export function HerdSetupPhone({ setup, isOwner, ownerName, canStartNow, emit, p
   };
   const chosen = new Set((setup.packs ?? []).map((p) => p.pack));
   const togglePack = (id: string) => {
-    const next = chosen.has(id) ? [...chosen].filter((x) => x !== id) : [...chosen, id];
+    // build on the last tap still on its way to the server (two quick taps must not undo each other)
+    const pending = sent.current.packs?.v as { pack: string }[] | undefined;
+    const base = pending ? new Set(pending.map((p) => p.pack)) : chosen;
+    const next = base.has(id) ? [...base].filter((x) => x !== id) : [...base, id];
     set('packs', next.map((pack) => ({ pack })));
   };
   const step = (key: string, delta: number, min: number, max: number, noLimit = false) => {
@@ -520,6 +524,14 @@ export function HerdSetupPhone({ setup, isOwner, ownerName, canStartNow, emit, p
         </button>
       </span>
     </div>
+  );
+  const current = (key: string) => {
+    const p = sent.current[key];
+    return p && p.v !== st[key] ? p.v : st[key];
+  };
+  // shared timer setting (owner 2026-12-10): − value + and a separate "No limit" button
+  const timerSetting = (key: string, label: string, delta: number, min: number, max: number, fallback: number) => (
+    <TimerSetting label={label} value={st[key]} min={min} max={max} step={delta} fallback={fallback} latest={() => current(key)} onSet={(v) => set(key, v)} theme={{ row: s.toggleRow, stepBtn: s.stepBtn, noLimit: s.noLimitBtn, noLimitOn: s.noLimitOn }} />
   );
   const sw = (key: string, label: string, on: boolean, onChange?: (v: boolean) => void) => (
     <div className={s.toggleRow}>
@@ -555,8 +567,8 @@ export function HerdSetupPhone({ setup, isOwner, ownerName, canStartNow, emit, p
             </span>
           </div>
           {stepper('target', 'Points to win', 1, 3, 20)}
-          {stepper('answerSeconds', 'Answer timer', 5, 10, 120, 's', true)}
-          {stepper('writeSeconds', 'Write timer', 10, 20, 180, 's', true)}
+          {timerSetting('answerSeconds', 'Answer timer', 5, 10, 120, 30)}
+          {timerSetting('writeSeconds', 'Write timer', 10, 20, 180, 60)}
           {stepper('options', 'Question options', 1, 2, 6)}
           {sw('pinkCow', 'Pink cow', !!st.pinkCow)}
           {sw('showExample', 'Show example', !!st.showExample)}

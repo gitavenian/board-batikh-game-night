@@ -401,7 +401,7 @@ export function HerdSetupProjector({ setup, players }: { setup: HerdSetupView; p
   const st = setup.settings as Record<string, unknown>;
   const chosen = new Set((setup.packs ?? []).map((p) => p.pack));
   const packNames = setup.packOptions.filter((p) => chosen.has(p.id)).map((p) => p.name.replace(/^Herd - /, ''));
-  const sec = (v: unknown) => (v === 'noLimit' ? 'No limit' : `${v}s`);
+  const sec = (v: unknown) => (v === 'noLimit' ? '∞ No limit' : `${v}s`);
   const rows: [string, string, string][] = [
     ['packs', 'Question packs', packNames.length ? packNames.join(' · ') : 'none'],
     ['scoring', 'Scoring', st.scoring === 'ranked' ? 'Ranked' : 'Classic'],

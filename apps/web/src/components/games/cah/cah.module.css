@@ -1229,3 +1229,16 @@ button.white {
   top: 412px;
   right: 110px;
 }
+
+/* shared timer setting theme (owner 2026-12-10: separate "No limit" button) */
+.noLimitBtn {
+  border: 2px solid #ffffff;
+  background: #000000;
+  color: #ffffff;
+  font-family: inherit;
+}
+.noLimitOn {
+  border-color: #ffffff;
+  background: #ffffff;
+  color: #000000;
+}

@@ -668,3 +668,86 @@
   opacity: 0.3;
   cursor: default;
 }
+
+/* Shared timer setting (owner 2026-12-10): − value + · separate "No limit" button. Games theme the colours. */
+.timerSetting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  min-height: 50px;
+  padding-block: 6px;
+}
+.timerSettingLabel {
+  flex: 1 1 110px;
+  min-width: 0;
+}
+.timerSettingControls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+.timerSettingBtn {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+}
+.timerSettingBtn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.timerSettingValue {
+  min-width: 52px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.timerSettingNoLimit {
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.timerSettingNoLimitOn {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+
+/* Setup take-over (owner offline): shared for every game, sits above the game's waiting screen */
+.takeOverBar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 3px solid #0e0f24;
+  border-radius: 12px;
+  background: #ffc94a;
+  color: #0e0f24;
+  font-weight: 800;
+  font-size: 15px;
+}
+.takeOverBar button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 3px solid #0e0f24;
+  border-radius: 10px;
+  background: #fff;
+  color: #0e0f24;
+  font-weight: 900;
+  font-size: 16px;
+  cursor: pointer;
+}

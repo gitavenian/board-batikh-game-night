@@ -1512,3 +1512,16 @@ button.caption {
     transition: none;
   }
 }
+
+/* shared timer setting theme (owner 2026-12-10: separate "No limit" button) */
+.noLimitBtn {
+  border: 2px solid #1f2a5c;
+  background: #ffffff;
+  color: #1f2a5c;
+  font-family: inherit;
+}
+.noLimitOn {
+  border-color: #e5197f;
+  background: #e5197f;
+  color: #ffffff;
+}

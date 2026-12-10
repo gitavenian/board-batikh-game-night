@@ -285,6 +285,21 @@ export function PlayApp() {
         ) : (
           <Notice title={game} line={`${owner} is setting up ${game}…`} sub="Your phone switches when it starts." />
         );
+      // design.md Topic 8: while the setup person's phone is offline, any other phone can take the setup
+      // over (first tap wins; settings kept) — shared for every game.
+      if ((view.game as { canTakeOverSetup?: boolean }).canTakeOverSetup) {
+        body = (
+          <>
+            <div className={gameStyles.takeOverBar} role="status">
+              <span>{owner}’s phone is offline</span>
+              <button type="button" onClick={() => emit(LOBBY_EVENTS.takeOverSetup, {})}>
+                Take over the setup
+              </button>
+            </div>
+            {body}
+          </>
+        );
+      }
     } else if (view?.game?.scoreboard && me) {
       body = <PhoneScoreboard board={view.game.scoreboard} me={me} onTab={(tab) => emit(LOBBY_EVENTS.showScoreboard, { tab })} onHide={() => emit(LOBBY_EVENTS.hideScoreboard, {})} />;
     } else if (lobby?.menuOpen) {

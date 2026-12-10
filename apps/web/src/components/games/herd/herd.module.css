@@ -1198,3 +1198,16 @@ button.card:active {
   font-weight: 400;
   color: #555;
 }
+
+/* shared timer setting theme (owner 2026-12-10: separate "No limit" button) */
+.noLimitBtn {
+  border: 2px solid #151515;
+  background: #fdfdfb;
+  color: #151515;
+  font-family: inherit;
+}
+.noLimitOn {
+  border-color: #ff8fc8;
+  background: #ff8fc8;
+  color: #ffffff;
+}

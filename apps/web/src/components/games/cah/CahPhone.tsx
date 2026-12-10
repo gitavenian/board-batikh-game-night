@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { Countdown } from '@/components/game/Countdown';
 import { PauseBanner, useOnce, type Emit } from '@/components/game/PhoneGame';
 import { TimerChip } from '@/components/game/Timer';
+import { TimerSetting } from '@/components/game/TimerSetting';
 import type { GameScreenView, PlayerEngine } from '@/components/game/types';
 import { Avatar } from '@/components/shell/Avatar';
 import { photoSrc } from '@/lib/photo';
@@ -643,6 +644,10 @@ export function CahSetupPhone({ setup, isOwner, ownerName, canStartNow, players,
       </span>
     </div>
   );
+  // shared timer setting (owner 2026-12-10): − value + and a separate "No limit" button
+  const timerSetting = (key: string, label: string, delta: number, min: number, max: number, fallback: number) => (
+    <TimerSetting label={label} value={st[key]} min={min} max={max} step={delta} fallback={fallback} latest={() => current(key)} onSet={(v) => set(key, v)} theme={{ row: s.settingRow, stepBtn: s.stepBtn, noLimit: s.noLimitBtn, noLimitOn: s.noLimitOn }} />
+  );
   const sw = (key: string, label: string, on: boolean) => (
     <div className={s.settingRow}>
       <span>{label}</span>
@@ -729,8 +734,8 @@ export function CahSetupPhone({ setup, isOwner, ownerName, canStartNow, players,
         <p className={s.panelTitle}>Rules</p>
         {stepper('target', 'Points to win', 1, 3, 10)}
         {stepper('handSize', 'Hand size', 1, 3, 7)}
-        {stepper('pickSeconds', 'Pick timer', 10, 10, 120, 's', true)}
-        {stepper('writeSeconds', 'Judge writing timer', 10, 20, 180, 's', true)}
+        {timerSetting('pickSeconds', 'Pick timer', 10, 10, 120, 60)}
+        {timerSetting('writeSeconds', 'Judge writing timer', 10, 20, 180, 60)}
         {stepper('options', 'Black card options', 1, 2, 6)}
         {st.swapHand ? stepper('swaps', 'Swaps per player', 1, 1, 5) : null}
       </div>
