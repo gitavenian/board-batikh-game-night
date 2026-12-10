@@ -86,19 +86,29 @@ const ART: Record<string, { box: CSSProperties; text: CSSProperties; label: stri
 };
 
 /**
- * REPLACEABLE ARTWORK (owner 2026-12-08: custom art for all eight games comes in a separate design task).
- * To use a finished image: put it in apps/web/public/images/games/ (16:9, e.g. cah.webp) and list it
- * here — the tile then shows the image instead of the temporary CSS art. Nothing else changes.
+ * MENU ARTWORK (owner's final artwork, integrated 2026-12-10). Each game's image is its own file in
+ * apps/web/public/images/games/<key>.webp (16:9, ~1280×720 WebP, served locally → works offline; the
+ * folder is git-ignored like the brand artwork). To replace one, drop a new file with the same name.
+ * The artwork carries the game's own title, so nothing is written over it; the tile caption below stays.
+ * Menu tiles only — never a gameplay background and never on the neutral connection-check pages.
+ * A game without an entry falls back to the temporary CSS art above.
  */
 export const TILE_IMAGES: Partial<Record<string, string>> = {
-  // cah: '/images/games/cah.webp',
+  herd: '/images/games/herd.webp',
+  cah: '/images/games/cah.webp',
+  meme: '/images/games/meme.webp',
+  fishy: '/images/games/fishy.webp',
+  eay: '/images/games/eay.webp',
+  quiplash: '/images/games/quiplash.webp',
+  hues: '/images/games/hues.webp',
+  wavelength: '/images/games/wavelength.webp',
 };
 
 export function GameTileArt({ gameKey }: { gameKey: string }) {
   const image = TILE_IMAGES[gameKey];
   if (image) {
     // eslint-disable-next-line @next/next/no-img-element -- local static artwork
-    return <img src={image} alt="" aria-hidden="true" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />;
+    return <img src={image} alt="" aria-hidden="true" draggable={false} decoding="async" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />;
   }
   const art = ART[gameKey];
   if (!art) return null;
