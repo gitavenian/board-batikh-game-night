@@ -652,14 +652,19 @@ export function CahSetupPhone({ setup, isOwner, ownerName, canStartNow, players,
   const TONES = ['family', 'general', 'dark', 'personal'] as const;
   const chosen = new Map((setup.packs ?? []).map((p) => [p.pack, p as { pack: string; tones?: string[] }]));
   const sendPacks = (next: Map<string, { pack: string; tones?: string[] }>) => set('packs', [...next.values()].map((p) => (p.tones && p.tones.length < 4 ? { pack: p.pack, tones: p.tones } : { pack: p.pack })));
+  // build on the last pack change still on its way to the server (two quick taps must not undo each other)
+  const latest = () => {
+    const pending = sent.current.packs?.v as { pack: string; tones?: string[] }[] | undefined;
+    return pending ? new Map(pending.map((p) => [p.pack, p])) : new Map(chosen);
+  };
   const togglePack = (id: string) => {
-    const next = new Map(chosen);
+    const next = latest();
     if (next.has(id)) next.delete(id);
     else next.set(id, { pack: id });
     sendPacks(next);
   };
   const toggleTone = (id: string, tone: string) => {
-    const next = new Map(chosen);
+    const next = latest();
     const cur = next.get(id)?.tones ?? [...TONES];
     const tones = cur.includes(tone) ? cur.filter((t) => t !== tone) : [...cur, tone];
     if (!tones.length) return; // at least one tone

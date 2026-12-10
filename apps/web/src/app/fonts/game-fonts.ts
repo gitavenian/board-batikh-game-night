@@ -11,6 +11,8 @@ export const anton = localFont({ src: [{ path: './games/anton-latin-400-normal.w
 export const archivoBlack = localFont({ src: [{ path: './games/archivo-black-latin-400-normal.woff2', weight: '400', style: 'normal' }], variable: '--font-herd', display: 'swap' });
 export const bowlbyOne = localFont({ src: [{ path: './games/bowlby-one-latin-400-normal.woff2', weight: '400', style: 'normal' }], variable: '--font-fishy', display: 'swap' });
 export const righteous = localFont({ src: [{ path: './games/righteous-latin-400-normal.woff2', weight: '400', style: 'normal' }], variable: '--font-wave', display: 'swap' });
+/** What Do You Meme: retro pixel font for window title bars and the taskbar (mockup FONTS.md). */
+export const vt323 = localFont({ src: [{ path: './games/vt323-latin-400-normal.woff2', weight: '400', style: 'normal' }], variable: '--font-pixel', display: 'swap' });
 export const rubik = localFont({ src: [{ path: './games/rubik-latin-900-normal.woff2', weight: '900', style: 'normal' }], variable: '--font-quip', display: 'swap' });
 /** CAH: the whole game uses Inter Tight (Helvetica stand-in) — 700 body, 800 cards, 900 titles. */
 export const interTight = localFont({
@@ -24,4 +26,4 @@ export const interTight = localFont({
 });
 
 
-export const gameFontVariables = [alfaSlabOne, anton, archivoBlack, bowlbyOne, righteous, rubik, interTight].map((f) => f.variable).join(' ');
+export const gameFontVariables = [alfaSlabOne, anton, archivoBlack, bowlbyOne, righteous, rubik, interTight, vt323].map((f) => f.variable).join(' ');

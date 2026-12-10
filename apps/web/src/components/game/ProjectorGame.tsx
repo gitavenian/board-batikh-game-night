@@ -11,6 +11,8 @@ import { HerdProjector } from '@/components/games/herd/HerdProjector';
 import type { HerdProjectorView } from '@/components/games/herd/types';
 import { CahProjector } from '@/components/games/cah/CahProjector';
 import type { CahProjectorView } from '@/components/games/cah/types';
+import { MemeProjector } from '@/components/games/meme/MemeProjector';
+import type { MemeProjectorView } from '@/components/games/meme/types';
 import { TimerChip, useTimerLeft } from './Timer';
 import type { GameScreenView, OverlayPlayer, ProjectorEngine } from './types';
 import { formatClock } from './useServerClock';
@@ -198,6 +200,7 @@ export function ProjectorGame({ view, receivedAt, joinUrl, onSettings }: { view:
   const winner = view.screen === 'winner';
   const herd = gameKey === 'herd' && view.game?.game ? (view.game.game as HerdProjectorView) : null;
   const cah = gameKey === 'cah' && view.game?.game ? (view.game.game as CahProjectorView) : null;
+  const meme = gameKey === 'meme' && view.game?.game ? (view.game.game as MemeProjectorView) : null;
   const engineInfo = { submitted: view.game?.engine?.submitted ?? [], editing: view.game?.engine?.editing ?? [], finished: view.game?.engine?.finished ?? null };
   const extra = view.game as { stickerUrl?: string | null; introCredit?: string | null } | undefined;
   return (
@@ -206,6 +209,8 @@ export function ProjectorGame({ view, receivedAt, joinUrl, onSettings }: { view:
         <HerdProjector view={herd} players={view.players} engine={{ submitted: view.game?.engine?.submitted ?? [], editing: view.game?.engine?.editing ?? [], finished: view.game?.engine?.finished ?? null }} timer={view.timer} receivedAt={receivedAt} stickerUrl={(view.game as { stickerUrl?: string | null }).stickerUrl ?? null} />
       ) : cah ? (
         <CahProjector view={cah} players={view.players} engine={engineInfo} timer={view.timer} receivedAt={receivedAt} stickerUrl={extra?.stickerUrl ?? null} introCredit={extra?.introCredit ?? null} />
+      ) : meme ? (
+        <MemeProjector view={meme} players={view.players} engine={engineInfo} timer={view.timer} receivedAt={receivedAt} stickerUrl={extra?.stickerUrl ?? null} />
       ) : winner ? (
         <Winner view={view} />
       ) : (

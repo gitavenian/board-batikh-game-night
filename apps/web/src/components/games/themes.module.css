@@ -15,3 +15,12 @@
   color: #ffffff;
   font-family: var(--font-cah-body), 'Inter Tight', 'Helvetica Neue', Helvetica, Arial, sans-serif;
 }
+.memePhone {
+  background: #f6f5fb;
+  color: #1f2a5c;
+}
+.memePhone [data-part='brand-name'] {
+  color: #1f2a5c;
+  font-family: var(--font-pixel), 'VT323', monospace;
+  font-size: 1.2em;
+}

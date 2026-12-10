@@ -3,6 +3,7 @@ import { AppConfigService } from '../../config/app-config.service';
 import { setPhotoLimits } from './photo-limits';
 import { PhotosController } from './photos.controller';
 import { PhotoUrlSigner } from './photo-urls';
+import { TempPhotoStore } from './temp-photo-store';
 
 /**
  * Photos: applies the configured photo limits (PHOTO_LIMITS) at start-up so the Photo schema and
@@ -11,8 +12,8 @@ import { PhotoUrlSigner } from './photo-urls';
  */
 @Module({
   controllers: [PhotosController],
-  providers: [{ provide: PhotoUrlSigner, useFactory: () => new PhotoUrlSigner() }],
-  exports: [PhotoUrlSigner],
+  providers: [{ provide: PhotoUrlSigner, useFactory: () => new PhotoUrlSigner() }, { provide: TempPhotoStore, useFactory: () => new TempPhotoStore() }],
+  exports: [PhotoUrlSigner, TempPhotoStore],
 })
 export class PhotosModule {
   constructor(config: AppConfigService) {

@@ -2,7 +2,8 @@
  * This device's token for tonight (design.md Topic 3/9: device memory is per night; a refresh or a
  * locked phone reconnects automatically; "tabs in the same browser must each be able to act as a
  * different player" → kept in sessionStorage, i.e. per browser tab). It is only ever sent in the
- * Socket.IO handshake (`auth.token`), never in a URL. The server stores only its hash.
+ * Socket.IO handshake (`auth.token`) and in the header of a What Do You Meme photo upload (HTTP POST,
+ * same origins only) — never in a URL. The server stores only its hash.
  */
 const KEY = 'bb-device-token';
 

@@ -121,4 +121,14 @@ export interface GameModule<S = unknown> {
   checkSetup?(ctx: SetupContext): RejectionCode | null;
   /** Team games (Wavelength): the winning team's name for the night history. */
   teamName?(state: S, winners: readonly string[]): string | null;
+  /**
+   * After a server restart (the saved game comes back paused): adjust state that referred to data held
+   * only in memory (What Do You Meme temporary judge uploads — approved crash exception 2026-12-06).
+   */
+  recovered?(state: S): S;
+  /**
+   * Temporary in-memory photo references the state still uses (What Do You Meme judge uploads). The
+   * server deletes every other upload of the game — nothing is kept longer than its round.
+   */
+  tempPhotos?(state: S): string[];
 }

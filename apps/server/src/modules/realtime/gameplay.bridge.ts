@@ -12,6 +12,7 @@ import { PresenceService } from '../gameplay/presence.service';
 import { HistoryService } from '../night/history.service';
 import { NightService } from '../night/night.service';
 import { PhotoUrlSigner } from '../photos/photo-urls';
+import { TempPhotoStore } from '../photos/temp-photo-store';
 import { PLAYER_MODEL, type PlayerDoc } from '../players/schemas/player.schema';
 import { CARD_MODEL } from '../content/schemas/card.schema';
 import { PACK_MODEL } from '../content/schemas/pack.schema';
@@ -49,6 +50,8 @@ interface SetupState {
 
 interface PackOption {
   id: string;
+  /** 'photos' = What Do You Meme photo pack (no language). */
+  kind: 'cards' | 'photos';
   name: string;
   language: string | null;
   style: string;
@@ -83,6 +86,7 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
     @InjectModel(CARD_MODEL) private readonly cardModel: Model<{ pack: unknown; enabled: boolean }>,
     @Inject(GAME_MODULES) modules: GameModule<unknown>[],
     private readonly photos: PhotoUrlSigner,
+    private readonly tempPhotos: TempPhotoStore,
   ) {
     this.modules = new Map(modules.map((m) => [m.key, m]));
     play.bridge = this;
@@ -131,8 +135,12 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
         case 'draft':
         case 'submit':
           return this.engine(player, { type: event, payload: cmd.payload, ...phase });
-        case 'gameAction':
+        case 'gameAction': {
+          // "server:" actions come only from the server itself (e.g. a processed Meme upload) — never a phone
+          const type = (cmd.action as { type?: unknown } | null)?.type;
+          if (typeof type === 'string' && type.startsWith('server:')) return { code: 'notAllowed' };
           return this.engine(player, { type: 'gameAction', action: cmd.action, ...phase });
+        }
         case 'backToMenu':
           await this.runner.backToMenu(player);
           return null;
@@ -167,8 +175,10 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
         const packOptions = await this.packOptions(module.key as GameKey);
         if (packOptions.length) {
           this.setup.packOptions = packOptions;
-          this.setup.packs = packOptions.filter((p) => p.language === 'en').map((p) => ({ pack: p.id }));
-          if (!this.setup.packs.length) this.setup.packs = packOptions.map((p) => ({ pack: p.id }));
+          // default: the English caption/card packs (+ every enabled photo pack — photo packs have no language)
+          const cards = packOptions.filter((p) => p.kind === 'cards');
+          const english = cards.filter((p) => p.language === 'en');
+          this.setup.packs = [...(english.length ? english : cards), ...packOptions.filter((p) => p.kind === 'photos')].map((p) => ({ pack: p.id }));
         }
         this.menuOpen = true; // Back from setup returns to the shared menu
         break;
@@ -390,7 +400,58 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
     return photo ? this.photos.url(String(photo)) : null;
   }
 
+  /**
+   * Game modules reference photos as `{ photoRef: 'p:<Photo id>' | 't:<temporary upload id>' }`; only here,
+   * for the device the view is built for, do they become short-lived signed links (`photoUrl`). A
+   * temporary upload that is no longer in memory resolves to null. Modules decide WHO gets a photoRef.
+   */
+  private resolvePhotos<T>(value: T, depth = 0): T {
+    if (depth > 8 || value === null || typeof value !== 'object') return value;
+    if (Array.isArray(value)) return value.map((v) => this.resolvePhotos(v, depth + 1)) as T;
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (k === 'photoRef') {
+        const ref = typeof v === 'string' ? v : '';
+        out.photoUrl = ref.startsWith('p:') ? this.photoUrl(ref.slice(2)) : ref.startsWith('t:') && this.tempPhotos.has(ref.slice(2)) ? this.photos.tempUrl(ref.slice(2)) : null;
+      } else out[k] = this.resolvePhotos(v, depth + 1);
+    }
+    return out as T;
+  }
+
+  /** Drops every temporary upload the running game no longer uses (never kept longer than its round). */
+  private collectTempPhotos(): void {
+    const live = this.runner.live;
+    const module = live ? this.modules.get(live.gameKey) : undefined;
+    this.tempPhotos.retainOnly(live && !live.finished && module?.tempPhotos ? module.tempPhotos(live.state) : []);
+  }
+
+  /**
+   * What Do You Meme judge upload (HTTP — the socket only announces it): the bytes are already validated
+   * and processed (metadata-free WebP). Kept in memory and handed to the game as an opaque reference;
+   * if the game refuses it (not the judge, wrong phase…) it is dropped at once.
+   */
+  /** Cheap pre-check before any image work: only the judge, only while uploading (or re-uploading a lost photo). */
+  memeUploadAllowed(playerId: string): Refusal {
+    const live = this.runner.live;
+    if (!live || live.finished || live.gameKey !== 'meme') return { code: 'wrongPhase' };
+    const st = live.state as { judge?: string; stage?: string; photoLost?: boolean };
+    if (st.judge !== playerId) return { code: 'notYourTurn' };
+    if (!(st.stage === 'uploading' || (st.photoLost && (st.stage === 'playing' || st.stage === 'reading')))) return { code: 'wrongPhase' };
+    return null;
+  }
+
+  async memeUpload(playerId: string, data: Buffer): Promise<Refusal> {
+    const live = this.runner.live;
+    if (!live || live.finished || live.gameKey !== 'meme') return { code: 'wrongPhase' };
+    const temp = this.tempPhotos.put(data);
+    const refusal = await this.engine({ kind: 'player', playerId }, { type: 'gameAction', action: { type: 'server:uploaded', temp } });
+    if (refusal) this.tempPhotos.delete(temp);
+    this.collectTempPhotos();
+    return refusal;
+  }
+
   private async publish(): Promise<void> {
+    this.collectTempPhotos();
     const night = await this.night.unfinishedNight();
     const seq = ++this.seq;
     if (!night || night.ending) {
@@ -438,8 +499,8 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
       const overlayPlayer = missing && overlay.kind === 'disconnected' ? { id: overlay.playerId, name: missing.names.en, color: missing.color, photoUrl: this.photoUrl(missing.photo), pronoun: (missing as { pronoun?: string }).pronoun ?? null } : null;
       const extra = { gameKey: live.gameKey, test: this.modules.get(live.gameKey) === syntheticTestGame, overlayPlayer, stickerUrl: await this.stickerOf(live.gameKey), introCredit: await this.introCredit(live) };
       // the projector view only ever goes to authenticated laptop sockets: live scores for the ⚙️ drawer ride along
-      this.host.sendProjectorView({ ...views.projector, seq, game: { ...(views.projector.game as object), ...extra, hostGame: this.hostGameInfo() } });
-      for (const [playerId, view] of Object.entries(views.players)) await this.play.sendPlayerView(playerId, { ...view, seq, game: { ...(view.game as object), ...extra } });
+      this.host.sendProjectorView({ ...views.projector, seq, game: { ...this.resolvePhotos(views.projector.game as object), ...extra, hostGame: this.hostGameInfo() } });
+      for (const [playerId, view] of Object.entries(views.players)) await this.play.sendPlayerView(playerId, { ...view, seq, game: { ...this.resolvePhotos(view.game as object), ...extra } });
       return;
     }
 
@@ -509,12 +570,13 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
 
   /** Enabled card packs of a game with their enabled-card counts (public setup information — no card content). */
   private async packOptions(game: GameKey): Promise<PackOption[]> {
-    const packs = await this.packModel.find({ game, kind: 'cards', enabled: true }, { name: 1, language: 1, style: 1 }).sort({ language: 1, name: 1 }).lean();
+    // What Do You Meme also offers its photo packs (separate list on the setup phone); disabled or empty packs never show
+    const packs = await this.packModel.find({ game, kind: game === 'meme' ? { $in: ['cards', 'photos'] } : 'cards', enabled: true }, { name: 1, language: 1, style: 1, kind: 1 }).sort({ language: 1, name: 1 }).lean();
     if (!packs.length) return [];
     const counts = new Map((await this.cardModel.aggregate<{ _id: unknown; n: number }>([{ $match: { pack: { $in: packs.map((p) => p._id) }, enabled: true } }, { $group: { _id: '$pack', n: { $sum: 1 } } }])).map((r) => [String(r._id), r.n]));
     const order = { en: 0, ar: 1, hy: 2 } as Record<string, number>;
     return packs
-      .map((p) => ({ id: String(p._id), name: p.name, language: p.language, style: p.style, cards: counts.get(String(p._id)) ?? 0 }))
+      .map((p) => ({ id: String(p._id), kind: (p.kind === 'photos' ? 'photos' : 'cards') as PackOption['kind'], name: p.name, language: p.language, style: p.style, cards: counts.get(String(p._id)) ?? 0 }))
       .filter((p) => p.cards > 0)
       .sort((a, b) => (order[a.language ?? ''] ?? 9) - (order[b.language ?? ''] ?? 9));
   }

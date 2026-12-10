@@ -23,6 +23,7 @@ import { Lobby } from './Lobby';
 import { Menu } from './Menu';
 import { HerdSetupProjector } from '@/components/games/herd/HerdProjector';
 import { CahSetupProjector } from '@/components/games/cah/CahProjector';
+import { MemeSetupProjector } from '@/components/games/meme/MemeProjector';
 import type { HerdSetupView } from '@/components/games/herd/types';
 import { Scoreboard } from './Scoreboard';
 import { SettingsDrawer, type DrawerTab } from './SettingsDrawer';
@@ -226,6 +227,7 @@ export function HostApp() {
   const setupInfo = projector?.screen === 'setup' ? ((projector as unknown as { game?: { setup?: HerdSetupView | null } }).game?.setup ?? null) : null;
   const herdSetup = setupInfo?.game === 'herd' ? setupInfo : null;
   const cahSetup = setupInfo?.game === 'cah' ? setupInfo : null;
+  const memeSetup = setupInfo?.game === 'meme' ? setupInfo : null;
   return (
     <ProjectorStage background={<ThemedBackground game={screen.kind === 'lobby' ? themedGame(projector) : null} variant="projector" />}>
       {screen.kind === 'signIn' ? <HostSignIn key="signIn" onSubmit={signIn} /> : null}
@@ -242,7 +244,8 @@ export function HostApp() {
           ) : null}
           {!inGame && !board && herdSetup ? <HerdSetupProjector setup={herdSetup} players={projector?.players ?? []} /> : null}
           {!inGame && !board && cahSetup ? <CahSetupProjector setup={cahSetup} players={projector?.players ?? []} /> : null}
-          {inGame || board || herdSetup || cahSetup ? null : lobby.menuOpen ? (
+          {!inGame && !board && memeSetup ? <MemeSetupProjector setup={memeSetup} players={projector?.players ?? []} /> : null}
+          {inGame || board || herdSetup || cahSetup || memeSetup ? null : lobby.menuOpen ? (
             <>
               <Menu key="menu" lobby={lobby} joinUrl={joinUrl} onSettings={() => openSettings()} />
               <ApprovalBar pending={pending} busy={approving} onApprove={(id) => decide(id, true)} onReject={(id) => decide(id, false)} />

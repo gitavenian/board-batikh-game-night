@@ -6,6 +6,7 @@ import { headerValue, isAllowedOrigin, type HttpRequestLike, type HttpResponseLi
 import { CHECK_IMAGE_ID, checkImage } from './check-image';
 import { PhotoUrlSigner } from './photo-urls';
 import { PHOTO_MODEL, type PhotoDoc } from './schemas/photo.schema';
+import { TempPhotoStore } from './temp-photo-store';
 
 /**
  * GET /photos/:id?e=&s= — serves a photo ONLY for a valid, unexpired signed URL that the server put
@@ -28,6 +29,7 @@ export class PhotosController {
 
   constructor(
     private readonly signer: PhotoUrlSigner,
+    private readonly temp: TempPhotoStore,
     config: AppConfigService,
     @InjectModel(PHOTO_MODEL) private readonly photos: Model<PhotoDoc>,
   ) {
@@ -43,6 +45,27 @@ export class PhotosController {
     } catch {
       return 'other';
     }
+  }
+
+  /**
+   * GET /photos/temp/:id?e=&s= — a What Do You Meme judge upload, only while it is still in server memory
+   * (its round is running) and only with the signed link the server put into the authorized views (the
+   * projector and the judge's preview). Never cached.
+   */
+  @Get('temp/:id')
+  getTemp(@Param('id') id: string, @Query('e') expires: unknown, @Query('s') signature: unknown, @Req() req: HttpRequestLike, @Res({ passthrough: true }) res: HttpResponseLike): StreamableFile {
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(id) || !this.signer.verifyTemp(id, expires, signature)) throw new NotFoundException();
+    const from = this.refererKind(req);
+    if (from === 'other') throw new NotFoundException();
+    if (from === 'none' && headerValue(req.headers['sec-fetch-site']) === 'cross-site') throw new NotFoundException();
+    const photo = this.temp.get(id);
+    if (!photo) throw new NotFoundException();
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cross-Origin-Resource-Policy', from === 'app' ? 'cross-origin' : 'same-site');
+    res.setHeader('Vary', 'Referer, Sec-Fetch-Site');
+    res.setHeader('Content-Security-Policy', "default-src 'none'");
+    return new StreamableFile(photo.data, { type: photo.mime, length: photo.data.length });
   }
 
   @Get(':id')

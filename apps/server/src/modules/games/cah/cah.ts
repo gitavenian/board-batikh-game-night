@@ -1,11 +1,27 @@
 import type { Language, RejectionCode } from '@board-batikh/shared';
 import type { GameContext, GameModule, PhaseInfo, SubmissionEntry } from '../../engine';
-import { nextInJoinOrder, secondsToTimer, shuffle, type Rng } from '../../engine';
-import { fillTemplate, parseTemplate } from '../../content/templates';
-import { acceptCombination, countDrawable, discardDraw, drawCards, newDeckState, pickDraw, releaseDraw, showDraw } from '../../selection/deck';
+import { secondsToTimer, shuffle, type Rng } from '../../engine';
+import { parseTemplate } from '../../content/templates';
+import { acceptCombination, countDrawable, drawCards, newDeckState, pickDraw, releaseDraw, showDraw } from '../../selection/deck';
 import type { DisplayPart } from '../../selection/names';
 import type { DeckState, NameAssignment } from '../../selection/types';
-import { cahWinner, customBlackIssue, detect, fillBlack, pickOf, writtenWhiteIssue, type FilledSegment } from './cah-rules';
+import { cahWinner, customBlackIssue, detect, fillBlack, pickOf, type FilledSegment } from './cah-rules';
+import {
+  canPlay,
+  entriesIssue as handEntriesIssue,
+  fillWritten,
+  nextJudge,
+  nonJudges,
+  parseEntries,
+  refill as refillHands,
+  releaseHand,
+  removeFromHand,
+  swapHand,
+  type Entry,
+  type HandCard,
+  type HandState,
+  type WriteMode,
+} from '../judge/hand';
 
 /**
  * CARDS AGAINST HUMANITY (decisions.md §7; design.md Topics 5–8 + "Shared content selection";
@@ -23,7 +39,7 @@ import { cahWinner, customBlackIssue, detect, fillBlack, pickOf, writtenWhiteIss
  */
 
 export type CahStage = 'intro' | 'choosing' | 'writing' | 'playing' | 'reading' | 'result';
-export type WriteMode = 'slot' | 'blanks';
+export type { HandCard, WriteMode };
 
 export interface CahBlack {
   kind: 'card' | 'custom';
@@ -37,12 +53,6 @@ export interface CahBlack {
   /** Live-written card: its player slots + the names chosen when shown (pair rule over the display). */
   slots?: number[];
   names?: NameAssignment;
-}
-
-/** A card in a private hand: a dealt white card (draw) or a blank card ("blank cards in the deck" mode). */
-export interface HandCard {
-  id: string;
-  kind: 'card' | 'blank';
 }
 
 /** One answer on the black card, as everyone sees it once flipped. */
@@ -69,38 +79,22 @@ export interface CahWin {
   segments: FilledSegment[];
 }
 
-export interface CahState {
+export interface CahState extends HandState {
   stage: CahStage;
   round: number;
   skips: number;
-  players: string[];
-  joinOrder: string[];
   starter: string;
-  judge: string;
   target: number;
-  handSize: number;
   pickTimer: number | 'noLimit';
   writeTimer: number | 'noLimit';
   optionCount: number;
-  swapHand: boolean;
-  swaps: number;
-  writeMode: WriteMode;
   blankCards: number;
   showExample: boolean;
-  deck: DeckState | null;
   offers: string[];
   black: CahBlack | null;
-  hands: Record<string, HandCard[]>;
-  swapsUsed: Record<string, number>;
-  /** Blank cards still in the deck ("blank cards" mode) and the white pool size at the start. */
-  blanksLeft: number;
-  blankSeq: number;
-  whitePool: number;
-  whitesDealt: number;
   plays: Play[];
   flipped: number[];
   focus: number | null;
-  roundWinner: string | null;
   /** Winning play index in `plays` (result stage). */
   winnerIdx: number | null;
   wins: Record<string, CahWin[]>;
@@ -138,22 +132,6 @@ function blackFromDraw(deck: DeckState, drawId: string): CahBlack | null {
   return { kind: 'card', drawId, text, pick, language: rec.display.language, dir: rec.display.dir, translationAr: rec.display.translationAr?.text ?? null };
 }
 
-function snapPlayers(ctx: GameContext) {
-  return new Map((ctx.content?.players ?? []).map((p) => [p.id, p]));
-}
-
-function fillWritten(text: string, names: NameAssignment, ctx: GameContext): string {
-  const parsed = parseTemplate(text);
-  if (!parsed.slots.length) return text;
-  const map = snapPlayers(ctx);
-  const players = Object.fromEntries(parsed.slots.map((slot) => {
-    const id = names[slot];
-    const p = id ? map.get(id) : undefined;
-    return [slot, p ? { names: p.names, pronoun: p.pronoun } : { names: { en: 'Someone' }, pronoun: 'he' as const }];
-  }));
-  return fillTemplate(text, players, detect(text).language);
-}
-
 /** Random distinct players for a live-written black card's slots. */
 function randomNames(slots: readonly number[], players: readonly string[], rng: Rng): NameAssignment {
   const pool = shuffle([...players], rng);
@@ -179,54 +157,13 @@ function drawOptions(s: CahState, ctx: GameContext): CahState {
   return { ...base, deck: r.state, offers: r.draws.map((d) => d.drawId), exhausted: false };
 }
 
-/** Deals one white card (or a blank card in "blank cards" mode) to `player`. Null when nothing is left. */
-function dealOne(s: CahState, player: string, ctx: GameContext): CahState | null {
-  const whitesLeft = Math.max(0, s.whitePool - s.whitesDealt);
-  if (s.writeMode === 'blanks' && s.blanksLeft > 0 && ctx.rng.next() < s.blanksLeft / (s.blanksLeft + whitesLeft)) {
-    const card: HandCard = { id: `b${s.blankSeq + 1}`, kind: 'blank' };
-    return { ...s, blankSeq: s.blankSeq + 1, blanksLeft: s.blanksLeft - 1, hands: { ...s.hands, [player]: [...(s.hands[player] ?? []), card] } };
-  }
-  if (!ctx.content || !s.deck) return null;
-  // one draw per card → each hand card is its own offer (playing one never releases the rest of the hand)
-  const r = drawCards(ctx.content, s.deck, { cardTypes: WHITE_TYPES, count: 1, turnPlayer: player, deferNames: 'byCard' }, ctx.rng);
-  if (!r.ok) {
-    if (s.writeMode === 'blanks' && s.blanksLeft > 0) return dealOne({ ...s, whitePool: s.whitesDealt }, player, ctx); // only blanks remain
-    return null;
-  }
-  const card: HandCard = { id: r.draws[0]!.drawId, kind: 'card' };
-  return { ...s, deck: r.state, whitesDealt: s.whitesDealt + 1, hands: { ...s.hands, [player]: [...(s.hands[player] ?? []), card] } };
-}
-
-/** Fills hands up to the hand size (players in join order). Stops quietly when the white cards run out. */
+/** Fills hands up to the hand size with white cards (shared judge-hand mechanics). */
 function refill(s: CahState, who: readonly string[], ctx: GameContext): CahState {
-  let next = s;
-  for (const p of who) {
-    while ((next.hands[p] ?? []).length < next.handSize) {
-      const dealt = dealOne(next, p, ctx);
-      if (!dealt) return next;
-      next = dealt;
-    }
-  }
-  return next;
-}
-
-function nonJudges(s: CahState): string[] {
-  return s.players.filter((p) => p !== s.judge);
-}
-
-/** Can this player answer at all this round (a card in hand, or the always-on write slot)? */
-function canPlay(s: CahState, p: string): boolean {
-  return s.writeMode === 'slot' || (s.hands[p] ?? []).length > 0;
+  return refillHands(s, who, ctx, WHITE_TYPES);
 }
 
 function freshRound(s: CahState): CahState {
   return { ...s, black: null, plays: [], flipped: [], focus: null, roundWinner: null, winnerIdx: null };
-}
-
-/** The next judge: the round winner (still playing), otherwise the next player in join order. */
-function nextJudge(s: CahState): string {
-  if (s.roundWinner && s.players.includes(s.roundWinner)) return s.roundWinner;
-  return nextInJoinOrder(s.joinOrder, s.roundWinner ?? s.judge, s.players) ?? s.players[0] ?? s.judge;
 }
 
 function startRound(s: CahState, judge: string, round: number, ctx: GameContext): CahState {
@@ -235,42 +172,10 @@ function startRound(s: CahState, judge: string, round: number, ctx: GameContext)
 
 // ───────────────────────────────────────────────────────────── submissions
 
-type Entry = { card: string } | { write: string; blank?: string };
-
-function parseEntries(payload: unknown): Entry[] | null {
-  const cards = (payload as { cards?: unknown } | null)?.cards;
-  if (!Array.isArray(cards) || cards.length < 1 || cards.length > 2) return null;
-  const out: Entry[] = [];
-  for (const c of cards) {
-    if (c && typeof c === 'object' && typeof (c as { card?: unknown }).card === 'string') out.push({ card: (c as { card: string }).card });
-    else if (c && typeof c === 'object' && typeof (c as { write?: unknown }).write === 'string') {
-      const blank = (c as { blank?: unknown }).blank;
-      out.push(typeof blank === 'string' ? { write: (c as { write: string }).write, blank } : { write: (c as { write: string }).write });
-    } else return null;
-  }
-  return out;
-}
-
-/** Shape + hand checks (no content). */
+/** Shape + hand checks against the black card's pick (no content). */
 function entriesIssue(s: CahState, player: string, entries: Entry[]): RejectionCode | null {
-  if (!s.black || entries.length !== s.black.pick) return 'invalidPayload';
-  const hand = s.hands[player] ?? [];
-  const used = new Set<string>();
-  for (const e of entries) {
-    if ('card' in e) {
-      const h = hand.find((x) => x.id === e.card);
-      if (!h || h.kind !== 'card' || used.has(e.card)) return 'invalidPayload';
-      used.add(e.card);
-    } else {
-      if (writtenWhiteIssue(e.write, s.players.length)) return 'invalidPayload';
-      if (s.writeMode === 'blanks') {
-        const h = e.blank ? hand.find((x) => x.id === e.blank) : undefined;
-        if (!h || h.kind !== 'blank' || used.has(h.id)) return 'invalidPayload';
-        used.add(h.id);
-      } else if (e.blank) return 'invalidPayload';
-    }
-  }
-  return null;
+  if (!s.black) return 'invalidPayload';
+  return handEntriesIssue(s, player, entries, s.black.pick);
 }
 
 /** The black card as a fixed part of the display (live-written card: its chosen names). */
@@ -341,12 +246,6 @@ function completePlay(s: CahState, player: string, start: Entry[], ctx: GameCont
 function entriesIssueFor(s: CahState, player: string, entries: Entry[], pick: number): RejectionCode | null {
   return entriesIssue({ ...s, black: s.black ? { ...s.black, pick: pick as 1 | 2 } : s.black }, player, entries);
 }
-
-function removeFromHand(s: CahState, player: string, used: readonly string[]): CahState {
-  return { ...s, hands: { ...s.hands, [player]: (s.hands[player] ?? []).filter((h) => !used.includes(h.id)) } };
-}
-
-// ───────────────────────────────────────────────────────────── module
 
 export const cahGame: GameModule<CahState> = {
   key: 'cah',
@@ -488,19 +387,7 @@ export const cahGame: GameModule<CahState> = {
 
   handleAction(s, playerId, action, ctx) {
     const a = (action ?? {}) as { type?: string; drawId?: unknown; index?: unknown };
-    if (a.type === 'swap') {
-      if (!s.swapHand || !['choosing', 'writing', 'playing'].includes(s.stage)) return { ok: false, code: 'wrongPhase' };
-      if (playerId === s.judge) return { ok: false, code: 'notYourTurn' };
-      if (ctx.submitted?.includes(playerId)) return { ok: false, code: 'alreadySubmitted' };
-      if ((s.swapsUsed[playerId] ?? 0) >= s.swaps) return { ok: false, code: 'notAllowed' };
-      let next: CahState = s;
-      let deck = s.deck;
-      for (const h of s.hands[playerId] ?? []) if (h.kind === 'card' && deck) deck = discardDraw(deck, h.id);
-      // discarded blank cards go back into the deck
-      const blanks = (s.hands[playerId] ?? []).filter((h) => h.kind === 'blank').length;
-      next = { ...next, deck, blanksLeft: next.blanksLeft + blanks, hands: { ...next.hands, [playerId]: [] }, swapsUsed: { ...next.swapsUsed, [playerId]: (next.swapsUsed[playerId] ?? 0) + 1 } };
-      return { ok: true, state: refill(next, [playerId], ctx) };
-    }
+    if (a.type === 'swap') return swapHand(s, playerId, ctx, WHITE_TYPES, ['choosing', 'writing', 'playing'].includes(s.stage));
     if (s.stage === 'choosing') {
       if (playerId !== s.judge) return { ok: false, code: 'notYourTurn' };
       if (a.type === 'write') return { ok: true, state: { ...s, stage: 'writing' } };
@@ -552,11 +439,7 @@ export const cahGame: GameModule<CahState> = {
     let next: CahState = s;
     if (mode !== 'timeoutRules') {
       // their private hand goes back to the pool (never shown to anyone)
-      let deck = s.deck;
-      for (const h of s.hands[playerId] ?? []) if (h.kind === 'card' && deck) deck = releaseDraw(deck, h.id) ?? deck;
-      const hands = { ...s.hands };
-      delete hands[playerId];
-      next = { ...next, deck, hands, players: s.players.filter((p) => p !== playerId) };
+      next = releaseHand(s, playerId);
       // Owner-review default: a removed player's anonymous card leaves the reading.
       if (s.stage === 'reading' && s.plays.some((p) => p.author === playerId)) {
         const idx = s.plays.findIndex((p) => p.author === playerId);
@@ -569,7 +452,7 @@ export const cahGame: GameModule<CahState> = {
     if (!next.players.length) return next;
     if (isJudge) {
       // key role passes to the next player in join order (design.md Topic 1)
-      const judge = nextInJoinOrder(s.joinOrder, playerId, next.players.filter((p) => p !== playerId)) ?? next.players[0]!;
+      const judge = nextJudge({ ...next, roundWinner: null, judge: playerId, players: next.players.filter((p) => p !== playerId) });
       if (s.stage === 'result') return { ...next, judge }; // the round is complete: the new judge taps Next
       if (s.stage === 'intro') return { ...next, judge, starter: next.players.includes(s.starter) ? s.starter : judge };
       // Owner-review default: an unfinished round loses its judge → the round is thrown away and the

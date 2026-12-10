@@ -19,6 +19,7 @@ import { TestSetup } from './TestSetup';
 import { HerdSetupPhone } from '@/components/games/herd/HerdPhone';
 import { themedGame } from '@/components/games/themes';
 import { CahSetupPhone } from '@/components/games/cah/CahPhone';
+import { MemeSetupPhone } from '@/components/games/meme/MemePhone';
 import type { HerdSetupView } from '@/components/games/herd/types';
 import { PhoneScoreboard } from './PhoneScoreboard';
 import { RenameSheet, SettingsSheet, type MyNames } from './PhoneSettings';
@@ -149,7 +150,7 @@ export function PlayApp() {
       if (r.code === 'rateLimited') setNotice('Slow down a little and try again.');
       else if (r.event === LOBBY_EVENTS.pickGame && r.message === 'gameNotAvailable') setNotice('Not ready yet — this game comes with its own milestone.');
       else if (r.event === LOBBY_EVENTS.pickGame && r.code === 'alreadyTaken') setNotice('Someone else is already setting up a game.');
-      // CAH: generic on purpose — the reason is never revealed (private restrictions)
+      // CAH / Meme: generic on purpose — the reason is never revealed (private restrictions)
       else if (r.code === 'combinationNotAllowed') setNotice('That combination can’t be played. Pick other cards.');
       else if ((r.event === LOBBY_EVENTS.start || r.event === LOBBY_EVENTS.startNow) && r.code === 'contentExhausted') setNotice('Not enough cards in the chosen packs.');
       else if ((r.event === LOBBY_EVENTS.start || r.event === LOBBY_EVENTS.startNow) && r.code === 'notAllowed') setNotice('This game needs more players.');
@@ -275,6 +276,8 @@ export function PlayApp() {
           <HerdSetupPhone setup={s as unknown as HerdSetupView} isOwner={s.owner === active} ownerName={owner} players={players} canStartNow={!!(view.game as { canStartNow?: boolean }).canStartNow} emit={emit} />
         ) : s.game === 'cah' ? (
           <CahSetupPhone setup={s as unknown as HerdSetupView} isOwner={s.owner === active} ownerName={owner} players={players} canStartNow={!!(view.game as { canStartNow?: boolean }).canStartNow} emit={emit} />
+        ) : s.game === 'meme' ? (
+          <MemeSetupPhone setup={s as unknown as HerdSetupView} isOwner={s.owner === active} ownerName={owner} players={players} canStartNow={!!(view.game as { canStartNow?: boolean }).canStartNow} emit={emit} />
         ) : s.owner === active && (view.game?.lobby?.testGames ?? []).includes(s.game) ? (
           <TestSetup settings={(s as unknown as { settings: Record<string, unknown> }).settings ?? {}} allowEdits={!!(s as unknown as { allowEdits?: boolean }).allowEdits} canStartNow={!!(view.game as { canStartNow?: boolean }).canStartNow} emit={emit} />
         ) : s.owner === active ? (

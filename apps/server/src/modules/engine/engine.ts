@@ -557,12 +557,21 @@ export function dispatch<S>(module: GameModule<S>, current: LiveGame<S>, actor: 
 // ============================================================================ crash resume
 
 /** After a crash/restart the game comes back PAUSED at the exact moment, remaining time kept. */
-export function restoreAfterCrash<S>(saved: LiveGame<S>): LiveGame<S> {
+export function restoreAfterCrash<S>(saved: LiveGame<S>, module?: GameModule<S>): LiveGame<S> {
   const live = clone(saved);
   if (live.finished) return live;
   if (live.timer.kind === 'running') live.timer = { kind: 'paused', remainingMs: Math.max(0, live.timer.endsAt - live.updatedAt) };
   live.countdown = null;
   live.paused = { reason: 'crashRecovery' };
+  // In-memory data (What Do You Meme temporary uploads) did not survive the restart: the game adjusts;
+  // a changed phase starts fresh (its timer paused until Resume).
+  if (module?.recovered) {
+    const state = module.recovered(live.state);
+    if (state !== live.state) {
+      live.state = state;
+      enterPhase(module, live, live.updatedAt);
+    }
+  }
   live.version += 1; // a new state: saved as a NEWER version (live-state saves only accept newer versions)
   return live;
 }
