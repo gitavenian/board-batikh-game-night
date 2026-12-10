@@ -311,8 +311,8 @@ function Winner({ view, players, finished, stickerUrl }: { view: MemeProjectorVi
             render={(page, offset) =>
               page.map((win, j) => (
                 <div key={win.id} className={s.wonMeme} style={{ animationDelay: `${(offset ? 0 : 1600) + j * 100}ms`, transform: `rotate(${(offset + j) % 2 ? 1.6 : -1.6}deg)` }}>
-                  {/* uploads are never kept (approved retention rule): that round shows the caption on a placeholder */}
-                  <MemePhoto url={win.photo?.photoUrl ?? null} alt="A winning meme photo" note={win.uploaded ? 'uploaded photo · not kept' : 'photo'} />
+                  {/* owner 2026-12-10: uploads stay in memory until the game is left; one lost in a restart shows a placeholder */}
+                  <MemePhoto url={win.photo?.photoUrl ?? null} alt="A winning meme photo" note={win.uploaded ? 'uploaded photo · not available' : 'photo'} />
                   <CaptionCard text={win.caption.text} dir={win.caption.dir} size="small" className={s.wonCaption} />
                 </div>
               ))

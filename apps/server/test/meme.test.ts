@@ -120,9 +120,17 @@ describe('What Do You Meme module in the shared engine', () => {
     live = flipAll(playAll(live));
     const w = live.state.plays[0]!.author;
     live = run(live, pl('p1'), { type: 'gameAction', action: { type: 'winner', index: 0 } });
-    expect(live.state.wins[w]![0]).toMatchObject({ photo: null, uploaded: true });
+    // owner 2026-12-10: the winning upload keeps its in-memory reference for the recap
+    expect(live.state.wins[w]![0]).toMatchObject({ photo: null, temp: TEMP, uploaded: true });
     live = run(run(live, pl('p1'), { type: 'next' }), pl('p1'), { type: 'next' });
-    expect(memeGame.tempPhotos!(live.state)).toEqual([]); // next round: the upload is no longer referenced
+    expect(memeGame.tempPhotos!(live.state)).toEqual([TEMP]); // next round: still kept until the game is left
+    expect(JSON.stringify(views(live).projector)).toContain(`t:${TEMP}`); // recap data (projector only)
+    for (const p of P) expect(JSON.stringify(gameOf(live, p))).not.toContain(TEMP); // phones: never
+    // a server restart later loses the bytes: the earlier win keeps its caption + reference (the bridge then
+    // resolves the missing upload to a placeholder); nothing about it is persisted as an image
+    const crashed = restoreAfterCrash(JSON.parse(JSON.stringify(live)), memeGame);
+    expect(crashed.state.wins[w]![0]).toMatchObject({ temp: TEMP, caption: live.state.wins[w]![0]!.caption });
+    expect(memeGame.tempPhotos!(crashed.state)).toEqual([]);
     // timeouts
     let t = run(start(), pl('p1'), { type: 'next' });
     t = run(t, pl('p1'), { type: 'gameAction', action: { type: 'upload' } });

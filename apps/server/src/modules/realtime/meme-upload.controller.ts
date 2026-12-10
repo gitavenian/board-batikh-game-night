@@ -76,7 +76,7 @@ export class MemeUploadController {
       throw new BadRequestException({ code });
     }
     const refusal = await this.bridge.memeUpload(who.playerId, processed.data);
-    if (refusal) throw new HttpException({ code: refusal.code }, HttpStatus.CONFLICT);
+    if (refusal) throw new HttpException({ code: refusal.message === 'photoMemoryFull' ? 'photoMemoryFull' : refusal.code }, HttpStatus.CONFLICT);
     return { ok: true };
   }
 }

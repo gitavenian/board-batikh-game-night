@@ -37,7 +37,7 @@ import {
  * this round's judge taps Next) → next round with the round winner as judge. First to the target wins.
  *
  * Photos: the photo is shown on the projector (whole round) and on the judge's phone only while choosing /
- * previewing. Players' phones never get it. Judge uploads live ONLY in server memory (TempPhotoStore) for
+ * previewing. Players' phones never get it. Judge uploads live ONLY in server memory (TempPhotoStore) until the game is left (owner 2026-12-10) —
  * the current round — the state keeps just an opaque reference, never bytes; nothing is saved.
  */
 
@@ -59,13 +59,18 @@ export interface MemePlay {
   caption: MemeCaption;
 }
 
-/** A round a player won. Library photos are kept as their permanent Photo id; uploads are NEVER kept. */
+/**
+ * A round a player won. Library photos: their permanent Photo id. Uploads (owner 2026-12-10): the in-memory
+ * reference — the bytes stay in server memory until the game is left (Back to menu); never persisted.
+ */
 export interface MemeWin {
   id: string;
   round: number;
   caption: { text: string; dir: 'ltr' | 'rtl' };
-  /** Photo _id of a library photo; null when the round's photo was a temporary upload (discarded). */
+  /** Photo _id of a library photo; null for an upload. */
   photo: string | null;
+  /** In-memory upload reference (lost after a server restart → the recap shows a placeholder). */
+  temp?: string | null;
   uploaded: boolean;
 }
 
@@ -86,6 +91,8 @@ export interface MemeState extends HandState {
   pendingUpload: string | null;
   /** After a server restart the round's temporary upload is gone (approved crash exception). */
   photoLost: boolean;
+  /** Every confirmed upload of this game (owner 2026-12-10: kept in memory until the game is left). */
+  uploads?: string[];
   plays: MemePlay[];
   flipped: number[];
   focus: number | null;
@@ -239,6 +246,7 @@ export const memeGame: GameModule<MemeState> = {
       wins: {},
       completed: [],
       exhausted: false,
+      uploads: [],
     };
     // Intro: everyone's caption hand is dealt (decisions.md §11 Intro row).
     return refill(s, players, ctx, CAPTION_TYPES);
@@ -287,7 +295,7 @@ export const memeGame: GameModule<MemeState> = {
     if (s.stage === 'uploading') {
       // Inherited timeout rule (owner-review default, like CAH's "highlighted draft is played"): an upload
       // already previewed is used; nothing uploaded → back to the photo options.
-      if (s.pendingUpload) return { ok: true, state: { ...s, stage: 'playing', photo: { kind: 'temp', temp: s.pendingUpload }, pendingUpload: null, offers: [] } };
+      if (s.pendingUpload) return { ok: true, state: { ...s, stage: 'playing', photo: { kind: 'temp', temp: s.pendingUpload }, uploads: [...(s.uploads ?? []), s.pendingUpload], pendingUpload: null, offers: [] } };
       return { ok: true, state: { ...s, stage: 'choosing' } };
     }
     if (s.stage === 'playing') {
@@ -337,7 +345,7 @@ export const memeGame: GameModule<MemeState> = {
       if (typeof a.temp !== 'string' || !TEMP_REF.test(a.temp)) return { ok: false, code: 'invalidPayload' };
       if (s.stage === 'uploading') return { ok: true, state: { ...s, pendingUpload: a.temp } };
       // approved crash exception: after a restart the judge re-uploads the same photo
-      if (s.photoLost && ['playing', 'reading'].includes(s.stage)) return { ok: true, state: { ...s, photo: { kind: 'temp', temp: a.temp }, photoLost: false } };
+      if (s.photoLost && ['playing', 'reading'].includes(s.stage)) return { ok: true, state: { ...s, photo: { kind: 'temp', temp: a.temp }, uploads: [...(s.uploads ?? []), a.temp], photoLost: false } };
       return { ok: false, code: 'wrongPhase' };
     }
     if (s.stage === 'choosing') {
@@ -356,7 +364,7 @@ export const memeGame: GameModule<MemeState> = {
       if (a.type === 'backToOptions') return { ok: true, state: { ...s, stage: 'choosing', pendingUpload: null } };
       if (a.type === 'usePhoto') {
         if (!s.pendingUpload) return { ok: false, code: 'wrongPhase' };
-        return { ok: true, state: { ...s, stage: 'playing', photo: { kind: 'temp', temp: s.pendingUpload }, pendingUpload: null, offers: [] } };
+        return { ok: true, state: { ...s, stage: 'playing', photo: { kind: 'temp', temp: s.pendingUpload }, uploads: [...(s.uploads ?? []), s.pendingUpload], pendingUpload: null, offers: [] } };
       }
       return { ok: false, code: 'invalidPayload' };
     }
@@ -381,9 +389,10 @@ export const memeGame: GameModule<MemeState> = {
         const author = play.author;
         const wins = { ...s.wins };
         if (!s.completed.includes(s.round) && !(wins[author] ?? []).some((w) => w.round === s.round)) {
-          // uploads are never kept: an uploaded round's recap carries no photo (approved retention rule)
+          // owner 2026-12-10: an uploaded round keeps its in-memory photo for the recap (until the game is left)
           const photo = s.photo?.kind === 'card' ? s.photo.photo : null;
-          wins[author] = [...(wins[author] ?? []), { id: `r${s.round}`, round: s.round, caption: { text: play.caption.text, dir: play.caption.dir }, photo, uploaded: s.photo?.kind === 'temp' }];
+          const temp = s.photo?.kind === 'temp' ? s.photo.temp : null;
+          wins[author] = [...(wins[author] ?? []), { id: `r${s.round}`, round: s.round, caption: { text: play.caption.text, dir: play.caption.dir }, photo, temp, uploaded: s.photo?.kind === 'temp' }];
         }
         let next: MemeState = { ...s, stage: 'result', roundWinner: author, winnerIdx: index, focus: index, wins, completed: [...new Set([...s.completed, s.round])] };
         next = refill(next, nonJudges(next), ctx, CAPTION_TYPES); // hands refill after the round
@@ -433,15 +442,20 @@ export const memeGame: GameModule<MemeState> = {
   recovered(s) {
     // Approved crash exception (2026-12-06): a server restart loses the in-memory upload. Before it was
     // confirmed → back to the photo options. Confirmed (playing / reading) → the judge re-uploads the same
-    // photo, or restarts the round with another photo. A completed round just shows no photo.
-    if (s.stage === 'uploading') return { ...s, stage: 'choosing', pendingUpload: null };
-    if (s.photo?.kind === 'temp' && (s.stage === 'playing' || s.stage === 'reading')) return { ...s, photoLost: true };
-    if (s.photo?.kind === 'temp') return { ...s, photo: null };
-    return s;
+    // photo, or restarts the round with another photo. A completed round just shows no photo. Earlier
+    // winning rounds keep their caption; their lost upload shows the recap placeholder (never persisted).
+    if (!s.uploads?.length && s.photo?.kind !== 'temp' && s.stage !== 'uploading') return s;
+    const base: MemeState = { ...s, uploads: [] };
+    if (base.stage === 'uploading') return { ...base, stage: 'choosing', pendingUpload: null };
+    if (base.photo?.kind === 'temp' && (base.stage === 'playing' || base.stage === 'reading')) return { ...base, photoLost: true };
+    if (base.photo?.kind === 'temp') return { ...base, photo: null };
+    return base;
   },
 
   tempPhotos(s) {
-    return [s.pendingUpload, s.photo?.kind === 'temp' && !s.photoLost ? s.photo.temp : null].filter((x): x is string => !!x);
+    // owner 2026-12-10: confirmed uploads stay for the whole game (recap included); an unconfirmed preview only
+    // while it is pending — a replaced / abandoned preview is dropped at once
+    return [...new Set([s.pendingUpload, ...(s.uploads ?? []), s.photo?.kind === 'temp' && !s.photoLost ? s.photo.temp : null].filter((x): x is string => !!x))];
   },
 
   contentExhausted: (s) => s.exhausted,
@@ -478,8 +492,8 @@ export const memeGame: GameModule<MemeState> = {
       nextJudge: s.stage === 'result' || s.stage === 'scoreboard' ? nextJudge(s) : null,
       scores: s.stage === 'result' || s.stage === 'scoreboard' ? scores : null,
       finalScores: scores,
-      // public once won: winning captions; library photos only (uploads are never kept)
-      wins: Object.fromEntries(Object.entries(s.wins).map(([k, list]) => [k, list.map((w) => ({ id: w.id, round: w.round, caption: w.caption, photo: w.photo ? { photoRef: `p:${w.photo}` } : null, uploaded: w.uploaded }))])),
+      // public once won: winning captions + their photo (library photo, or the in-memory upload while it exists)
+      wins: Object.fromEntries(Object.entries(s.wins).map(([k, list]) => [k, list.map((w) => ({ id: w.id, round: w.round, caption: w.caption, photo: w.photo ? { photoRef: `p:${w.photo}` } : w.temp ? { photoRef: `t:${w.temp}` } : null, uploaded: w.uploaded }))])),
       exhausted: s.exhausted,
     };
   },

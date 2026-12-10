@@ -32,7 +32,7 @@ export class PhotoUrlSigner {
    * What Do You Meme judge upload (in-memory only): `/photos/temp/:id?e=…&s=…`. Short-lived; the route
    * also requires the upload to still be in memory (it is dropped as soon as the round no longer uses it).
    */
-  tempUrl(tempId: string, ttlMs = 30 * 60 * 1000): string {
+  tempUrl(tempId: string, ttlMs = 3 * 60 * 60 * 1000): string {
     const step = 60 * 1000;
     const expires = Math.ceil((this.now() + ttlMs) / step) * step;
     return `/photos/temp/${tempId}?e=${expires}&s=${this.mac(`t:${tempId}`, expires)}`;

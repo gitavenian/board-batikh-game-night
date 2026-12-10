@@ -418,11 +418,14 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
     return out as T;
   }
 
-  /** Drops every temporary upload the running game no longer uses (never kept longer than its round). */
+  /**
+   * Drops every temporary upload the game no longer uses. Owner 2026-12-10: confirmed uploads stay through the
+   * winner screen and its recap; everything goes when the game is left (Back to menu / End night) or cancelled.
+   */
   private collectTempPhotos(): void {
     const live = this.runner.live;
     const module = live ? this.modules.get(live.gameKey) : undefined;
-    this.tempPhotos.retainOnly(live && !live.finished && module?.tempPhotos ? module.tempPhotos(live.state) : []);
+    this.tempPhotos.retainOnly(live && !live.finished?.cancelled && module?.tempPhotos ? module.tempPhotos(live.state) : []);
   }
 
   /**
@@ -443,7 +446,12 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
   async memeUpload(playerId: string, data: Buffer): Promise<Refusal> {
     const live = this.runner.live;
     if (!live || live.finished || live.gameKey !== 'meme') return { code: 'wrongPhase' };
-    const temp = this.tempPhotos.put(data);
+    let temp: string;
+    try {
+      temp = this.tempPhotos.put(data);
+    } catch {
+      return { code: 'notAllowed', message: 'photoMemoryFull' }; // never evict a photo the game still needs
+    }
     const refusal = await this.engine({ kind: 'player', playerId }, { type: 'gameAction', action: { type: 'server:uploaded', temp } });
     if (refusal) this.tempPhotos.delete(temp);
     this.collectTempPhotos();

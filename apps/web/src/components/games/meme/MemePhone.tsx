@@ -145,6 +145,7 @@ function JudgePick({ g, seq, send, paused }: { g: MemePlayerView; seq: number; s
 
 const UPLOAD_ERRORS: Record<string, string> = {
   photoTooLarge: 'That photo is too big — try another one.',
+  photoMemoryFull: 'Too many uploaded photos this game — pick one of the photo options.',
   photoFormat: 'Use a photo (JPEG, PNG or WebP) — not a video or animation.',
   badPhoto: 'That file couldn’t be read as a photo — try another one.',
   rateLimited: 'One moment — still sending the last one.',
