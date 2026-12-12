@@ -11,6 +11,8 @@ import type { HerdSetupView } from '../herd/types';
 import { CaptionBack, CaptionCard, Easel, MemePhoto, MemeText, MemeWindow } from './MemeArt';
 import type { MemeCaptionView, MemeProjectorView } from './types';
 import { Balanced } from '@/components/game/Balanced';
+import { scoreboardLabel } from '@/components/game/ChoiceSetting';
+import { ScoreCheckPanel } from '@/components/game/ScoreCheck';
 import s from './meme.module.css';
 
 const byId = (players: PublicPlayer[]) => new Map(players.map((p) => [p.id, p]));
@@ -225,6 +227,7 @@ export function MemeProjector({ view, players, engine, timer, receivedAt, sticke
       <Balanced className={s.layer} key={`${view.stage}:${view.round}:${engine.finished ? 'end' : ''}`}>
         {body}
       </Balanced>
+      {view.scoreCheck && !engine.finished ? <ScoreCheckPanel players={players} standings={view.scoreCheck} /> : null}
     </div>
   );
 }
@@ -251,7 +254,7 @@ function Intro({ view, players }: { view: MemeProjectorView; players: PublicPlay
       {view.settings.showExample ? (
         <MemeWindow title="example_round.gif" dark className={s.exampleWin}>
           <div className={s.exampleRow}>
-            <Easel url={null} width={300} note="a photo" />
+            <Easel url={view.example?.photoUrl ?? null} width={300} note="a photo" />
             <CaptionCard text="When the group chat goes silent after your voice note" size="small" style={{ transform: 'rotate(-3deg)' }} />
             <CaptionCard text="POV: you said “one game” at 11pm" size="small" style={{ transform: 'rotate(2deg)' }} />
           </div>
@@ -348,6 +351,7 @@ export function MemeSetupProjector({ setup, players }: { setup: HerdSetupView; p
     ['Photo options', String(st.options), ['options']],
     ['Show example', st.showExample ? 'On' : 'Off', ['showExample']],
     ['Edit after submit', setup.allowEdits ? 'On' : 'Off', ['allowEdits']],
+    ['Scoreboard', scoreboardLabel(st.scoreboardEvery), ['scoreboardEvery']],
   ];
   return (
     <div className={s.root}>

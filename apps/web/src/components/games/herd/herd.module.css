@@ -2,6 +2,12 @@
 .root,
 .phone,
 .dock {
+  /* Score Check panel in Herd colours */
+  --sc-panel: #fdfdfb;
+  --sc-ink: #1e2a22;
+  --sc-accent: #e64980;
+  --sc-row: rgba(30, 42, 34, 0.07);
+  --sc-title-font: var(--font-herd), 'Archivo Black', sans-serif;
   --h-bg: #fdfdfb;
   --h-ink: #151515;
   --h-pink: #f27bae;

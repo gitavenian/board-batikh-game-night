@@ -11,6 +11,8 @@ import type { HerdSetupView } from '../herd/types';
 import { EAY, Icon, IndexCard, Polaroid, Stamp } from './EayArt';
 import type { EayAnswerView, EayProjectorView, StatementView } from './types';
 import { Balanced } from '@/components/game/Balanced';
+import { scoreboardLabel } from '@/components/game/ChoiceSetting';
+import { ScoreCheckPanel } from '@/components/game/ScoreCheck';
 import s from './eay.module.css';
 
 type Engine = { submitted: string[]; editing: string[]; finished: { winners: string[]; cancelled: boolean } | null };
@@ -339,6 +341,7 @@ export function EayProjector({ view, players, engine, timer, receivedAt, sticker
       <Balanced className={s.layer} key={`${view.stage}:${view.round}:${view.finale?.setIndex ?? ''}:${view.tiebreak?.teller ?? ''}:${engine.finished ? 'end' : ''}`}>
         {body}
       </Balanced>
+      {view.scoreCheck && !engine.finished ? <ScoreCheckPanel players={players} standings={view.scoreCheck} /> : null}
     </div>
   );
 }
@@ -615,6 +618,7 @@ export function EaySetupProjector({ setup, players }: { setup: HerdSetupView; pl
     ['Tiebreak vote (per tied player)', sec(st.tiebreakVoteSeconds), ['tiebreakVoteSeconds']],
     ['Show example', st.showExample ? 'On' : 'Off', ['showExample']],
     ['Edit after submit', setup.allowEdits ? 'On' : 'Off', ['allowEdits']],
+    ['Scoreboard', scoreboardLabel(st.scoreboardEvery), ['scoreboardEvery']],
   ];
   return (
     <div className={s.root}>

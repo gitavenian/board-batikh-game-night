@@ -5,6 +5,12 @@
 .phone,
 .dock,
 .backdrop {
+  /* Score Check panel: deep-sea navy + coral */
+  --sc-panel: #12305a;
+  --sc-ink: #fffaf0;
+  --sc-accent: #ffcf5a;
+  --sc-row: rgba(255, 255, 255, 0.08);
+  --sc-title-font: var(--font-fishy), 'Bowlby One', sans-serif;
   --f-coral: #ec6f62;
   --f-red: #c9443f;
   --f-blue: #3e9fc6;
@@ -833,10 +839,32 @@
   font-weight: 800;
   color: #5a6478;
 }
-.setupWho {
+.setupCols {
   position: absolute;
-  left: 150px;
-  top: 250px;
+  top: 0;
+  left: 120px;
+  right: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 100px;
+}
+.setupLeftCol {
+  flex: 0 0 660px;
+  display: flex;
+  flex-direction: column;
+  gap: 34px;
+}
+.setupTitle {
+  margin: 0;
+  font-family: var(--f-title);
+  font-weight: 400;
+  font-size: 104px;
+  line-height: 0.98;
+  text-transform: uppercase;
+  text-shadow: 0 1px 0 rgba(36, 50, 79, 0.25);
+}
+.setupWho {
   display: flex;
   align-items: center;
   gap: 18px;
@@ -844,19 +872,12 @@
   font-size: 38px;
 }
 .setupAvatars {
-  position: absolute;
-  left: 150px;
-  top: 400px;
-  width: 620px;
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
 }
 .settingsCard {
-  position: absolute;
-  left: 900px;
-  right: 150px;
-  top: 150px;
+  flex: 0 1 860px;
   padding: 18px 22px;
   border: 4px solid var(--f-navy);
   border-radius: 26px;
@@ -1394,6 +1415,8 @@ textarea.input {
   color: #fff;
 }
 .sw {
+  /* SF-UI-02: never squeezed by a long label (shared switch size) */
+  flex: none;
   position: relative;
   width: 54px;
   height: 30px;

@@ -64,7 +64,8 @@ export interface QuipPlayerView {
   rounds: number;
   players: string[];
   settings: QuipSettingsView;
-  prompts: { id: string; text: string; dir: Dir; textAr: string | null; quip: string }[];
+  /** my prompts; `quip` = MY reserved Safety Quip (null until reserved on a shared prompt); quipsLeft = one can still be reserved */
+  prompts: { id: string; text: string; dir: Dir; textAr: string | null; quip: string | null; quipAr: string | null; quipsLeft: boolean }[];
   matchup: { prompt: QuipText; mine: boolean; answers: QuipAnswerView[]; myPoints: number | null; myQuiplash: boolean } | null;
   final: { prompt: QuipText; answers: (QuipAnswerView & { mine?: boolean })[]; myPoints: number | null } | null;
   tiebreak: { prompt: QuipText; tied: boolean; big: boolean; votesToGive: number; answers: QuipAnswerView[]; winners: string[] | null } | null;

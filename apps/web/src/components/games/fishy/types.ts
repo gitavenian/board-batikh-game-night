@@ -19,6 +19,10 @@ export interface FishyQuestionView {
   textAr?: string | null;
 }
 export interface FishyProjectorView {
+  scoreCheck?: Record<string, number> | null;
+  scoreEvery?: string;
+  rotations?: number;
+  extraRotation?: boolean;
   fishy: true;
   stage: FishyStage;
   round: number;
@@ -53,6 +57,8 @@ export interface FishyRoundSummary {
   answer: string;
 }
 export interface FishyPlayerView {
+  canScoreCheck?: boolean;
+  scoreCheckOpen?: boolean;
   fishy: true;
   stage: FishyStage;
   round: number;

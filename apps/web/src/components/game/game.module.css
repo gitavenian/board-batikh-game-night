@@ -751,3 +751,148 @@
   font-size: 16px;
   cursor: pointer;
 }
+
+/* ---------- Score Check / periodic standings (owner 2026-12-13) — colours from each game's --sc-* variables ---------- */
+.scOverlay,
+.scScreen {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.scOverlay {
+  background: var(--sc-dim, rgba(10, 8, 30, 0.72));
+  animation: sc-in 260ms var(--ease-out, ease) both;
+}
+@keyframes sc-in {
+  from {
+    opacity: 0;
+  }
+}
+.scPanel {
+  width: min(1240px, 86%);
+  max-height: 90%;
+  padding: 34px 46px 40px;
+  border-radius: 28px;
+  background: var(--sc-panel, #16155e);
+  color: var(--sc-ink, #fff);
+  box-shadow: 0 18px 0 rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+}
+.scTitle {
+  margin: 0 0 6px;
+  text-align: center;
+  font-family: var(--sc-title-font, inherit);
+  font-size: 64px;
+  line-height: 1.1;
+  color: var(--sc-accent, #ffd23f);
+}
+.scNote {
+  margin: 0 0 18px;
+  text-align: center;
+  font-size: 26px;
+  opacity: 0.85;
+}
+.scList {
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.scDense {
+  gap: 6px;
+}
+.scRow {
+  display: grid;
+  grid-template-columns: 56px 60px minmax(0, 1fr) 360px 150px;
+  align-items: center;
+  gap: 18px;
+  min-height: 70px;
+  padding: 4px 20px;
+  border-radius: 16px;
+  background: var(--sc-row, rgba(255, 255, 255, 0.08));
+  font-size: 34px;
+  font-weight: 800;
+}
+.scDense .scRow {
+  min-height: 56px;
+  font-size: 28px;
+}
+.scTop {
+  box-shadow: inset 0 0 0 3px var(--sc-accent, #ffd23f);
+}
+.scRank {
+  text-align: center;
+  color: var(--sc-accent, #ffd23f);
+}
+.scName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scBar {
+  height: 18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+}
+.scBar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--sc-accent, #ffd23f);
+  transition: width 600ms var(--ease-out, ease);
+}
+.scScore {
+  text-align: right;
+}
+@media (prefers-reduced-motion: reduce) {
+  .scOverlay {
+    animation: none;
+  }
+}
+
+/* ---------- shared setup chip choice (owner 2026-12-13) ---------- */
+.choiceRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 8px 0;
+}
+.choiceLabel {
+  flex: 1 1 100%;
+  font-weight: 700;
+}
+.choiceChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 6px 4px;
+}
+.choiceChip {
+  min-height: 40px;
+  padding: 6px 14px;
+  border: 2px solid currentColor;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.choiceOn {
+  background: var(--sc-accent, #ffd23f);
+  border-color: var(--sc-accent, #ffd23f);
+  color: var(--sc-panel, #16155e);
+}
+.choiceHint {
+  flex: 1 1 100%;
+  font-size: 13px;
+  opacity: 0.8;
+}

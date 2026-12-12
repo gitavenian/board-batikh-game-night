@@ -1,10 +1,10 @@
 import type { Language } from '@board-batikh/shared';
 import type { GameContext, GameModule, PhaseInfo, SubmissionEntry } from '../../engine';
-import { secondsToTimer, shuffle } from '../../engine';
+import { secondsToTimer, shuffle, type Rng } from '../../engine';
 import { parseTemplate } from '../../content/templates';
 import { acceptCombination, countDrawable, drawCards, newDeckState, pickDraw, releaseDraw, showDraw } from '../../selection/deck';
 import type { DisplayPart } from '../../selection/names';
-import type { DeckState } from '../../selection/types';
+import type { ContentSnapshot, DeckState } from '../../selection/types';
 import { cahWinner, detect } from '../cah/cah-rules';
 import { checkpointDue, scoreboardSettings, scoreCheckAction, standings } from '../shared/score-check';
 import { playIdOf, resolvePlay, withPlayIds } from '../judge/plays';
@@ -80,6 +80,8 @@ export interface MemeWin {
 
 export interface MemeState extends HandState {
   stage: MemeStage;
+  /** Intro example photo (MEME-UI-01): a General (never Personal) photo id, preferably one already shown before; never drawn or recorded. */
+  examplePhoto?: string | null;
   /** Periodic scoreboard ('1'…'5' completed rounds | 'never') + its time; Score Check overlay (owner 2026-12-13). */
   scoreEvery?: string;
   scoreMs?: number;
@@ -130,6 +132,19 @@ export const MEME_SETTINGS = {
 
 const CAPTION_TYPES = ['caption'];
 const PHOTO_TYPES = ['photo'];
+
+/**
+ * MEME-UI-01: the intro example uses a real General photo — never a Personal pack photo; preferably one already shown
+ * in an earlier game (no future surprise is spoiled). It is only displayed: not drawn, not marked shown, no history.
+ */
+function pickExamplePhoto(ctx: { content?: ContentSnapshot | null; rng: Rng }): string | null {
+  const pool = (ctx.content?.cards ?? []).filter((c) => PHOTO_TYPES.includes(c.cardType) && c.fields.photo && !/personal/i.test(c.packStyle ?? ''));
+  if (!pool.length) return null;
+  const seen = new Set([...(ctx.content?.recentShown ?? []), ...(ctx.content?.shownTonight ?? [])]);
+  const shown = pool.filter((c) => seen.has(c.id));
+  const from = shown.length ? shown : pool;
+  return from[Math.floor(ctx.rng.next() * from.length)]!.fields.photo ?? null;
+}
 
 /** Opaque temporary-upload references look like this (TempPhotoStore ids). */
 export const TEMP_REF = /^[A-Za-z0-9_-]{16,64}$/;
@@ -241,6 +256,7 @@ export const memeGame: GameModule<MemeState> = {
       scoreEvery: String(ctx.settings.scoreboardEvery ?? '4'),
       scoreMs: Number(ctx.settings.scoreboardSeconds ?? 10) * 1000,
       scoreCheck: false,
+      examplePhoto: pickExamplePhoto(ctx),
       deck: ctx.content ? newDeckState() : null,
       offers: [],
       photo: null,
@@ -510,6 +526,7 @@ export const memeGame: GameModule<MemeState> = {
       // the projector shows the photo for the whole round (decisions.md §11)
       photo: showPhoto ? { photoRef: photoRef(s.photo) } : null,
       photoLost: s.photoLost,
+      example: s.stage === 'intro' && s.showExample && s.examplePhoto ? { photoRef: `p:${s.examplePhoto}` } : null,
       uploading: s.stage === 'uploading',
       captions:
         s.stage === 'reading'

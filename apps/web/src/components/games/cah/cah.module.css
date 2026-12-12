@@ -3,6 +3,11 @@
 .root,
 .phone,
 .dock {
+  /* Score Check panel: black card + white text */
+  --sc-panel: #111111;
+  --sc-ink: #ffffff;
+  --sc-accent: #ffffff;
+  --sc-row: rgba(255, 255, 255, 0.08);
   --c-ink: #ffffff;
   --c-muted: #b9b9b9;
   --c-card: #000000;

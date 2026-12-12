@@ -5,8 +5,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Countdown } from '@/components/game/Countdown';
 import { PauseBanner, useOnce, type Emit } from '@/components/game/PhoneGame';
+import { ScoreCheckButton } from '@/components/game/ScoreCheck';
 import { TimerChip, canAddTime } from '@/components/game/Timer';
 import { TimerSetting } from '@/components/game/TimerSetting';
+import { ChoiceSetting, SCOREBOARD_CHOICES } from '@/components/game/ChoiceSetting';
 import type { GameScreenView, PlayerEngine } from '@/components/game/types';
 import { Avatar } from '@/components/shell/Avatar';
 import { photoSrc } from '@/lib/photo';
@@ -66,7 +68,8 @@ export function CahPhone({ view, receivedAt, emit }: { view: GameScreenView<Play
   else if (g.stage === 'writing') body = g.isJudge ? <JudgeWrite engine={engine} seq={view.seq} send={send} paused={paused} players={players} canAdd={canAdd} /> : <HandBrowse g={g} title={`${judgeName} is writing a black card…`} seq={view.seq} send={send} />;
   else if (g.stage === 'playing') body = g.isJudge ? <JudgeWait g={g} engine={engine} players={players} /> : <Hand g={g} engine={engine} seq={view.seq} send={send} paused={paused} canAdd={canAdd} players={players} />;
   else if (g.stage === 'reading') body = g.isJudge ? <JudgeRead g={g} seq={view.seq} send={send} /> : <ReadingWait g={g} judgeName={judgeName} />;
-  else body = <RoundResult g={g} me={me} players={players} canNext={engine.canNext} seq={view.seq} onNext={() => send(GAME_EVENTS.next)} score={view.you?.score ?? 0} />;
+  else if (g.stage === 'scoreboard') body = <Standings g={g} players={players} canNext={engine.canNext} seq={view.seq} onNext={() => send(GAME_EVENTS.next)} score={view.you?.score ?? 0} />;
+  else body = <RoundResult g={g} me={me} players={players} canNext={engine.canNext} seq={view.seq} onNext={() => send(GAME_EVENTS.next)} onScoreCheck={(open) => send(GAME_EVENTS.gameAction, { action: { type: 'scoreCheck', open } })} score={view.you?.score ?? 0} />;
 
   const showTimer = !finished && (g.stage === 'playing' || g.stage === 'writing');
   return (
@@ -541,7 +544,28 @@ function ReadingWait({ g, judgeName }: { g: CahPlayerView; judgeName: string }) 
   );
 }
 
-function RoundResult({ g, me, players, canNext, seq, onNext, score }: { g: CahPlayerView; me: string; players: PublicPlayer[]; canNext: boolean; seq: number; onNext: () => void; score: number }) {
+/** Periodic standings (owner 2026-12-13): on the projector; they advance by themselves — the judge may Continue. */
+function Standings({ g, players, canNext, seq, onNext, score }: { g: CahPlayerView; players: PublicPlayer[]; canNext: boolean; seq: number; onNext: () => void; score: number }) {
+  const { busy, mark } = useOnce(seq);
+  return (
+    <>
+      <Waiting title={`You have ${score} point${score === 1 ? '' : 's'}`} sub={`Standings on the big screen · next judge: ${nameOf(players, g.nextJudge)}`} />
+      {canNext ? (
+        <Dock>
+          <button type="button" className={s.btnWhite} disabled={busy} onClick={() => (mark(), onNext())}>
+            Continue ▶
+          </button>
+        </Dock>
+      ) : (
+        <p className={s.phoneSub} style={{ textAlign: 'center' }}>
+          The next round starts by itself
+        </p>
+      )}
+    </>
+  );
+}
+
+function RoundResult({ g, me, players, canNext, seq, onNext, onScoreCheck, score }: { g: CahPlayerView; me: string; players: PublicPlayer[]; canNext: boolean; seq: number; onNext: () => void; onScoreCheck: (open: boolean) => void; score: number }) {
   const { busy, mark } = useOnce(seq);
   const winner = nameOf(players, g.roundWinner);
   const next = nameOf(players, g.nextJudge);
@@ -565,8 +589,9 @@ function RoundResult({ g, me, players, canNext, seq, onNext, score }: { g: CahPl
       {g.black && play ? <BlackCard size="mini" text={g.black.text} dir={g.black.dir} segments={fillSegments(g.black.text, (play.parts ?? []).map((x) => x.text))} /> : null}
       {canNext ? (
         <Dock>
+          <ScoreCheckButton can={!!g.canScoreCheck} open={!!g.scoreCheckOpen} onToggle={onScoreCheck} className={s.btnGhost} disabled={busy} />
           <button type="button" className={s.btnWhite} disabled={busy} onClick={() => (mark(), onNext())}>
-            Next ▶
+            Next round ▶
           </button>
         </Dock>
       ) : null}
@@ -782,6 +807,7 @@ export function CahSetupPhone({ setup, isOwner, ownerName, canStartNow, players,
           </span>
         </div>
         {st.writeMode === 'blanks' ? stepper('blankCards', 'Blank cards in the deck', 1, 1, 20) : null}
+        <ChoiceSetting label="Scoreboard" value={st.scoreboardEvery} options={SCOREBOARD_CHOICES} onSet={(v) => set('scoreboardEvery', v)} hint="Standings appear by themselves at these points · Score Check is always available on a result" />
       </div>
       <p className={`${s.phoneSub} ${s.center}`}>
         {connected} / {players.length} connected

@@ -5,6 +5,12 @@
 .phone,
 .dock,
 .desktop {
+  /* Score Check panel: retro window colours */
+  --sc-panel: #f6f5fb;
+  --sc-ink: #1f2a5c;
+  --sc-accent: #e5197f;
+  --sc-row: rgba(31, 42, 92, 0.07);
+  --sc-title-font: var(--font-anton), Impact, sans-serif;
   --m-navy: #1f2a5c;
   --m-teal: #17b2c4;
   --m-pink: #e5197f;
@@ -273,16 +279,19 @@
   background: #7a4f2a;
 }
 .legL {
-  left: 12%;
-  transform: skewX(24deg);
+  /* MEME-UI-03: the outer legs lean OUTWARD (feet wider than the top) like a stable easel */
+  left: 20%;
+  transform: skewX(-22deg);
+  transform-origin: top center;
 }
 .legM {
   left: calc(50% - 6px);
   height: 82% !important;
 }
 .legR {
-  right: 12%;
-  transform: skewX(-24deg);
+  right: 20%;
+  transform: skewX(22deg);
+  transform-origin: top center;
 }
 .memeText {
   position: absolute;
@@ -363,6 +372,9 @@ button.caption {
   min-height: 260px;
   padding: 20px 18px;
   font-size: 26px;
+}
+.caption.caption_small {
+  border: 1px solid #fff;
 }
 .caption_small {
   width: 180px;
@@ -1383,9 +1395,25 @@ button.caption {
   resize: vertical;
 }
 .helpers {
+  /* MEME-UI-06: one wide Add player, then he-word · she-word · he/she on one row; gaps wider than the focus ring */
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 2px;
+}
+.chipWide {
+  align-self: flex-start;
+}
+.genderRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+}
+.genderInput {
+  width: 100%;
+  min-height: 44px;
+  font-size: 15px;
 }
 .chip {
   min-height: 40px;

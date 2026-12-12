@@ -5,8 +5,10 @@ import { useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Countdown } from '@/components/game/Countdown';
 import { PauseBanner, useOnce, type Emit } from '@/components/game/PhoneGame';
+import { ScoreCheckButton } from '@/components/game/ScoreCheck';
 import { TimerChip, canAddTime } from '@/components/game/Timer';
 import { TimerSetting } from '@/components/game/TimerSetting';
+import { ChoiceSetting, SCOREBOARD_CHOICES_HALF } from '@/components/game/ChoiceSetting';
 import type { GameScreenView, PlayerEngine } from '@/components/game/types';
 import { Avatar } from '@/components/shell/Avatar';
 import { photoSrc } from '@/lib/photo';
@@ -34,11 +36,12 @@ function Waiting({ title, sub, children }: { title: string; sub?: string; childr
   );
 }
 
-function NextDock({ canNext, seq, send, label = 'Next ▶', waitingFor }: { canNext: boolean; seq: number; send: Send; label?: string; waitingFor?: string }) {
+function NextDock({ canNext, seq, send, label = 'Next ▶', waitingFor, extra, waitingText }: { canNext: boolean; seq: number; send: Send; label?: string; waitingFor?: string; extra?: ReactNode; waitingText?: string }) {
   const { busy, mark } = useOnce(seq);
-  if (!canNext) return waitingFor ? <p className={s.phoneSubCenter}>Waiting for {waitingFor} to tap Next…</p> : null;
+  if (!canNext) return waitingText ? <p className={s.phoneSubCenter}>{waitingText}</p> : waitingFor ? <p className={s.phoneSubCenter}>Waiting for {waitingFor} to tap Next…</p> : null;
   return (
     <Dock>
+      {extra}
       <button type="button" className={s.btnPrimary} disabled={busy} onClick={() => (mark(), send(GAME_EVENTS.next))}>
         {label}
       </button>
@@ -119,7 +122,14 @@ export function EayPhone({ view, receivedAt, emit }: { view: GameScreenView<Play
     body = (
       <>
         {body}
-        <NextDock canNext={engine.canNext} seq={view.seq} send={send} waitingFor={subjectName} />
+        <NextDock
+          canNext={engine.canNext}
+          seq={view.seq}
+          send={send}
+          waitingFor={subjectName}
+          label={g.order.length > g.round ? 'Next round ▶' : 'Next ▶'}
+          extra={<ScoreCheckButton can={!!g.canScoreCheck} open={!!g.scoreCheckOpen} onToggle={(open) => send(GAME_EVENTS.gameAction, { action: { type: 'scoreCheck', open } })} className={s.btnWhite} />}
+        />
       </>
     );
   } else if (g.stage === 'scoreboard') {
@@ -130,7 +140,7 @@ export function EayPhone({ view, receivedAt, emit }: { view: GameScreenView<Play
           <b className={s.bigScore}>{score}</b>
           <p>{g.nextSubject ? `Next subject: ${nameOf(players, g.nextSubject)}` : 'Next: the Two Truths One Lie finale'}</p>
         </div>
-        <NextDock canNext={engine.canNext} seq={view.seq} send={send} waitingFor={subjectName} />
+        <NextDock canNext={engine.canNext} seq={view.seq} send={send} label="Continue ▶" waitingText="Standings · the next round starts by itself" />
       </>
     );
   } else if (g.stage === 'finaleWrite') {
@@ -835,6 +845,7 @@ export function EaySetupPhone({ setup, isOwner, ownerName, canStartNow, players,
           <span>Allow edits after submit</span>
           <button type="button" role="switch" aria-checked={!!setup.allowEdits} aria-label="Allow edits after submit" className={`${s.sw} ${setup.allowEdits ? s.swOn : ''}`} onClick={() => set('allowEdits', !setup.allowEdits)} />
         </div>
+        <ChoiceSetting label="Scoreboard" value={st.scoreboardEvery} options={SCOREBOARD_CHOICES_HALF} onSet={(v) => set('scoreboardEvery', v)} hint="Standings appear by themselves at these points · Score Check is always available on a result" />
       </div>
       <Dock>
         {canStartNow ? (

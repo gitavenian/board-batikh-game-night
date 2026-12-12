@@ -1,6 +1,6 @@
 'use client';
 
-import { GAME_EVENTS, LOBBY_EVENTS, TONES, type PublicPlayer } from '@board-batikh/shared';
+import { GAME_EVENTS, LOBBY_EVENTS, TONES, type PublicPlayer, type TimerView } from '@board-batikh/shared';
 import { useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Countdown } from '@/components/game/Countdown';
@@ -89,7 +89,7 @@ export function QuiplashPhone({ view, receivedAt, emit }: { view: GameScreenView
           <EditDock engine={engine} seq={seq} send={send} />
         </>
       );
-    else body = <Write key={`${g.stage}:${g.round}:${g.prompts.map((p) => p.id).join(',')}`} g={g} engine={engine} seq={seq} send={send} paused={paused} canAdd={canAdd} single={g.stage !== 'writing'} />;
+    else body = <Write key={`${g.stage}:${g.round}:${g.prompts.map((p) => p.id).join(',')}`} g={g} engine={engine} seq={seq} send={send} paused={paused} canAdd={canAdd} single={g.stage !== 'writing'} timer={view.timer} receivedAt={receivedAt} />;
   } else if (g.stage === 'vote' && g.matchup) {
     const m = g.matchup;
     body = m.mine ? (
@@ -171,7 +171,9 @@ export function QuiplashPhone({ view, receivedAt, emit }: { view: GameScreenView
   }
 
   const timed = ['writing', 'vote', 'finalWrite', 'finalVote', 'tbWrite', 'tbVote'].includes(g.stage);
-  const showTimer = !finished && timed && view.timer.kind !== 'none';
+  // writing screens carry the timer in their own compact header row (QL-UI-01)
+  const writingOwnHead = ['writing', 'finalWrite', 'tbWrite'].includes(g.stage) && !engine.submitted && !g.exhausted && g.prompts.length > 0;
+  const showTimer = !finished && timed && view.timer.kind !== 'none' && !writingOwnHead;
   return (
     <div className={s.phone}>
       <PauseBanner view={view} receivedAt={receivedAt} onResume={() => emit(GAME_EVENTS.resume, {})} />
@@ -209,69 +211,99 @@ function Intro({ g, engine, seq, send }: { g: QuipPlayerView; engine: PlayerEngi
 }
 
 /** Writing: one prompt at a time (Prompt 1 of 2 …), Safety Quip, private Arabic, +30s, then one Submit for all. */
-function Write({ g, engine, seq, send, paused, canAdd, single }: { g: QuipPlayerView; engine: PlayerEngine; seq: number; send: Send; paused: boolean; canAdd: boolean; single: boolean }) {
+/**
+ * Writing (QL-UI-01: compact for a 375×667 phone — one header row with the timer, the prompt, the answer box and one
+ * tool row): one prompt at a time (Prompt 1 of 2 …), Safety Quip (reserved on the server, never another author's),
+ * private Arabic, +30s only for a finite timer (QL-UI-02), then one Submit for all prompts.
+ */
+function Write({ g, engine, seq, send, paused, canAdd, single, timer, receivedAt }: { g: QuipPlayerView; engine: PlayerEngine; seq: number; send: Send; paused: boolean; canAdd: boolean; single: boolean; timer: TimerView; receivedAt: number }) {
   const prompts = g.prompts;
   const initial = (() => {
     const d = (engine.yourDraft ?? engine.yourSubmission) as { answers?: Record<string, Entry>; text?: string; safety?: boolean } | undefined;
     if (!d) return {} as Record<string, Entry>;
-    if (single) return prompts[0] ? { [prompts[0].id]: { text: d.safety ? prompts[0].quip : (d.text ?? ''), safety: !!d.safety } } : {};
+    if (single) return prompts[0] ? { [prompts[0].id]: { text: d.safety ? (prompts[0].quip ?? '') : (d.text ?? ''), safety: !!d.safety && !!prompts[0].quip } } : {};
     return Object.fromEntries(Object.entries(d.answers ?? {}).map(([k, v]) => [k, { text: v.safety ? (prompts.find((p) => p.id === k)?.quip ?? '') : (v.text ?? ''), safety: !!v.safety }]));
   })();
   const [answers, setAnswers] = useState<Record<string, Entry>>(initial);
   const [i, setI] = useState(0);
   const [ar, setAr] = useState(false);
+  const [asked, setAsked] = useState<string | null>(null);
   const { busy, mark } = useOnce(seq);
   const save = useDraft(send);
   const p = prompts[Math.min(i, prompts.length - 1)];
-  if (!p) return <Waiting title="Waiting…" />;
-  const payloadOf = (all: Record<string, Entry>) => {
+  const payloadOf = (all: Record<string, Entry>, id: string | undefined = p?.id) => {
     const ok = (e: Entry | undefined) => !!e && (e.safety || !!e.text?.trim());
     const pack = (e: Entry) => (e.safety ? { safety: true } : { text: e.text!.trim() });
     if (single) {
-      const e = all[p.id];
+      const e = id ? all[id] : undefined;
       return ok(e) ? pack(e!) : null;
     }
     return { answers: Object.fromEntries(Object.entries(all).filter(([, e]) => ok(e)).map(([k, e]) => [k, pack(e)])) };
   };
-  const update = (e: Entry) => {
-    const next = { ...answers, [p.id]: e };
+  const update = (id: string, e: Entry) => {
+    const next = { ...answers, [id]: e };
     setAnswers(next);
-    const pl = payloadOf(next);
+    const pl = payloadOf(next, id);
     if (pl) save(pl);
   };
+  // a requested Safety Quip arrives with the next view → fill it in (state adjusted while rendering; the server
+  // already holds the reservation, so a timeout uses it even without a draft)
+  if (asked && p && asked === p.id && p.quip) {
+    setAsked(null);
+    setAnswers({ ...answers, [p.id]: { text: p.quip, safety: true } });
+  }
+  if (!p) return <Waiting title="Waiting…" />;
   const cur = answers[p.id] ?? {};
   const done = (id: string) => !!answers[id] && (!!answers[id]!.safety || !!answers[id]!.text?.trim());
   const allDone = prompts.every((x) => done(x.id));
   const last = i >= prompts.length - 1;
   const showAr = ar && !!p.textAr;
+  const onSafety = () => {
+    if (p.quip) update(p.id, { text: p.quip, safety: true });
+    else if (p.quipsLeft) {
+      setAsked(p.id);
+      send(GAME_EVENTS.gameAction, { action: { type: 'safetyQuip' } });
+    }
+  };
+  const noQuip = !p.quip && !p.quipsLeft;
   return (
     <>
-      <p className={s.label}>{single ? (g.stage === 'tbWrite' ? 'Tiebreaker prompt' : 'Final round · same prompt for everyone') : `Prompt ${i + 1} of ${prompts.length}`}</p>
+      <div className={s.writeHead}>
+        <span className={s.label}>{single ? (g.stage === 'tbWrite' ? 'Tiebreaker' : 'Final round · same prompt') : `Round ${g.round} · prompt ${i + 1} of ${prompts.length}`}</span>
+        <TimerChip timer={timer} receivedAt={receivedAt} />
+      </div>
       <p className={s.phonePrompt} dir={showAr ? 'rtl' : p.dir}>
         {showAr ? p.textAr : p.text}
       </p>
-      {p.textAr ? (
-        <button type="button" className={s.translate} onClick={() => setAr((v) => !v)} aria-pressed={ar}>
-          {ar ? 'Show English' : 'عربي'}
-        </button>
-      ) : null}
-      <label className={s.label} htmlFor="quip-answer">
-        Your answer
-      </label>
-      <textarea id="quip-answer" className={s.input} dir="auto" maxLength={MAX} value={cur.text ?? ''} placeholder="Something funny…" onChange={(e) => update({ text: e.target.value, safety: false })} />
+      <div className={s.writeRow}>
+        <label className={s.label} htmlFor="quip-answer">
+          Your answer
+        </label>
+        {p.textAr ? (
+          <button type="button" className={s.translate} onClick={() => setAr((v) => !v)} aria-pressed={ar}>
+            {ar ? 'Show English' : 'عربي'}
+          </button>
+        ) : null}
+      </div>
+      <textarea id="quip-answer" className={s.input} dir="auto" maxLength={MAX} value={cur.text ?? ''} placeholder="Something funny…" onChange={(e) => update(p.id, { text: e.target.value, safety: false })} />
       <span className={s.counter}>
+        {cur.safety ? 'Safety Quip · ' : ''}
         {(cur.text ?? '').length} / {MAX}
-        {cur.safety ? ' · Safety Quip' : ''}
       </span>
-      <div className={s.tools}>
-        <button type="button" className={`${s.tool} ${cur.safety ? s.toolOn : ''}`} onClick={() => update({ text: p.quip, safety: true })}>
-          Safety Quip
-          <small>auto-fill an answer</small>
+      {ar && cur.safety && p.quipAr ? (
+        <p className={s.quipAr} dir="rtl">
+          {p.quipAr}
+        </p>
+      ) : null}
+      <div className={`${s.tools} ${canAdd ? '' : s.toolsOne}`}>
+        <button type="button" className={`${s.tool} ${cur.safety ? s.toolOn : ''}`} disabled={noQuip || asked === p.id} onClick={onSafety}>
+          {noQuip ? 'No Safety Quip left' : asked === p.id ? 'Getting a Safety Quip…' : 'Safety Quip'}
         </button>
-        <button type="button" className={s.tool} disabled={!canAdd || busy} onClick={() => (mark(), send(GAME_EVENTS.addTime))}>
-          +30s
-          <small>{canAdd ? 'once per round' : 'used'}</small>
-        </button>
+        {canAdd ? (
+          <button type="button" className={s.tool} disabled={busy} onClick={() => (mark(), send(GAME_EVENTS.addTime))}>
+            +30s
+          </button>
+        ) : null}
       </div>
       <Dock>
         {!single && i > 0 ? (
@@ -444,7 +476,7 @@ function PhoneEnd({ g, players, me, score, finished, stickerUrl, emit, seq }: { 
           {won ? ' · the sticker is yours' : ''}
         </p>
       </div>
-      <p className={s.label}>Your winning answers</p>
+      <p className={s.label}>Your winning answers{g.myWins.length ? ` (${g.myWins.length})` : ''}</p>
       {g.myWins.length ? g.myWins.map((w, i) => <WinCard key={i} w={w} />) : <Waiting title="No winning answers this time 🎄" />}
       <Dock>
         <button type="button" className={s.btnPrimary} disabled={busy} onClick={() => (mark(), emit(GAME_EVENTS.backToMenu, {}))}>
@@ -552,6 +584,8 @@ export function QuiplashSetupPhone({ setup, isOwner, ownerName, canStartNow, pla
         </button>
         <h1 className={s.phoneTitle}>Quiplash</h1>
       </div>
+      {players.length < 4 ? <p className={s.needMorePhone}>Quiplash needs at least 4 players ({players.length} here).</p> : null}
+      <p className={s.small}>Everyone answers 2 prompts each round.</p>
       <div className={s.panel}>
         <p className={s.label}>Packs</p>
         {setup.packOptions.map((p) => {
@@ -584,7 +618,6 @@ export function QuiplashSetupPhone({ setup, isOwner, ownerName, canStartNow, pla
       <div className={s.panel}>
         <p className={s.label}>Rules</p>
         {stepper('rounds', 'Rounds (+ final)', 1, 3)}
-        {stepper('perPlayer', 'Prompts per player', 1, 3)}
         {stepper('finalVotes', 'Final round votes', 1, 5)}
         {sw('bonus', 'QUIPLASH! bonus', !!st.bonus)}
         {sw('showExample', 'Show example', !!st.showExample)}
@@ -602,7 +635,7 @@ export function QuiplashSetupPhone({ setup, isOwner, ownerName, canStartNow, pla
             Start now
           </button>
         ) : null}
-        <button type="button" className={s.btnPrimary} disabled={!chosen.size || starting} onClick={() => startOnce(LOBBY_EVENTS.start)}>
+        <button type="button" className={s.btnPrimary} disabled={!chosen.size || starting || players.length < 4} onClick={() => startOnce(LOBBY_EVENTS.start)}>
           Start ▶
         </button>
       </Dock>

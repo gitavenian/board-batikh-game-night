@@ -51,6 +51,8 @@ export interface SnapshotCard {
   translationAr: ArabicFields | null;
   /** Template slots used by the card's displayed fields ({player} = 1, {player2} = 2…). */
   slots: number[];
+  /** The card's pack style (General / Personal …), when known. Server-only. */
+  packStyle?: string | null;
 }
 
 /** Restrictions compiled for fast checks. Server-only; never logged or sent anywhere. */

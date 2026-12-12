@@ -29,6 +29,9 @@ export interface HerdQuestionView {
 }
 export interface HerdProjectorView {
   herd: true;
+  /** Score Check overlay standings (incl. this round) or null */
+  scoreCheck?: Record<string, number> | null;
+  scoreEvery?: string;
   stage: HerdStage;
   round: number;
   reader: string;
@@ -59,6 +62,9 @@ export interface HerdMoment {
 }
 export interface HerdPlayerView {
   herd: true;
+  /** Score Check (owner 2026-12-13): the reader on a completed result */
+  canScoreCheck?: boolean;
+  scoreCheckOpen?: boolean;
   stage: HerdStage;
   round: number;
   reader: string;

@@ -16,12 +16,13 @@ import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'rea
  * Measurement uses layout boxes (offsetTop / offsetHeight in unscaled stage pixels), so the stage's scale-to-fit and
  * running animations do not disturb it; it re-measures when the content changes (new text, images loading).
  */
-const ANCHOR = /(^|__|\b)(timer|timerWarn|hint|lateHint|taskbar|desktop|desktopIcons|anchor|cornerBadge)(\b|_|$)/;
+/** Class names end with `_<name>` in dev (`game-module__hash__hint`) and production (`hash_hint`) builds. */
+const ANCHOR = /(?:^|_)(timer|timerWarn|hint|hintLeft|hintRight|lateHint|footer|taskbar|desktop|desktopIcons|anchor|cornerBadge)$/;
 
 function isAnchor(el: HTMLElement): boolean {
   if (el.dataset.anchor !== undefined) return true;
   if (getComputedStyle(el).position === 'fixed') return true;
-  return String(el.className).split(/\s+/).some((c) => ANCHOR.test(c.replace(/^.*__/, '__')) || ANCHOR.test(c));
+  return String(el.className).split(/\s+/).some((c) => ANCHOR.test(c));
 }
 
 export function Balanced({ children, className, style, top = 70, bottom = 40, gap = 28, stage = 1080 }: { children: ReactNode; className?: string; style?: CSSProperties; top?: number; bottom?: number; gap?: number; stage?: number }) {

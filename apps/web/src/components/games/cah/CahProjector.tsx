@@ -11,6 +11,8 @@ import type { HerdSetupView } from '../herd/types';
 import { BlackCard, CardBack, fillSegments, WhiteCard } from './CahArt';
 import type { CahPlayView, CahProjectorView } from './types';
 import { Balanced } from '@/components/game/Balanced';
+import { scoreboardLabel } from '@/components/game/ChoiceSetting';
+import { ScoreCheckPanel } from '@/components/game/ScoreCheck';
 import s from './cah.module.css';
 
 const byId = (players: PublicPlayer[]) => new Map(players.map((p) => [p.id, p]));
@@ -206,6 +208,7 @@ export function CahProjector({ view, players, engine, timer, receivedAt, sticker
       <Balanced className={s.layer} key={`${view.stage}:${view.round}:${engine.finished ? 'end' : ''}`}>
         {body}
       </Balanced>
+      {view.scoreCheck && !engine.finished ? <ScoreCheckPanel players={players} standings={view.scoreCheck} title={view.stage === 'scoreboard' ? `After round ${view.round}` : 'Score Check'} note={view.stage === 'scoreboard' ? `Next judge: ${players.find((p) => p.id === view.nextJudge)?.name ?? '…'} · the next round starts by itself` : undefined} overlay={view.stage !== 'scoreboard'} /> : null}
     </div>
   );
 }
@@ -353,6 +356,7 @@ export function CahSetupProjector({ setup, players }: { setup: HerdSetupView; pl
     ['writeSeconds', 'Judge writing timer', sec(st.writeSeconds)],
     ['allowEdits', 'Edits after submit', setup.allowEdits ? 'On' : 'Off'],
     ['showExample', 'Show example', st.showExample ? 'On' : 'Off'],
+    ['scoreboardEvery', 'Scoreboard', scoreboardLabel(st.scoreboardEvery)],
   ];
   const changed = setup.justChanged === 'swaps' ? 'swapHand' : setup.justChanged === 'blankCards' ? 'writeMode' : setup.justChanged;
   const connected = players.filter((p) => p.connected);

@@ -135,7 +135,7 @@
   }
 }
 
-/* ───────────────────────── projector layout */
+/* ───────────────────────── projector layout (owner 2026-12-13: one centred column per screen, balanced) */
 .root {
   position: absolute;
   inset: 0;
@@ -153,33 +153,34 @@
     transform: translateY(14px);
   }
 }
+/* the screen's main composition: ONE column, natural height; <Balanced> centres it vertically */
+.stack {
+  position: absolute;
+  top: 0;
+  left: 110px;
+  right: 110px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 34px;
+}
 .logo {
   margin: 0;
   font-family: var(--q-title);
   font-weight: 900;
   color: var(--q-yellow);
   letter-spacing: 2px;
+  line-height: 1.05;
   text-shadow: 0 7px 0 var(--q-pink), 0 12px 0 var(--q-ink);
 }
 .bigTitle {
-  position: absolute;
-  top: 92px;
-  left: 0;
-  right: 0;
   margin: 0;
   text-align: center;
   font-family: var(--q-title);
   font-size: 84px;
+  line-height: 1.05;
   color: #fff;
   text-shadow: 0 6px 0 var(--q-pink);
-}
-.sub {
-  position: absolute;
-  left: 0;
-  right: 0;
-  text-align: center;
-  font-size: 34px;
-  color: rgba(255, 255, 255, 0.85);
 }
 .hint {
   position: absolute;
@@ -191,35 +192,28 @@
   font-size: 30px;
   color: rgba(255, 255, 255, 0.82);
 }
-.timer {
-  position: absolute;
-  top: 262px;
-  right: 120px;
-  display: inline-flex;
+.lateHint {
+  animation: q-enter 400ms ease both;
+}
+.head {
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 12px;
-  padding: 12px 28px;
-  border-radius: 999px;
-  background: var(--q-yellow);
-  color: var(--q-ink);
-  font-size: 44px;
-  box-shadow: 0 7px 0 #b88a00;
-  z-index: 3;
+  gap: 0;
+  width: 100%;
 }
-.timerWarn {
-  animation: q-pulse 0.9s ease-in-out infinite;
-}
-@keyframes q-pulse {
-  50% {
-    transform: scale(1.08);
-  }
+.roundTag {
+  margin: 0 0 18px;
+  text-align: center;
+  font-size: 28px;
+  color: var(--q-cyan);
+  letter-spacing: 2px;
+  text-transform: uppercase;
 }
 .promptCard {
-  position: absolute;
-  top: 90px;
-  left: 260px;
-  right: 260px;
-  min-height: 124px;
+  width: min(1400px, 100%);
+  min-height: 120px;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -231,46 +225,51 @@
   line-height: 1.15;
   text-align: center;
   box-shadow: 0 12px 0 var(--q-yellow);
-  z-index: 2;
 }
-.roundTag {
-  position: absolute;
-  top: 244px;
-  left: 0;
-  right: 0;
-  text-align: center;
-  font-size: 30px;
-  color: var(--q-cyan);
-  letter-spacing: 2px;
-  text-transform: uppercase;
+/* the timer sits under the prompt card, a visible gap apart (QL-UI-06/07: never touching) */
+.timerRow {
+  display: flex;
+  justify-content: center;
+  margin-top: 32px;
+}
+.timerPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 28px;
+  border-radius: 999px;
+  background: var(--q-yellow);
+  color: var(--q-ink);
+  font-size: 40px;
+  box-shadow: 0 7px 0 #b88a00;
+}
+.timerWarn {
+  animation: q-pulse 0.9s ease-in-out infinite;
+}
+@keyframes q-pulse {
+  50% {
+    transform: scale(1.08);
+  }
 }
 
 /* intro */
-.introLogo {
-  position: absolute;
-  top: 90px;
-  left: 0;
-  right: 0;
-  text-align: center;
-  font-size: 170px;
+.introCols {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 80px;
+  width: 100%;
 }
 .rules {
-  position: absolute;
-  top: 330px;
-  left: 150px;
-  width: 780px;
+  flex: 0 1 760px;
   margin: 0;
   padding: 0;
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 34px;
+  gap: 30px;
   font-size: 34px;
   line-height: 1.2;
-}
-.rulesWide {
-  left: 360px;
-  width: 1200px;
 }
 .rules li {
   display: flex;
@@ -291,11 +290,10 @@
   color: var(--q-yellow);
 }
 .example {
-  position: absolute;
-  top: 320px;
-  left: 1000px;
-  width: 770px;
-  height: 566px;
+  position: relative;
+  flex: 0 0 740px;
+  min-height: 440px;
+  box-sizing: border-box;
   border: 4px dashed rgba(255, 255, 255, 0.4);
   border-radius: 32px;
   display: flex;
@@ -303,6 +301,7 @@
   align-items: center;
   justify-content: center;
   gap: 24px;
+  padding: 40px 24px;
 }
 .exampleTag {
   position: absolute;
@@ -348,26 +347,18 @@
 }
 
 /* writing */
-.writeBox {
-  position: absolute;
-  top: 330px;
-  left: 0;
-  right: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 40px;
-}
 .writeBig {
   margin: 0;
   font-family: var(--q-title);
   font-size: 92px;
+  line-height: 1.05;
   color: var(--q-yellow);
   text-shadow: 0 7px 0 var(--q-pink);
 }
 .writeSub {
   margin: 0;
   font-size: 36px;
+  text-align: center;
   color: rgba(255, 255, 255, 0.88);
 }
 .checks {
@@ -410,24 +401,25 @@
   }
 }
 
-/* matchup: two answers on podiums + VS */
+/* matchup: two answers on podiums + VS — symmetric: same answer-box height, podiums level (QL-UI-04/05) */
+.duel {
+  display: grid;
+  grid-template-columns: 640px 200px 640px;
+  align-items: start;
+  justify-content: center;
+  column-gap: 60px;
+  width: 100%;
+}
+.sideA,
+.sideB,
 .side {
-  position: absolute;
-  top: 300px;
-  width: 640px;
   display: flex;
   flex-direction: column;
   align-items: center;
 }
-.sideA {
-  left: 150px;
-}
-.sideB {
-  right: 150px;
-  top: 322px;
-}
 .voterRow {
   display: flex;
+  justify-content: center;
   gap: 6px;
   min-height: 58px;
   margin-bottom: 12px;
@@ -446,17 +438,19 @@
   position: relative;
   z-index: 2;
   width: 100%;
-  min-height: 150px;
+  height: 190px;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px 36px;
+  padding: 18px 34px;
   border-radius: 30px;
   background: #fff;
   color: var(--q-ink);
   font-size: 40px;
-  line-height: 1.18;
+  line-height: 1.16;
   text-align: center;
+  overflow-wrap: anywhere;
   border: 9px solid var(--q-cyan);
   box-shadow: 0 0 30px rgba(46, 230, 214, 0.35);
 }
@@ -472,23 +466,27 @@
     transform: scale(1.04);
   }
 }
+/* shorter podiums: room for bulbs (+ % and the author at the reveal), no tall empty block */
 .podium {
   width: 78%;
-  min-height: 240px;
   margin-top: -8px;
-  padding-top: 26px;
+  padding: 24px 0 22px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
-  background: linear-gradient(to bottom, #2ec4c0, #1e7f9e 60%, rgba(40, 30, 120, 0.5));
+  gap: 12px;
+  border-radius: 0 0 18px 18px;
+  background: linear-gradient(to bottom, #2ec4c0, #1e7f9e 70%, rgba(40, 30, 120, 0.4));
+}
+.podiumReveal {
+  min-height: 210px;
 }
 .sideB .podium {
-  background: linear-gradient(to bottom, #e0479c, #a2368e 60%, rgba(60, 20, 110, 0.5));
+  background: linear-gradient(to bottom, #e0479c, #a2368e 70%, rgba(60, 20, 110, 0.4));
 }
 .letter {
   font-size: 32px;
-  color: rgba(255, 255, 255, 0.7);
+  color: rgba(255, 255, 255, 0.75);
 }
 .podiumBulbs {
   display: flex;
@@ -504,14 +502,14 @@
 }
 .pct {
   font-family: var(--q-title);
-  font-size: 76px;
+  font-size: 72px;
+  line-height: 1;
   color: var(--q-yellow);
   text-shadow: 0 5px 0 rgba(0, 0, 0, 0.35);
   animation: q-pop 420ms var(--ease-out, ease) 700ms both;
 }
 .authorTag {
   display: inline-flex;
-  white-space: nowrap;
   align-items: center;
   gap: 12px;
   padding: 6px 22px 6px 6px;
@@ -519,18 +517,20 @@
   border-radius: 999px;
   background: var(--q-ink);
   font-size: 30px;
+  white-space: nowrap;
   animation: q-pop 420ms var(--ease-out, ease) 1100ms both;
 }
 .safety {
-  font-size: 20px;
+  font-size: 22px;
   color: var(--q-yellow);
+  animation: q-pop 420ms var(--ease-out, ease) 1100ms both;
 }
 .vs {
-  position: absolute;
-  top: 420px;
-  left: 860px;
+  align-self: start;
+  margin-top: 65px; /* voter row (70) + half the answer box (95) − half the VS (100) */
   width: 200px;
   height: 200px;
+  box-sizing: border-box;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -549,10 +549,6 @@
   }
 }
 .pointsLine {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 50px;
   display: flex;
   justify-content: center;
   gap: 50px;
@@ -566,27 +562,31 @@
   color: var(--q-pink);
 }
 
-.lateHint {
-  animation: q-enter 400ms ease both;
-}
-
-/* QUIPLASH! full-screen moment */
+/* QUIPLASH! — the WHOLE window (portal): background + rays to every edge; content on a scaled 1920×1080 stage */
 .qlash {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  z-index: 5;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 40px;
+  z-index: 90;
+  overflow: hidden;
   background: radial-gradient(circle at 50% 45%, #5a2aa8 0%, #2a1170 60%, #1b0b4f 100%);
-  animation: q-enter 300ms ease 1700ms both;
+  color: #fff;
+  font-family: var(--font-quip), Rubik, var(--font-body), sans-serif;
+  font-weight: 900;
+  animation: q-fade 300ms ease 1700ms both;
+}
+@keyframes q-fade {
+  from {
+    opacity: 0;
+  }
 }
 .qlashRays {
   position: absolute;
-  inset: 0;
-  background: repeating-conic-gradient(from 0deg at 50% 45%, rgba(255, 255, 255, 0.07) 0 8deg, transparent 8deg 22deg);
+  left: 50%;
+  top: 45%;
+  width: 300vmax;
+  height: 300vmax;
+  margin: -150vmax 0 0 -150vmax;
+  background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(255, 255, 255, 0.08) 0 8deg, transparent 8deg 22deg);
   animation: q-spin 18s linear infinite;
 }
 @keyframes q-spin {
@@ -594,9 +594,21 @@
     transform: rotate(360deg);
   }
 }
+.qlashStage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1920px;
+  height: 1080px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 40px;
+  transform-origin: center center;
+}
 .qlashWord {
   position: relative;
-  font-size: 250px;
   animation: q-slam 700ms cubic-bezier(0.2, 0.9, 0.3, 1.4) 1700ms both;
 }
 @keyframes q-slam {
@@ -622,21 +634,19 @@
 }
 .qlashLine {
   position: relative;
-  max-width: 1000px;
+  max-width: 1200px;
   padding: 18px 50px;
   border-radius: 30px;
   background: #fff;
   color: var(--q-ink);
-  font-size: 36px;
+  font-size: 38px;
+  text-align: center;
   box-shadow: 0 8px 0 var(--q-yellow);
 }
 
 /* scoreboard */
 .board {
-  position: absolute;
-  top: 250px;
-  left: 200px;
-  right: 200px;
+  width: min(1520px, 100%);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -701,13 +711,13 @@
 
 /* final */
 .finalGrid {
-  position: absolute;
-  top: 340px;
-  left: 150px;
-  right: 150px;
+  width: 100%;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 22px 32px;
+  gap: 24px 32px;
+}
+.finalGridDense {
+  gap: 18px 26px;
 }
 .finalItem {
   display: flex;
@@ -722,6 +732,14 @@
   line-height: 1.15;
   border-bottom: 7px solid var(--q-cyan);
   animation: q-row 400ms var(--ease-out, ease) both;
+}
+.finalGridDense .finalItem {
+  min-height: 74px;
+  font-size: 26px;
+}
+.finalText {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .finalItem:nth-child(3n + 2) {
   border-bottom-color: var(--q-pink);
@@ -741,14 +759,9 @@
   font-size: 24px;
 }
 .results {
-  position: absolute;
-  top: 250px;
-  left: 200px;
-  right: 200px;
-  bottom: 120px;
+  width: min(1520px, 100%);
   display: flex;
   flex-direction: column-reverse;
-  justify-content: center;
   gap: 16px;
 }
 .resultRow {
@@ -770,6 +783,8 @@
 }
 .resultText {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .dots {
   display: inline-flex;
@@ -788,40 +803,26 @@
   font-size: 28px;
   white-space: nowrap;
 }
+.compact {
+  gap: 8px;
+}
 .compact .resultRow {
   min-height: 60px;
   font-size: 24px;
   padding: 6px 18px;
 }
 
-/* tiebreak */
-.tiedRow {
-  display: flex;
-  justify-content: center;
-  gap: 40px;
-}
-.tiedItem {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  font-size: 32px;
-}
-
-/* winner */
+/* winner (QL-UI-08): spaced, balanced column */
 .winner {
-  position: absolute;
-  top: 110px;
-  left: 0;
-  right: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 18px;
+  gap: 22px;
 }
 .winnerAvatars {
   display: flex;
-  gap: 40px;
+  gap: 60px;
+  margin-bottom: 6px;
 }
 .winnerWrap {
   position: relative;
@@ -830,15 +831,17 @@
 }
 .winnerSticker {
   position: absolute;
-  right: -40px;
-  bottom: -14px;
+  right: -78px;
+  bottom: -10px;
   width: 120px;
   height: 120px;
   object-fit: contain;
 }
 .winnerName {
   margin: 0;
-  font-size: 92px;
+  font-size: 88px;
+  line-height: 1.05;
+  text-align: center;
 }
 .winnerSub {
   margin: 0;
@@ -847,6 +850,7 @@
 }
 .bestLine {
   max-width: 1300px;
+  margin-top: 8px;
   padding: 16px 40px;
   border-radius: 28px;
   background: #fff;
@@ -861,14 +865,11 @@
   color: #6b5aa0;
 }
 .finalStrip {
-  position: absolute;
-  left: 160px;
-  right: 160px;
-  bottom: 110px;
   display: flex;
   justify-content: center;
   flex-wrap: wrap;
   gap: 22px;
+  margin-top: 16px;
 }
 .stripItem {
   display: inline-flex;
@@ -880,15 +881,29 @@
   font-size: 28px;
 }
 
-/* setup (projector) */
-.setupLeft {
+/* setup (projector): two columns, separated, balanced together */
+.setupCols {
   position: absolute;
-  top: 120px;
-  left: 140px;
-  width: 640px;
+  top: 0;
+  left: 120px;
+  right: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 90px;
+}
+.setupLeft {
+  flex: 0 0 620px;
   display: flex;
   flex-direction: column;
-  gap: 40px;
+  gap: 34px;
+}
+.needMore {
+  margin: 0;
+  padding: 10px 18px;
+  border-radius: 14px;
+  background: rgba(255, 79, 163, 0.25);
+  font-size: 28px;
 }
 .setupWho {
   display: flex;
@@ -897,10 +912,7 @@
   font-size: 34px;
 }
 .setupRows {
-  position: absolute;
-  top: 130px;
-  right: 140px;
-  width: 920px;
+  flex: 0 1 920px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -941,13 +953,13 @@
   z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   padding: 14px 2px calc(150px + env(safe-area-inset-bottom));
 }
 .phoneBody {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 .phoneHead {
   display: flex;
@@ -970,7 +982,8 @@
   text-shadow: 0 3px 0 var(--q-pink);
 }
 .phonePrompt {
-  padding: 16px 18px;
+  margin: 0;
+  padding: 12px 16px;
   border-radius: 18px;
   background: #fff;
   color: var(--q-ink);
@@ -982,10 +995,10 @@
 .input {
   scroll-margin: 24px 0 calc(150px + env(safe-area-inset-bottom));
   width: 100%;
-  min-height: 120px;
-  padding: 14px 16px;
+  min-height: 92px;
+  padding: 12px 14px;
   border: 0;
-  border-radius: 18px;
+  border-radius: 16px;
   background: #fff;
   color: var(--q-ink);
   font: inherit;
@@ -1008,7 +1021,7 @@
   gap: 12px;
 }
 .tool {
-  min-height: 70px;
+  min-height: 52px;
   padding: 8px;
   border: 0;
   border-radius: 16px;
@@ -1213,6 +1226,30 @@
   margin-top: 14px;
 }
 
+/* compact writing (QL-UI-01) */
+.writeHead,
+.writeRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.toolsOne {
+  grid-template-columns: 1fr;
+}
+.quipAr {
+  margin: -4px 0 0;
+  font-size: 15px;
+  color: rgba(255, 255, 255, 0.85);
+}
+.needMorePhone {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(255, 79, 163, 0.3);
+  font-size: 15px;
+}
+
 /* phone setup */
 .setupHead {
   display: flex;
@@ -1396,6 +1433,7 @@
   .winnerWrap,
   .checkBadge,
   .answerWin,
+  .safety,
   .lateHint {
     animation-duration: 1ms;
   }

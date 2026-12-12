@@ -1,29 +1,55 @@
 'use client';
 
 import type { PublicPlayer, TimerView } from '@board-batikh/shared';
-import type { CSSProperties } from 'react';
+import { useContext, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { Balanced } from '@/components/game/Balanced';
 import { RecapPager } from '@/components/game/RecapPager';
 import { useTimerLeft } from '@/components/game/Timer';
 import { formatClock } from '@/components/game/useServerClock';
 import { Avatar } from '@/components/shell/Avatar';
+import { StageScaleContext } from '@/components/shell/StageOverlay';
 import { photoSrc } from '@/lib/photo';
 import type { HerdSetupView } from '../herd/types';
 import { QUIP } from './QuipArt';
 import type { QuipAnswerView, QuipProjectorView } from './types';
-import { Balanced } from '@/components/game/Balanced';
 import s from './quiplash.module.css';
 
 type Engine = { submitted: string[]; editing: string[]; finished: { winners: string[]; cancelled: boolean } | null };
 const byId = (players: PublicPlayer[]) => new Map(players.map((p) => [p.id, p]));
 const fmt = (n: number) => n.toLocaleString('en-US');
 
+/**
+ * Answer / prompt text size from its length (QL-UI-04): both answers of a matchup get the SAME box height, so the
+ * podiums stay level whatever the text length; long text gets a smaller (still readable) size instead.
+ */
+const answerSize = (text: string) => (text.length <= 28 ? 40 : text.length <= 48 ? 34 : text.length <= 66 ? 29 : 25);
+const promptSize = (text: string) => (text.length <= 60 ? 50 : text.length <= 100 ? 42 : 36);
+
 function TimerPill({ timer, receivedAt }: { timer: TimerView; receivedAt: number }) {
   const { ms, paused } = useTimerLeft(timer, receivedAt);
   if (timer.kind === 'none') return null;
   const warn = ms !== null && ms <= 5_000 && !paused;
   return (
-    <div className={`${s.timer} ${warn ? s.timerWarn : ''}`} role="timer">
+    <div className={`${s.timerPill} ${warn ? s.timerWarn : ''}`} role="timer">
       ⏱ {ms === null ? 'No limit' : formatClock(ms)}
+    </div>
+  );
+}
+
+/** Prompt card + (optional) timer right under it, a visible 32 px apart (QL-UI-06/07): never touching. */
+function PromptHead({ text, dir, timer, receivedAt, tag }: { text: string; dir: 'ltr' | 'rtl'; timer?: TimerView | null; receivedAt: number; tag?: ReactNode }) {
+  return (
+    <div className={s.head}>
+      {tag ? <p className={s.roundTag}>{tag}</p> : null}
+      <div className={s.promptCard} dir={dir} style={{ fontSize: promptSize(text) }}>
+        {text}
+      </div>
+      {timer && timer.kind !== 'none' ? (
+        <div className={s.timerRow}>
+          <TimerPill timer={timer} receivedAt={receivedAt} />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -87,11 +113,12 @@ function Logo({ size = 150, text = 'QUIPLASH' }: { size?: number; text?: string 
 /**
  * Quiplash · projector (boards screens/quip/Quip-*). Receives only the projector view: no prompt or Safety Quip
  * while writing, anonymous answers while voting (authors, voters, % and points only at the reveal). Progression
- * after a reveal is automatic (server timers) — no Next buttons.
+ * after a reveal is automatic (server timers) — no Next buttons. Every screen is ONE centred column (`.stack`),
+ * vertically balanced by <Balanced> (owner 2026-12-13); footer hints are anchored at the bottom.
  */
 export function QuiplashProjector({ view, players, engine, timer, receivedAt, stickerUrl }: { view: QuipProjectorView; players: PublicPlayer[]; engine: Engine; timer: TimerView; receivedAt: number; stickerUrl: string | null }) {
   const map = byId(players);
-  let body = null;
+  let body: ReactNode = null;
   if (engine.finished) body = <Winner view={view} players={players} finished={engine.finished} stickerUrl={stickerUrl} />;
   else if (view.stage === 'intro') body = <Intro view={view} />;
   else if (view.stage === 'writing' || view.stage === 'finalWrite' || view.stage === 'tbWrite') {
@@ -99,48 +126,49 @@ export function QuiplashProjector({ view, players, engine, timer, receivedAt, st
     const tb = view.stage === 'tbWrite';
     const writers = tb ? view.tied : view.players;
     body = view.exhausted ? (
-      <div className={s.writeBox}>
+      <div className={s.stack}>
         <p className={s.writeBig}>Finding prompts…</p>
         <p className={s.writeSub}>The host decides on the laptop.</p>
       </div>
     ) : (
-      <>
+      <div className={s.stack}>
         {final && view.final ? (
-          <div className={s.promptCard} dir={view.final.prompt.dir}>
-            {view.final.prompt.text}
-          </div>
-        ) : null}
-        <TimerPill timer={timer} receivedAt={receivedAt} />
-        <div className={s.writeBox} style={final ? { top: 400 } : undefined}>
-          {final ? null : <p className={s.writeBig}>{tb ? 'Tiebreaker!' : `Round ${view.round}`}</p>}
-          <p className={s.writeSub}>
-            {final
-              ? 'Final round · everyone answers the same prompt'
-              : tb
-                ? `Only ${writers.map((id) => map.get(id)?.name ?? 'Someone').join(' & ')} write · ${view.tiebreak?.big ? 'then everyone votes for 2 answers' : 'then everyone else votes'}`
-                : `Answer your ${view.settings.perPlayer} prompt${view.settings.perPlayer === 1 ? '' : 's'} on your phone${view.round > 1 ? ` · points ×${view.round}` : ''}`}
-          </p>
-          <Checks players={players} ids={writers} done={engine.submitted} />
-        </div>
-      </>
+          <PromptHead text={view.final.prompt.text} dir={view.final.prompt.dir} timer={timer} receivedAt={receivedAt} tag="Final round" />
+        ) : (
+          <>
+            <p className={s.writeBig}>{tb ? 'Tiebreaker!' : `Round ${view.round}`}</p>
+            <div className={s.timerRow}>
+              <TimerPill timer={timer} receivedAt={receivedAt} />
+            </div>
+          </>
+        )}
+        <p className={s.writeSub}>
+          {final
+            ? 'Everyone answers the same prompt on their phone'
+            : tb
+              ? `Only ${writers.map((id) => map.get(id)?.name ?? 'Someone').join(' & ')} write · ${view.tiebreak?.big ? 'then everyone votes for 2 answers' : 'then everyone else votes'}`
+              : `Answer your 2 prompts on your phone${view.round > 1 ? ` · points ×${view.round}` : ''}`}
+        </p>
+        <Checks players={players} ids={writers} done={engine.submitted} />
+      </div>
     );
   } else if ((view.stage === 'vote' || view.stage === 'reveal') && view.matchup) {
     body = <Matchup view={view} players={players} engine={engine} timer={timer} receivedAt={receivedAt} />;
   } else if (view.stage === 'scoreboard') body = <Scoreboard view={view} players={players} />;
   else if (view.stage === 'finalVote' && view.final) {
+    const n = view.final.answers.length;
     body = (
       <>
-        <div className={s.promptCard} dir={view.final.prompt.dir}>
-          {view.final.prompt.text}
-        </div>
-        <TimerPill timer={timer} receivedAt={receivedAt} />
-        <div className={s.finalGrid}>
-          {view.final.answers.map((a, i) => (
-            <div key={a.id} className={s.finalItem} style={{ animationDelay: `${i * 60}ms` }} dir={a.dir}>
-              <span className={s.num}>{a.n}</span>
-              {a.text}
-            </div>
-          ))}
+        <div className={s.stack}>
+          <PromptHead text={view.final.prompt.text} dir={view.final.prompt.dir} timer={timer} receivedAt={receivedAt} />
+          <div className={`${s.finalGrid} ${n > 6 ? s.finalGridDense : ''}`}>
+            {view.final.answers.map((a, i) => (
+              <div key={a.id} className={s.finalItem} style={{ animationDelay: `${i * 60}ms` }} dir={a.dir}>
+                <span className={s.num}>{a.n}</span>
+                <span className={s.finalText}>{a.text}</span>
+              </div>
+            ))}
+          </div>
         </div>
         <p className={s.hint}>
           {view.settings.finalVotes} votes each on your phone · stack them · not your own · {engine.submitted.length}/{view.players.length} locked in
@@ -155,33 +183,31 @@ export function QuiplashProjector({ view, players, engine, timer, receivedAt, st
     const sorted = reveal ? [...tb.answers].sort((a, b) => counts(a) - counts(b)) : tb.answers;
     body = (
       <>
-        <div className={s.promptCard} dir={tb.prompt.dir}>
-          {tb.prompt.text}
+        <div className={s.stack}>
+          <PromptHead text={tb.prompt.text} dir={tb.prompt.dir} timer={reveal ? null : timer} receivedAt={receivedAt} tag="Tiebreaker" />
+          {reveal ? (
+            <div className={s.results}>
+              {sorted.map((a, i) => (
+                <div key={a.id} className={`${s.resultRow} ${tb.winners?.includes(a.author ?? '') ? s.resultTop : ''}`} style={{ animationDelay: `${i * 700}ms` }}>
+                  <span className={s.resultText} dir={a.dir}>
+                    {a.text}
+                  </span>
+                  <Dots players={players} ids={a.voters ?? []} size={40} />
+                  <Pill player={map.get(a.author ?? '')} extra={`· ${counts(a)}`} />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className={s.finalGrid}>
+              {tb.answers.map((a, i) => (
+                <div key={a.id} className={s.finalItem} dir={a.dir}>
+                  <span className={s.num}>{i + 1}</span>
+                  <span className={s.finalText}>{a.text}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
-        {reveal ? null : <TimerPill timer={timer} receivedAt={receivedAt} />}
-        <p className={s.roundTag}>Tiebreaker</p>
-        {reveal ? (
-          <div className={s.results} style={{ top: 300, bottom: 260 }}>
-            {sorted.map((a, i) => (
-              <div key={a.id} className={`${s.resultRow} ${tb.winners?.includes(a.author ?? '') ? s.resultTop : ''}`} style={{ animationDelay: `${i * 700}ms` }}>
-                <span className={s.resultText} dir={a.dir}>
-                  {a.text}
-                </span>
-                <Dots players={players} ids={a.voters ?? []} size={40} />
-                <Pill player={map.get(a.author ?? '')} extra={`· ${counts(a)}`} />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className={s.finalGrid} style={{ top: 360 }}>
-            {tb.answers.map((a, i) => (
-              <div key={a.id} className={s.finalItem} dir={a.dir}>
-                <span className={s.num}>{i + 1}</span>
-                {a.text}
-              </div>
-            ))}
-          </div>
-        )}
         <p className={`${s.hint} ${reveal ? s.lateHint : ''}`} style={reveal ? { animationDelay: `${sorted.length * 700 + 300}ms` } : undefined}>
           {reveal
             ? tb.winners && tb.winners.length
@@ -205,11 +231,10 @@ export function QuiplashProjector({ view, players, engine, timer, receivedAt, st
 }
 
 function Intro({ view }: { view: QuipProjectorView }) {
-  const per = view.settings.perPlayer;
   const ex = view.settings.showExample;
   const COLORS = [QUIP.yellow, QUIP.cyan, QUIP.pink, QUIP.yellow];
   const rules = [
-    <>Answer {per} prompt{per === 1 ? '' : 's'} on your phone.</>,
+    <>Answer 2 prompts on your phone.</>,
     <>Two players get the same prompt — face off!</>,
     <>Everyone else votes. Points by % of votes{view.rounds > 1 ? ' — ×2 in round 2' : ''}.</>,
     <>
@@ -223,31 +248,33 @@ function Intro({ view }: { view: QuipProjectorView }) {
   ];
   return (
     <>
-      <div className={s.introLogo}>
+      <div className={s.stack}>
         <Logo size={170} />
-      </div>
-      <ol className={`${s.rules} ${ex ? '' : s.rulesWide}`}>
-        {rules.map((r, i) => (
-          <li key={i}>
-            <span className={s.ruleNum} style={{ background: COLORS[i] }}>
-              {i + 1}
-            </span>
-            <span>{r}</span>
-          </li>
-        ))}
-      </ol>
-      {ex ? (
-        <div className={s.example}>
-          <span className={s.exampleTag}>EXAMPLE</span>
-          <div className={s.exPrompt}>A terrible name for a reindeer: ______</div>
-          <div className={s.exRow}>
-            <span className={s.exA}>Sir Sheds-a-Lot</span>
-            <span className={s.exVs}>VS</span>
-            <span className={s.exB}>Dave</span>
-          </div>
-          <span className={s.exNote}>Funniest answer gets the votes</span>
+        <div className={s.introCols}>
+          <ol className={s.rules}>
+            {rules.map((r, i) => (
+              <li key={i}>
+                <span className={s.ruleNum} style={{ background: COLORS[i] }}>
+                  {i + 1}
+                </span>
+                <span>{r}</span>
+              </li>
+            ))}
+          </ol>
+          {ex ? (
+            <div className={s.example}>
+              <span className={s.exampleTag}>EXAMPLE</span>
+              <div className={s.exPrompt}>A terrible name for a reindeer: ______</div>
+              <div className={s.exRow}>
+                <span className={s.exA}>Sir Sheds-a-Lot</span>
+                <span className={s.exVs}>VS</span>
+                <span className={s.exB}>Dave</span>
+              </div>
+              <span className={s.exNote}>Funniest answer gets the votes</span>
+            </div>
+          ) : null}
         </div>
-      ) : null}
+      </div>
       <p className={s.hint}>Any phone: Begin ▶</p>
     </>
   );
@@ -263,10 +290,10 @@ function Matchup({ view, players, engine, timer, receivedAt }: { view: QuipProje
     ans ? (
       <div className={`${s.side} ${cls}`}>
         <div className={s.voterRow}>{reveal ? <Dots players={players} ids={ans.voters ?? []} size={54} fly /> : null}</div>
-        <div className={`${s.answer} ${reveal && top > 0 && (ans.voters?.length ?? 0) === top ? s.answerWin : ''}`} dir={ans.dir}>
+        <div className={`${s.answer} ${reveal && top > 0 && (ans.voters?.length ?? 0) === top ? s.answerWin : ''}`} dir={ans.dir} style={{ fontSize: answerSize(ans.text) }}>
           “{ans.text}”
         </div>
-        <div className={s.podium}>
+        <div className={`${s.podium} ${reveal ? s.podiumReveal : ''}`}>
           {reveal ? null : <span className={s.letter}>{letter}</span>}
           <span className={s.podiumBulbs} aria-hidden="true">
             {Array.from({ length: 9 }, (_, i) => (
@@ -291,51 +318,64 @@ function Matchup({ view, players, engine, timer, receivedAt }: { view: QuipProje
   const wAns = m.answers.find((x) => x.author === m.quiplash);
   return (
     <>
-      <div className={s.promptCard} dir={m.prompt.dir}>
-        {m.prompt.text}
-      </div>
-      {reveal ? null : <TimerPill timer={timer} receivedAt={receivedAt} />}
-      <p className={s.roundTag} style={{ fontSize: 24 }}>
-        Round {view.round} · matchup {view.matchupNo} of {view.matchupCount}
-      </p>
-      {side(a, s.sideA!, 'A')}
-      <div className={s.vs}>VS</div>
-      {side(b, s.sideB!, 'B')}
-      {reveal ? (
-        <div className={s.pointsLine}>
-          {m.answers.map((x, i) => (
-            <span key={x.id} className={i ? s.ptsB : s.ptsA}>
-              {map.get(x.author ?? '')?.name ?? 'Someone'} +{fmt(x.points ?? 0)}
-            </span>
-          ))}
+      <div className={s.stack}>
+        <PromptHead text={m.prompt.text} dir={m.prompt.dir} timer={reveal ? null : timer} receivedAt={receivedAt} tag={`Round ${view.round} · matchup ${view.matchupNo} of ${view.matchupCount}`} />
+        <div className={s.duel}>
+          {side(a, s.sideA!, 'A')}
+          <div className={s.vs}>VS</div>
+          {side(b, s.sideB!, 'B')}
         </div>
-      ) : (
+        {reveal ? (
+          <div className={s.pointsLine}>
+            {m.answers.map((x, i) => (
+              <span key={x.id} className={i ? s.ptsB : s.ptsA}>
+                {map.get(x.author ?? '')?.name ?? 'Someone'} +{fmt(x.points ?? 0)}
+              </span>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      {reveal ? null : (
         <p className={s.hint}>
           Vote on your phone · answers are anonymous · {engine.submitted.length}/{voters.length} voted
         </p>
       )}
-      {reveal && winner && wAns ? (
-        <div className={s.qlash} role="status">
-          <div className={s.qlashRays} aria-hidden="true" />
-          <div className={s.qlashWord}>
-            <Logo size={250} text="QUIPLASH!" />
-          </div>
-          <div className={s.qlashWho}>
-            <Avatar name={winner.name} color={winner.color} photoUrl={winner.photoUrl} size={150} outline={6} />
-            <div>
-              <h2>{winner.name} got every vote!</h2>
-              <p>
-                +{fmt((wAns.points ?? 0) - (view.settings.bonus ? 250 * view.round : 0))}
-                {view.settings.bonus ? ` · +${fmt(250 * view.round)} bonus` : ''}
-              </p>
-            </div>
-          </div>
-          <div className={s.qlashLine} dir={wAns.dir}>
-            “{wAns.text}”
+      {reveal && winner && wAns ? <QuiplashTakeover winner={winner} text={wAns.text} dir={wAns.dir} points={wAns.points ?? 0} bonus={view.settings.bonus ? 250 * view.round : 0} /> : null}
+    </>
+  );
+}
+
+/**
+ * QUIPLASH! (QL-UI-03): takes over the ENTIRE window — the background and the spinning rays fill every edge (no
+ * strips of the old stage at the sides of a wider screen); the announcement sits on an identically scaled 1920×1080
+ * stage, centred. Reduced motion: no spin / slam (CSS).
+ */
+function QuiplashTakeover({ winner, text, dir, points, bonus }: { winner: PublicPlayer; text: string; dir: 'ltr' | 'rtl'; points: number; bonus: number }) {
+  const scale = useContext(StageScaleContext);
+  if (typeof document === 'undefined') return null;
+  return createPortal(
+    <div className={s.qlash} role="status" data-anchor="">
+      <div className={s.qlashRays} aria-hidden="true" />
+      <div className={s.qlashStage} style={{ transform: `translate(-50%, -50%) scale(${scale})` }}>
+        <div className={s.qlashWord}>
+          <Logo size={250} text="QUIPLASH!" />
+        </div>
+        <div className={s.qlashWho}>
+          <Avatar name={winner.name} color={winner.color} photoUrl={winner.photoUrl} size={150} outline={6} />
+          <div>
+            <h2>{winner.name} got every vote!</h2>
+            <p>
+              +{fmt(points - bonus)}
+              {bonus ? ` · +${fmt(bonus)} bonus` : ''}
+            </p>
           </div>
         </div>
-      ) : null}
-    </>
+        <div className={s.qlashLine} dir={dir}>
+          “{text}”
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -347,9 +387,9 @@ function Scoreboard({ view, players }: { view: QuipProjectorView; players: Publi
   const max = Math.max(1, ...order.map((id) => scores[id] ?? 0));
   const ranks: number[] = [];
   order.forEach((id, i) => ranks.push(i > 0 && (scores[id] ?? 0) === (scores[order[i - 1]!] ?? 0) ? ranks[i - 1]! : (ranks[i - 1] ?? 0) + 1));
-  const dense = order.length > 9;
+  const dense = order.length > 7;
   return (
-    <>
+    <div className={s.stack}>
       <h1 className={s.bigTitle}>{view.round >= view.rounds ? 'Before the final round' : `After round ${view.round}`}</h1>
       <div className={s.board} style={dense ? { gap: 6 } : undefined}>
         {order.map((id, i) => {
@@ -358,9 +398,9 @@ function Scoreboard({ view, players }: { view: QuipProjectorView; players: Publi
           const from = start[id] ?? 0;
           const rank = ranks[i]!;
           return (
-            <div key={id} className={`${s.boardRow} ${rank === 1 ? s.boardRowTop : ''}`} style={{ animationDelay: `${i * 80}ms`, ...(dense ? { height: 56 } : {}) }}>
+            <div key={id} className={`${s.boardRow} ${rank === 1 ? s.boardRowTop : ''}`} style={{ animationDelay: `${i * 80}ms`, ...(dense ? { height: 58 } : {}) }}>
               <span className={rank <= 3 ? s[`rank${rank}`] : undefined}>{rank}</span>
-              {p ? <Avatar name={p.name} color={p.color} photoUrl={p.photoUrl} size={54} outline={3} /> : <span />}
+              {p ? <Avatar name={p.name} color={p.color} photoUrl={p.photoUrl} size={dense ? 46 : 54} outline={3} /> : <span />}
               <span>{p?.name ?? 'Someone'}</span>
               <span className={s.bar} style={{ ['--from' as string]: `${Math.max(0, (from / max) * 100)}%`, ['--to' as string]: `${Math.max(2, (now / max) * 100)}%` } as CSSProperties}>
                 <i />
@@ -373,7 +413,7 @@ function Scoreboard({ view, players }: { view: QuipProjectorView; players: Publi
           );
         })}
       </div>
-    </>
+    </div>
   );
 }
 
@@ -383,9 +423,9 @@ function FinalResults({ answers, players }: { answers: QuipAnswerView[]; players
   const top = Math.max(0, ...answers.map((a) => a.votes ?? 0));
   const n = answers.length;
   return (
-    <>
+    <div className={s.stack}>
       <h1 className={s.bigTitle}>Final round results</h1>
-      <div className={`${s.results} ${n > 6 ? s.compact : ''}`} style={n > 6 ? { top: 210, bottom: 40, gap: 8 } : undefined}>
+      <div className={`${s.results} ${n > 6 ? s.compact : ''}`}>
         {answers.map((a, i) => (
           <div key={a.id} className={`${s.resultRow} ${top > 0 && a.votes === top ? s.resultTop : ''}`} style={{ animationDelay: `${i * 900}ms` }}>
             <span className={s.num}>{n - i}</span>
@@ -397,10 +437,11 @@ function FinalResults({ answers, players }: { answers: QuipAnswerView[]; players
           </div>
         ))}
       </div>
-    </>
+    </div>
   );
 }
 
+/** Winner (QL-UI-08): avatar + sticker, heading, score · QUIPLASH count, best line, rankings — one balanced column. */
 function Winner({ view, players, finished, stickerUrl }: { view: QuipProjectorView; players: PublicPlayer[]; finished: { winners: string[]; cancelled: boolean }; stickerUrl: string | null }) {
   const map = byId(players);
   const scores = view.finalScores ?? {};
@@ -411,60 +452,58 @@ function Winner({ view, players, finished, stickerUrl }: { view: QuipProjectorVi
   const ql = w.reduce((n, p) => n + (view.quiplashes[p.id] ?? 0), 0);
   return (
     <>
-      {finished.cancelled || !w.length ? (
-        <h1 className={s.bigTitle} style={{ top: 360 }}>
-          {finished.cancelled ? 'Game cancelled' : 'Game over'}
-        </h1>
-      ) : (
-        <div className={s.winner}>
-          <div className={s.winnerAvatars}>
-            {w.map((p, i) => (
-              <span key={p.id} className={s.winnerWrap} style={{ animationDelay: `${i * 200}ms` }}>
-                <Avatar name={p.name} color={p.color} photoUrl={p.photoUrl} size={w.length > 2 ? 170 : 230} outline={8} />
-                {/* eslint-disable-next-line @next/next/no-img-element -- signed, short-lived API image */}
-                {sticker && i === 0 ? <img className={s.winnerSticker} src={sticker} alt="Quiplash sticker" /> : null}
-              </span>
-            ))}
-          </div>
-          <h1 className={s.winnerName}>
-            {w.map((p) => p.name).join(' & ')} {w.length > 1 ? 'win' : 'wins'}!
-          </h1>
-          <p className={s.winnerSub}>
-            {fmt(scores[w[0]!.id] ?? 0)} points · {ql} QUIPLASH{ql === 1 ? '' : 'ES'}
-          </p>
-          {best ? (
-            <div className={s.bestLine}>
-              <small dir={best.promptDir}>{best.prompt}</small>
-              <span dir={best.dir}>“{best.text}”</span>
+      <div className={s.stack}>
+        {finished.cancelled || !w.length ? (
+          <h1 className={s.bigTitle}>{finished.cancelled ? 'Game cancelled' : 'Game over'}</h1>
+        ) : (
+          <div className={s.winner}>
+            <div className={s.winnerAvatars}>
+              {w.map((p, i) => (
+                <span key={p.id} className={s.winnerWrap} style={{ animationDelay: `${i * 200}ms` }}>
+                  <Avatar name={p.name} color={p.color} photoUrl={p.photoUrl} size={w.length > 2 ? 160 : 210} outline={8} />
+                  {/* eslint-disable-next-line @next/next/no-img-element -- signed, short-lived API image */}
+                  {sticker && i === 0 ? <img className={s.winnerSticker} src={sticker} alt="Quiplash sticker" /> : null}
+                </span>
+              ))}
             </div>
-          ) : null}
-        </div>
-      )}
-      <RecapPager
-        items={order}
-        perPage={10}
-        className={s.finalStrip}
-        noun="Players"
-        render={(page) =>
-          page.map((id) => {
-            const p = map.get(id);
-            return p ? (
-              <span key={id} className={s.stripItem}>
-                <Avatar name={p.name} color={p.color} photoUrl={p.photoUrl} size={60} outline={3} />
-                <b>{fmt(scores[id] ?? 0)}</b>
-              </span>
-            ) : null;
-          })
-        }
-      />
-      <p className={s.hint} style={{ bottom: 40 }}>
-        Any phone: Back to menu
-      </p>
+            <h1 className={s.winnerName}>
+              {w.map((p) => p.name).join(' & ')} {w.length > 1 ? 'win' : 'wins'}!
+            </h1>
+            <p className={s.winnerSub}>
+              {fmt(scores[w[0]!.id] ?? 0)} points · {ql} QUIPLASH{ql === 1 ? '' : 'ES'}
+            </p>
+            {best ? (
+              <div className={s.bestLine}>
+                <small dir={best.promptDir}>{best.prompt}</small>
+                <span dir={best.dir}>“{best.text}”</span>
+              </div>
+            ) : null}
+          </div>
+        )}
+        <RecapPager
+          items={order}
+          perPage={10}
+          className={s.finalStrip}
+          noun="Players"
+          render={(page) =>
+            page.map((id) => {
+              const p = map.get(id);
+              return p ? (
+                <span key={id} className={s.stripItem}>
+                  <Avatar name={p.name} color={p.color} photoUrl={p.photoUrl} size={56} outline={3} />
+                  <b>{fmt(scores[id] ?? 0)}</b>
+                </span>
+              ) : null;
+            })
+          }
+        />
+      </div>
+      <p className={s.hint}>Any phone: Back to menu</p>
     </>
   );
 }
 
-/** Projector · Quiplash setup: logo + "{name} is setting up…", settings list with "Just changed". */
+/** Projector · Quiplash setup: logo + "{name} is setting up…" | settings list (both columns balanced together). */
 export function QuiplashSetupProjector({ setup, players }: { setup: HerdSetupView; players: PublicPlayer[] }) {
   const st = setup.settings as Record<string, unknown>;
   const owner = byId(players).get(setup.owner);
@@ -479,7 +518,7 @@ export function QuiplashSetupProjector({ setup, players }: { setup: HerdSetupVie
   const rows: [string, string, string[]][] = [
     ['Packs', packNames.join(' · ') || 'None', ['packs']],
     ['Rounds (+ final)', String(st.rounds), ['rounds']],
-    ['Prompts per player', String(st.perPlayer), ['perPlayer']],
+    ['Prompts per player', '2 (always)', []],
     ['Writing time', sec(st.writeSeconds), ['writeSeconds']],
     ['Voting time', sec(st.voteSeconds), ['voteSeconds']],
     ['Final round votes', String(st.finalVotes), ['finalVotes']],
@@ -491,25 +530,28 @@ export function QuiplashSetupProjector({ setup, players }: { setup: HerdSetupVie
   return (
     <div className={s.root}>
       <Balanced className={s.layer}>
-        <div className={s.setupLeft}>
-          <Logo size={130} />
-          <p style={{ margin: 0, fontSize: 32 }}>{players.length} players · write · vote · laugh</p>
-          <div className={s.setupWho}>
-            {owner ? <Avatar name={owner.name} color={owner.color} photoUrl={owner.photoUrl} size={110} outline={5} /> : null}
-            <span>{owner?.name ?? 'Someone'} is setting up…</span>
+        <div className={s.setupCols}>
+          <div className={s.setupLeft}>
+            <Logo size={130} />
+            <p style={{ margin: 0, fontSize: 32 }}>{players.length} players · write · vote · laugh</p>
+            {players.length < 4 ? <p className={s.needMore}>Quiplash needs at least 4 players</p> : null}
+            <div className={s.setupWho}>
+              {owner ? <Avatar name={owner.name} color={owner.color} photoUrl={owner.photoUrl} size={110} outline={5} /> : null}
+              <span>{owner?.name ?? 'Someone'} is setting up…</span>
+            </div>
           </div>
-        </div>
-        <div className={s.setupRows}>
-          {rows.map(([label, value, keys]) => {
-            const on = !!setup.justChanged && keys.includes(setup.justChanged);
-            return (
-              <div key={label} className={`${s.setRow} ${on ? s.setRowOn : ''}`}>
-                {on ? <em className={s.changed}>Just changed</em> : null}
-                <span>{label}</span>
-                <b>{value}</b>
-              </div>
-            );
-          })}
+          <div className={s.setupRows}>
+            {rows.map(([label, value, keys]) => {
+              const on = !!setup.justChanged && keys.includes(setup.justChanged);
+              return (
+                <div key={label} className={`${s.setRow} ${on ? s.setRowOn : ''}`}>
+                  {on ? <em className={s.changed}>Just changed</em> : null}
+                  <span>{label}</span>
+                  <b>{value}</b>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </Balanced>
     </div>

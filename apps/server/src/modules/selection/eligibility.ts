@@ -22,6 +22,8 @@ export interface PackInfo {
   kind: 'cards' | 'photos';
   language: Language | null;
   enabled: boolean;
+  /** Pack style (e.g. General / Personal) — used only to keep personal photos out of public examples. */
+  style?: string | null;
 }
 
 /** One selected pack in a game's settings; `tones` only where a tone filter is allowed (omitted = all). */

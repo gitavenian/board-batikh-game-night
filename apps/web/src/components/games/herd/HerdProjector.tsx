@@ -10,6 +10,8 @@ import { photoSrc } from '@/lib/photo';
 import { CardBack, CowFace, PinkCow, QuestionCard } from './HerdArt';
 import type { HerdProjectorView, HerdSetupView } from './types';
 import { Balanced } from '@/components/game/Balanced';
+import { scoreboardLabel } from '@/components/game/ChoiceSetting';
+import { ScoreCheckPanel } from '@/components/game/ScoreCheck';
 import s from './herd.module.css';
 
 const byId = (players: PublicPlayer[]) => new Map(players.map((p) => [p.id, p]));
@@ -178,6 +180,7 @@ export function HerdProjector({ view, players, engine, timer, receivedAt, sticke
       <Balanced className={s.layer} key={`${view.stage}:${view.round}:${engine.finished ? 'end' : ''}`}>
         {body}
       </Balanced>
+      {view.scoreCheck && !engine.finished ? <ScoreCheckPanel players={players} standings={view.scoreCheck} note="Including this round" /> : null}
     </div>
   );
 }
@@ -443,6 +446,7 @@ export function HerdSetupProjector({ setup, players }: { setup: HerdSetupView; p
     ['options', 'Question options', String(st.options)],
     ['showExample', 'Show example', st.showExample ? 'On' : 'Off'],
     ['allowEdits', 'Edit after submit', setup.allowEdits ? 'On' : 'Off'],
+    ['scoreboardEvery', 'Scoreboard', scoreboardLabel(st.scoreboardEvery)],
   ];
   const connected = players.filter((p) => p.connected).length;
   return (

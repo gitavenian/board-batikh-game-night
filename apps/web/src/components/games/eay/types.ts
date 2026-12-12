@@ -75,6 +75,8 @@ interface Common {
   winners: string[] | null;
 }
 export interface EayProjectorView extends Common {
+  scoreCheck?: Record<string, number> | null;
+  scoreEvery?: string;
   turn: number;
   question: { text: string; dir: Dir } | null;
   scores: Record<string, number>;
@@ -91,6 +93,8 @@ export interface EayRoundSummary {
   fooled: number;
 }
 export interface EayPlayerView extends Common {
+  canScoreCheck?: boolean;
+  scoreCheckOpen?: boolean;
   isSubject: boolean;
   question: { text: string; dir: Dir; textAr: string | null } | null;
   myAnswerId: string | null;

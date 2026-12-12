@@ -11,6 +11,8 @@ import type { HerdSetupView } from '../herd/types';
 import { Bubble, Coins, Fish, FISHY, QuestionCard } from './FishyArt';
 import type { FishyProjectorView, FishView } from './types';
 import { Balanced } from '@/components/game/Balanced';
+import { scoreboardLabel } from '@/components/game/ChoiceSetting';
+import { ScoreCheckPanel } from '@/components/game/ScoreCheck';
 import s from './fishy.module.css';
 
 const byId = (players: PublicPlayer[]) => new Map(players.map((p) => [p.id, p]));
@@ -239,12 +241,13 @@ export function FishyProjector({ view, players, engine, timer, receivedAt, stick
           PRACTICE
         </p>
       ) : null}
-      <Balanced className={s.layer} key={`${view.stage}:${view.round}:${engine.finished ? 'end' : ''}`}>
-        {/* motion.md: hitting the blue Kipper shakes the screen for 180 ms, once as the result enters (reduced motion: none) */}
-        <div className={!engine.finished && view.stage === 'result' && view.outcome === 'kipperCaught' ? s.kipperShake : s.shakeWrap} data-shake={!engine.finished && view.stage === 'result' && view.outcome === 'kipperCaught' ? 'kipper' : undefined}>
+      {/* motion.md: hitting the blue Kipper shakes the screen for 180 ms, once as the result enters (reduced motion: none) */}
+      <div className={!engine.finished && view.stage === 'result' && view.outcome === 'kipperCaught' ? s.kipperShake : s.shakeWrap} data-shake={!engine.finished && view.stage === 'result' && view.outcome === 'kipperCaught' ? 'kipper' : undefined}>
+        <Balanced className={s.layer} key={`${view.stage}:${view.round}:${engine.finished ? 'end' : ''}`}>
           {body}
-        </div>
-      </Balanced>
+        </Balanced>
+      </div>
+      {view.scoreCheck && !engine.finished ? <ScoreCheckPanel players={players} standings={view.scoreCheck} /> : null}
     </div>
   );
 }
@@ -385,27 +388,30 @@ export function FishySetupProjector({ setup, players }: { setup: HerdSetupView; 
     ['Question packs', packNames.join(' · ') || 'None', ['packs']],
     ['Thinking time', sec(st.thinkSeconds), ['thinkSeconds']],
     ['Personal writing time', sec(st.writeSeconds), ['writeSeconds']],
-    ['Question options', String(st.options), ['options']],
-    ['Rounds', `everyone guesses once (${players.length})`, []],
+    ['Game length', Number(st.rotations ?? 1) === 2 ? `everyone guesses twice (${players.length * 2} rounds)` : `everyone guesses once (${players.length} rounds)`, ['rotations']],
     ['Show example', st.showExample ? 'On' : 'Off', ['showExample']],
-    ...(setup.isTest ? [['Practice mode', st.practice ? 'On · 3 test questions' : 'Off', ['practice']] as [string, string, string[]]] : []),
+    ['Question options', st.practice ? `${String(st.options)} (not used in practice)` : String(st.options), ['options']],
+    ...(setup.isTest ? [['Practice mode', st.practice ? 'On · the same 3 test questions every turn' : 'Off', ['practice']] as [string, string, string[]]] : []),
+    ['Scoreboard', scoreboardLabel(st.scoreboardEvery), ['scoreboardEvery']],
     ['Edit after submit', setup.allowEdits ? 'On' : 'Off', ['allowEdits']],
   ];
   return (
     <div className={s.root}>
       <Balanced className={s.layer}>
-        <h1 className={s.title} style={{ top: 80, left: 150, right: 'auto', textAlign: 'left' }}>
-          Sounds Fishy
-        </h1>
-        <div className={s.setupWho}>
-          {owner ? <Avatar name={owner.name} color={owner.color} photoUrl={owner.photoUrl} size={96} outline={5} /> : null}
-          <span>{owner?.name ?? 'Someone'} is setting up…</span>
-        </div>
-        <div className={s.setupAvatars}>
-          {players.map((p) => (
-            <Avatar key={p.id} name={p.name} color={p.color} photoUrl={p.photoUrl} size={54} outline={3} muted={!p.connected} />
-          ))}
-        </div>
+        {/* SF-UI-01: two separated columns (title never under the settings card), balanced together */}
+        <div className={s.setupCols}>
+          <div className={s.setupLeftCol}>
+            <h1 className={s.setupTitle}>Sounds Fishy</h1>
+            <div className={s.setupWho}>
+              {owner ? <Avatar name={owner.name} color={owner.color} photoUrl={owner.photoUrl} size={96} outline={5} /> : null}
+              <span>{owner?.name ?? 'Someone'} is setting up…</span>
+            </div>
+            <div className={s.setupAvatars}>
+              {players.map((p) => (
+                <Avatar key={p.id} name={p.name} color={p.color} photoUrl={p.photoUrl} size={54} outline={3} muted={!p.connected} />
+              ))}
+            </div>
+          </div>
         <div className={s.settingsCard}>
           {rows.map(([label, value, keys]) => {
             const on = !!setup.justChanged && keys.includes(setup.justChanged);
@@ -419,6 +425,7 @@ export function FishySetupProjector({ setup, players }: { setup: HerdSetupView; 
               </div>
             );
           })}
+        </div>
         </div>
       </Balanced>
     </div>

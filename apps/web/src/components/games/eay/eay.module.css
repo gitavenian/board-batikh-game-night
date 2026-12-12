@@ -7,6 +7,13 @@
 .phone,
 .dock,
 .backdrop {
+  /* Score Check panel: manila case file */
+  --sc-panel: #f1dfae;
+  --sc-ink: #2a211b;
+  --sc-accent: #c8202f;
+  --sc-row: rgba(42, 33, 27, 0.08);
+  --sc-dim: rgba(40, 20, 5, 0.6);
+  --sc-title-font: var(--font-eay), 'Alfa Slab One', serif;
   --e-ink: #2a211b;
   --e-manila: #f1dfae;
   --e-paper: #fbf7ee;

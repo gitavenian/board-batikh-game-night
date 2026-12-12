@@ -52,7 +52,7 @@ export class ContentSnapshotService {
 
   async build(input: SnapshotInput): Promise<SnapshotResult> {
     const packDocs = await this.packs.find({ game: input.game }).lean();
-    const packInfos: PackInfo[] = packDocs.map((p) => ({ id: String(p._id), game: p.game as GameKey, kind: (p.kind ?? 'cards') as 'cards' | 'photos', language: (p.language ?? null) as Language | null, enabled: p.enabled ?? true }));
+    const packInfos: PackInfo[] = packDocs.map((p) => ({ id: String(p._id), game: p.game as GameKey, kind: (p.kind ?? 'cards') as 'cards' | 'photos', language: (p.language ?? null) as Language | null, enabled: p.enabled ?? true, style: (p as { style?: string | null }).style ?? null }));
     const issues: (SelectionIssue | 'unknownPlayer')[] = validatePackSelection(input.game, packInfos, input.packs);
     const playerDocs = await this.players.find({ _id: { $in: input.players.map(oid) } }).lean();
     if (playerDocs.length !== new Set(input.players).size) issues.push('unknownPlayer');
@@ -138,5 +138,6 @@ export function toSnapshotCard(c: LeanCard, packs: ReadonlyMap<string, PackInfo>
     fillTiming: (c.fillTiming ?? null) as FillTiming | null,
     translationAr: usableArabicTranslation(game, c.cardType, fields, c.translationAr),
     slots: [...slots].sort((a, b) => a - b),
+    packStyle: packs.get(String(c.pack))?.style ?? null,
   };
 }

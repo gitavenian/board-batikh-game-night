@@ -33,6 +33,10 @@ export interface MemeWinView {
   uploaded?: boolean;
 }
 export interface MemeProjectorView {
+  /** Intro example photo (a General library photo; MEME-UI-01) */
+  example?: MemePhotoView | null;
+  scoreCheck?: Record<string, number> | null;
+  scoreEvery?: string;
   meme: true;
   stage: MemeStage;
   round: number;
@@ -62,6 +66,8 @@ export interface MemeHandCard {
   translationAr?: string | null;
 }
 export interface MemePlayerView {
+  canScoreCheck?: boolean;
+  scoreCheckOpen?: boolean;
   meme: true;
   stage: MemeStage;
   round: number;

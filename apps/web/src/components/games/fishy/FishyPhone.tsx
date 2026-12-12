@@ -5,8 +5,10 @@ import { useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Countdown } from '@/components/game/Countdown';
 import { PauseBanner, useOnce, type Emit } from '@/components/game/PhoneGame';
+import { ScoreCheckButton } from '@/components/game/ScoreCheck';
 import { TimerChip, canAddTime } from '@/components/game/Timer';
 import { TimerSetting } from '@/components/game/TimerSetting';
+import { ChoiceSetting, SCOREBOARD_CHOICES_HALF } from '@/components/game/ChoiceSetting';
 import type { GameScreenView, PlayerEngine } from '@/components/game/types';
 import { Avatar } from '@/components/shell/Avatar';
 import { photoSrc } from '@/lib/photo';
@@ -110,7 +112,7 @@ export function FishyPhone({ view, receivedAt, emit }: { view: GameScreenView<Pl
   } else if (g.stage === 'picking') {
     body = g.isGuesser ? <TiePick g={g} engine={engine} players={players} seq={view.seq} send={send} paused={paused} /> : <Waiting title="The tied Guessers are picking" sub="Who do they think the Kipper is?" />;
   } else if (g.stage === 'result') {
-    body = <RoundResult g={g} me={me} players={players} canNext={engine.canNext} seq={view.seq} onNext={() => send(GAME_EVENTS.next)} />;
+    body = <RoundResult g={g} me={me} players={players} canNext={engine.canNext} seq={view.seq} onNext={() => send(GAME_EVENTS.next)} onScoreCheck={(open) => send(GAME_EVENTS.gameAction, { action: { type: 'scoreCheck', open } })} />;
   } else if (g.stage === 'scoreboard') {
     body = (
       <>
@@ -122,11 +124,11 @@ export function FishyPhone({ view, receivedAt, emit }: { view: GameScreenView<Pl
         {engine.canNext ? (
           <Dock>
             <button type="button" className={s.btnPrimary} onClick={() => send(GAME_EVENTS.next)}>
-              Next ▶
+              Continue ▶
             </button>
           </Dock>
         ) : (
-          <p className={`${s.phoneSub} ${s.center}`}>Waiting for {leadName} to tap Next…</p>
+          <p className={`${s.phoneSub} ${s.center}`}>Standings · the next round starts by itself</p>
         )}
       </>
     );
@@ -408,7 +410,7 @@ function TiePick({ g, engine, players, seq, send, paused }: { g: FishyPlayerView
   );
 }
 
-function RoundResult({ g, me, players, canNext, seq, onNext }: { g: FishyPlayerView; me: string; players: PublicPlayer[]; canNext: boolean; seq: number; onNext: () => void }) {
+function RoundResult({ g, me, players, canNext, seq, onNext, onScoreCheck }: { g: FishyPlayerView; me: string; players: PublicPlayer[]; canNext: boolean; seq: number; onNext: () => void; onScoreCheck: (open: boolean) => void }) {
   const { busy, mark } = useOnce(seq);
   const pts = g.roundPoints?.[me] ?? 0;
   const kipper = g.fish.find((f) => f.role === 'kipper');
@@ -437,8 +439,9 @@ function RoundResult({ g, me, players, canNext, seq, onNext }: { g: FishyPlayerV
       <p className={`${s.phoneSub} ${s.center}`}>The Kipper was {nameOf(players, kipper?.id)}</p>
       {canNext ? (
         <Dock>
+          <ScoreCheckButton can={!!g.canScoreCheck} open={!!g.scoreCheckOpen} onToggle={onScoreCheck} className={s.btnWhite} disabled={busy} />
           <button type="button" className={s.btnPrimary} disabled={busy} onClick={() => (mark(), onNext())}>
-            Next ▶
+            {g.nextGuesser ? 'Next round ▶' : 'Next ▶'}
           </button>
         </Dock>
       ) : null}
@@ -600,6 +603,8 @@ export function FishySetupPhone({ setup, isOwner, ownerName, canStartNow, player
           <span>Allow edits after submit</span>
           <button type="button" role="switch" aria-checked={!!setup.allowEdits} aria-label="Allow edits after submit" className={`${s.sw} ${setup.allowEdits ? s.swOn : ''}`} onClick={() => set('allowEdits', !setup.allowEdits)} />
         </div>
+        <ChoiceSetting label="Game length" value={st.rotations ?? 1} options={[[1, 'Everyone guesses once'], [2, 'Everyone guesses twice']]} onSet={(v) => set('rotations', Number(v))} />
+        <ChoiceSetting label="Scoreboard" value={st.scoreboardEvery} options={SCOREBOARD_CHOICES_HALF} onSet={(v) => set('scoreboardEvery', v)} hint="Standings appear by themselves at these points · Score Check is always available on a result" />
       </div>
       <Dock>
         {canStartNow ? (

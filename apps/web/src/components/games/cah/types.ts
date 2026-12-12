@@ -1,5 +1,5 @@
 /** Cards Against Humanity view shapes (server: modules/games/cah/cah.ts projectorView / playerView). */
-export type CahStage = 'intro' | 'choosing' | 'writing' | 'playing' | 'reading' | 'result';
+export type CahStage = 'intro' | 'choosing' | 'writing' | 'playing' | 'reading' | 'result' | 'scoreboard';
 
 export interface CahSettingsView {
   target: number;
@@ -42,6 +42,8 @@ export interface CahWinView {
   segments: CahSegment[];
 }
 export interface CahProjectorView {
+  scoreCheck?: Record<string, number> | null;
+  scoreEvery?: string;
   cah: true;
   stage: CahStage;
   round: number;
@@ -77,6 +79,8 @@ export interface CahOption {
   translationAr: string | null;
 }
 export interface CahPlayerView {
+  canScoreCheck?: boolean;
+  scoreCheckOpen?: boolean;
   cah: true;
   stage: CahStage;
   round: number;

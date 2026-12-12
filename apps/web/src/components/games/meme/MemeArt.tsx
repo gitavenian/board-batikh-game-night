@@ -160,14 +160,27 @@ export function Easel({ url, width, children, style, className, note }: { url: s
   );
 }
 
-/** Navy caption card with white Arial-bold text (+ the small "[ Board Batikh ]" line). */
+/** Base font size per card size and the readable minimum (MEME-UI-04). */
+const CAPTION_FONT = { medium: [26, 17], small: [22, 15], phone: [16, 13], mini: [15, 12] } as const;
+
+/**
+ * Long captions scale down (MEME-UI-04): the whole joke stays visible — never truncated, never overflowing — and never
+ * below a readable minimum (Arabic / Armenian included; longer text simply makes the card taller).
+ */
+export function captionFontSize(text: string, size: keyof typeof CAPTION_FONT): number {
+  const [base, min] = CAPTION_FONT[size];
+  const n = [...text].length;
+  const f = n <= 45 ? 1 : n <= 70 ? 0.9 : n <= 100 ? 0.8 : n <= 140 ? 0.7 : 0.62;
+  return Math.max(min, Math.round(base * f));
+}
+
+/** Navy caption card with white Arial-bold text (MEME-UI-05: no decorative footer on the front). */
 export function CaptionCard({ text, dir, size = 'medium', selected = false, onClick, style, className, children }: { text: string; dir?: 'ltr' | 'rtl'; size?: 'medium' | 'small' | 'phone' | 'mini'; selected?: boolean; onClick?: () => void; style?: CSSProperties; className?: string; children?: ReactNode }) {
   const body = (
     <>
-      <span className={s.captionText} dir={dir ?? 'auto'}>
+      <span className={s.captionText} dir={dir ?? 'auto'} style={{ fontSize: captionFontSize(text, size) }}>
         {text}
       </span>
-      {size === 'mini' ? null : <span className={s.captionBrand}>[ Board Batikh ]</span>}
       {children}
     </>
   );

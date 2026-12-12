@@ -5,8 +5,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Countdown } from '@/components/game/Countdown';
 import { PauseBanner, useOnce, type Emit } from '@/components/game/PhoneGame';
+import { ScoreCheckButton } from '@/components/game/ScoreCheck';
 import { TimerChip, canAddTime } from '@/components/game/Timer';
 import { TimerSetting } from '@/components/game/TimerSetting';
+import { ChoiceSetting, SCOREBOARD_CHOICES } from '@/components/game/ChoiceSetting';
 import type { GameScreenView, PlayerEngine } from '@/components/game/types';
 import { Avatar } from '@/components/shell/Avatar';
 import { photoSrc } from '@/lib/photo';
@@ -39,7 +41,7 @@ export function HerdPhone({ view, receivedAt, emit }: { view: GameScreenView<Pla
   else if (g.stage === 'writing') body = g.isReader ? <ReaderWrite engine={engine} seq={view.seq} send={send} paused={paused} players={players} /> : <Waiting title={`${nameOf(players, g.reader)} is writing a question…`} sub="Get ready to answer" />;
   else if (g.stage === 'answering') body = <Answer g={g} engine={engine} seq={view.seq} send={send} paused={paused} timerCanAdd={canAddTime(view.timer)} players={players} />;
   else if (g.stage === 'merging') body = g.isController && g.merge ? <MergeControls g={g} players={players} seq={view.seq} send={send} /> : <Waiting title="Same answer?" sub={`The group decides out loud · ${nameOf(players, g.controller)} taps on their phone`} />;
-  else if (g.stage === 'reveal') body = <Result g={g} score={view.you?.score ?? 0} canNext={engine.canNext} seq={view.seq} onNext={() => send(GAME_EVENTS.next)} />;
+  else if (g.stage === 'reveal') body = <Result g={g} score={view.you?.score ?? 0} canNext={engine.canNext} seq={view.seq} onNext={() => send(GAME_EVENTS.next)} onScoreCheck={(open) => send(GAME_EVENTS.gameAction, { action: { type: 'scoreCheck', open } })} />;
   else body = <Board g={g} players={players} score={view.you?.score ?? 0} canNext={engine.canNext} seq={view.seq} onNext={() => send(GAME_EVENTS.next)} />;
 
   return (
@@ -323,7 +325,7 @@ function MergeControls({ g, players, seq, send }: { g: HerdPlayerView; players: 
   );
 }
 
-function Result({ g, score, canNext, seq, onNext }: { g: HerdPlayerView; score: number; canNext: boolean; seq: number; onNext: () => void }) {
+function Result({ g, score, canNext, seq, onNext, onScoreCheck }: { g: HerdPlayerView; score: number; canNext: boolean; seq: number; onNext: () => void; onScoreCheck: (open: boolean) => void }) {
   const r = g.myResult;
   const { busy, mark } = useOnce(seq);
   const [ready, setReady] = useState(false);
@@ -372,8 +374,9 @@ function Result({ g, score, canNext, seq, onNext }: { g: HerdPlayerView; score: 
       ) : null}
       {g.isReader ? (
         <Dock>
+          <ScoreCheckButton can={!!g.canScoreCheck} open={!!g.scoreCheckOpen} onToggle={onScoreCheck} className={s.btnGhost} disabled={busy} />
           <button type="button" className={s.btnMint} disabled={!canNext || busy || !ready} onClick={() => (mark(), onNext())}>
-            Next ▶
+            Next round ▶
           </button>
         </Dock>
       ) : (
@@ -402,12 +405,12 @@ function Board({ g, players, score, canNext, seq, onNext }: { g: HerdPlayerView;
       {g.isReader ? (
         <Dock>
           <button type="button" className={s.btnMint} disabled={!canNext || busy} onClick={() => (mark(), onNext())}>
-            Next round ▶
+            Continue ▶
           </button>
         </Dock>
       ) : (
         <p className={s.phoneSub} style={{ textAlign: 'center' }}>
-          {nameOf(players, g.reader)} starts the next round
+          Standings · the next round starts by itself (or when {nameOf(players, g.reader)} taps Continue)
         </p>
       )}
     </>
@@ -573,6 +576,7 @@ export function HerdSetupPhone({ setup, isOwner, ownerName, canStartNow, emit, p
           {sw('pinkCow', 'Pink cow', !!st.pinkCow)}
           {sw('showExample', 'Show example', !!st.showExample)}
           {sw('allowEdits', 'Edit after submit', !!setup.allowEdits)}
+          <ChoiceSetting label="Scoreboard" value={st.scoreboardEvery} options={SCOREBOARD_CHOICES} onSet={(v) => set('scoreboardEvery', v)} hint="Standings appear by themselves at these points · Score Check is always available on a result" />
         </div>
         <button type="button" className={s.btnGhost} onClick={() => emit(LOBBY_EVENTS.backFromSetup, {})}>
           ← Back to the menu

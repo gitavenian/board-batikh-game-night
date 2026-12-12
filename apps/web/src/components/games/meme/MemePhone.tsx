@@ -5,8 +5,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Countdown } from '@/components/game/Countdown';
 import { PauseBanner, useOnce, type Emit } from '@/components/game/PhoneGame';
+import { ScoreCheckButton } from '@/components/game/ScoreCheck';
 import { TimerChip, canAddTime } from '@/components/game/Timer';
 import { TimerSetting } from '@/components/game/TimerSetting';
+import { ChoiceSetting, SCOREBOARD_CHOICES } from '@/components/game/ChoiceSetting';
 import type { GameScreenView, PlayerEngine } from '@/components/game/types';
 import { Avatar } from '@/components/shell/Avatar';
 import { deviceToken } from '@/lib/device-token';
@@ -71,7 +73,7 @@ export function MemePhone({ view, receivedAt, emit }: { view: GameScreenView<Pla
   else if (g.photoLost && g.isJudge && (g.stage === 'playing' || g.stage === 'reading')) body = <PhotoLost seq={view.seq} send={send} />;
   else if (g.stage === 'playing') body = g.isJudge ? <JudgeWait g={g} engine={engine} players={players} /> : <Hand g={g} engine={engine} seq={view.seq} send={send} paused={paused} canAdd={canAdd} players={players} />;
   else if (g.stage === 'reading') body = g.isJudge ? <JudgeRead g={g} seq={view.seq} send={send} /> : <ReadingWait g={g} judgeName={judgeName} />;
-  else if (g.stage === 'result') body = <RoundResult g={g} me={me} players={players} canNext={engine.canNext} seq={view.seq} onNext={() => send(GAME_EVENTS.next)} score={score} />;
+  else if (g.stage === 'result') body = <RoundResult g={g} me={me} players={players} canNext={engine.canNext} seq={view.seq} onNext={() => send(GAME_EVENTS.next)} onScoreCheck={(open) => send(GAME_EVENTS.gameAction, { action: { type: 'scoreCheck', open } })} score={score} />;
   else body = <PhoneScore g={g} players={players} score={score} canNext={engine.canNext} seq={view.seq} onNext={() => send(GAME_EVENTS.next)} />;
 
   const showTimer = !finished && (g.stage === 'playing' || g.stage === 'uploading') && !(g.stage === 'playing' && g.isJudge);
@@ -269,14 +271,16 @@ function WriteBox({ value, onChange, players, max, placeholder }: { value: strin
     <>
       <textarea ref={area} className={`${s.input} ${s.textarea}`} dir="auto" maxLength={max} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} aria-label={placeholder} />
       <div className={s.helpers}>
-        <button type="button" className={s.chip} disabled={new Set(slots).size >= players.length} onClick={() => insert(`{${tag(nextSlot())}}`)}>
-          Add player
+        <button type="button" className={`${s.chip} ${s.chipWide}`} disabled={new Set(slots).size >= players.length} onClick={() => insert(`{${tag(nextSlot())}}`)}>
+          ＋ Add player
         </button>
-        <input className={s.input} style={{ width: 86, minHeight: 40, fontSize: 14 }} placeholder="he-word" value={he} onChange={(e) => setHe(e.target.value.replace(/[{}|]/g, ''))} aria-label="he form" />
-        <input className={s.input} style={{ width: 86, minHeight: 40, fontSize: 14 }} placeholder="she-word" value={she} onChange={(e) => setShe(e.target.value.replace(/[{}|]/g, ''))} aria-label="she form" />
-        <button type="button" className={s.chip} disabled={!he.trim() || !she.trim() || !slots.length} onClick={() => insert(`{${tag(lastSlot)}:${he.trim()}|${she.trim()}}`)}>
-          he/she
-        </button>
+        <div className={s.genderRow}>
+          <input className={`${s.input} ${s.genderInput}`} placeholder="he-word" value={he} onChange={(e) => setHe(e.target.value.replace(/[{}|]/g, ''))} aria-label="he form" />
+          <input className={`${s.input} ${s.genderInput}`} placeholder="she-word" value={she} onChange={(e) => setShe(e.target.value.replace(/[{}|]/g, ''))} aria-label="she form" />
+          <button type="button" className={s.chip} disabled={!he.trim() || !she.trim() || !slots.length} onClick={() => insert(`{${tag(lastSlot)}:${he.trim()}|${she.trim()}}`)}>
+            he/she
+          </button>
+        </div>
       </div>
     </>
   );
@@ -542,7 +546,7 @@ function ReadingWait({ g, judgeName }: { g: MemePlayerView; judgeName: string })
   );
 }
 
-function RoundResult({ g, me, players, canNext, seq, onNext, score }: { g: MemePlayerView; me: string; players: PublicPlayer[]; canNext: boolean; seq: number; onNext: () => void; score: number }) {
+function RoundResult({ g, me, players, canNext, seq, onNext, onScoreCheck, score }: { g: MemePlayerView; me: string; players: PublicPlayer[]; canNext: boolean; seq: number; onNext: () => void; onScoreCheck: (open: boolean) => void; score: number }) {
   const { busy, mark } = useOnce(seq);
   const winner = nameOf(players, g.roundWinner);
   const next = nameOf(players, g.nextJudge);
@@ -566,8 +570,9 @@ function RoundResult({ g, me, players, canNext, seq, onNext, score }: { g: MemeP
       {win?.text ? <CaptionCard size="phone" text={win.text} dir={win.dir} selected /> : null}
       {canNext ? (
         <Dock>
+          <ScoreCheckButton can={!!g.canScoreCheck} open={!!g.scoreCheckOpen} onToggle={onScoreCheck} className={s.btnWhite} disabled={busy} />
           <button type="button" className={s.btnPink} disabled={busy} onClick={() => (mark(), onNext())}>
-            Next ▶
+            Next round ▶
           </button>
         </Dock>
       ) : null}
@@ -592,11 +597,11 @@ function PhoneScore({ g, players, score, canNext, seq, onNext }: { g: MemePlayer
       {canNext ? (
         <Dock>
           <button type="button" className={s.btnPink} disabled={busy} onClick={() => (mark(), onNext())}>
-            Next round ▶
+            Continue ▶
           </button>
         </Dock>
       ) : (
-        <p className={`${s.phoneSub} ${s.center}`}>Waiting for {nameOf(players, g.judge)} to tap Next…</p>
+        <p className={`${s.phoneSub} ${s.center}`}>Standings · the next round starts by itself</p>
       )}
     </>
   );
@@ -792,6 +797,7 @@ export function MemeSetupPhone({ setup, isOwner, ownerName, canStartNow, players
           </span>
         </div>
         {st.writeMode === 'blanks' ? stepper('blankCards', 'Blank cards in the deck', 1, 1, 20) : null}
+        <ChoiceSetting label="Scoreboard" value={st.scoreboardEvery} options={SCOREBOARD_CHOICES} onSet={(v) => set('scoreboardEvery', v)} hint="Standings appear by themselves at these points · Score Check is always available on a result" />
       </MemeWindow>
       {!anyCaption ? <p className={s.notice}>Pick at least one caption pack.</p> : null}
       <Dock>
