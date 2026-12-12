@@ -81,6 +81,9 @@ describe.skipIf(!mongoUp)('game runner: lobby, commands, persistence, recovery (
     expect(await fail(runner.start({ night: nightId, game: 'fishy', startNow: true, packs: [{ pack: fishyPack, tones: ['dark'] }] }))).toBe('invalidSettings');
     const tooFew = makeRunner([{ ...contentGame, checkSetup: (ctx) => (ctx.content!.cards.length >= 99 ? null : 'contentExhausted') }]);
     expect(await fail(tooFew.start({ night: nightId, game: 'fishy', startNow: true, packs: [{ pack: fishyPack }] }))).toBe('contentExhausted');
+    // a Test-Night-only option (e.g. Sounds Fishy practice) is refused in this REAL night, before anything is recorded
+    const practiceGame = makeRunner([{ ...contentGame, settingsSpec: { ...contentGame.settingsSpec, practice: { kind: 'bool', default: false, testNightOnly: true } } } as never]);
+    expect(await fail(practiceGame.start({ night: nightId, game: 'fishy', startNow: true, settings: { practice: true }, packs: [{ pack: fishyPack }] }))).toBe('notAllowed');
     const n = await M.Night!.findById(nightId).lean<{ rotationIndex?: number }>();
     expect(n!.rotationIndex ?? 0).toBe(0); // refused starts never advance the rotation
     expect(await M.Playthrough!.countDocuments()).toBe(0);

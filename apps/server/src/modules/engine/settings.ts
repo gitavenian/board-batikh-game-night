@@ -6,10 +6,16 @@ export type SettingSpec =
   | { kind: 'int'; default: number; min: number; max: number; step?: number }
   /** Seconds, with optional "No limit" (design.md Topic 6). */
   | { kind: 'seconds'; default: number | 'noLimit'; min: number; max: number; allowNoLimit: boolean }
-  | { kind: 'bool'; default: boolean }
+  /** testNightOnly: may be switched on only in a Test Night (server-enforced at setup and at start). */
+  | { kind: 'bool'; default: boolean; testNightOnly?: boolean }
   | { kind: 'enum'; default: string; options: readonly string[] };
 
 export type SettingsSpec = Record<string, SettingSpec>;
+
+/** Keys of switched-on settings that are allowed only in Test Nights (e.g. Sounds Fishy practice mode). */
+export function testOnlySettingsOn(spec: SettingsSpec, values: Record<string, unknown>): string[] {
+  return Object.entries(spec).filter(([k, s]) => s.kind === 'bool' && s.testNightOnly && values[k] === true).map(([k]) => k);
+}
 export type SettingValue = number | boolean | string;
 export type SettingsValues = Record<string, SettingValue>;
 

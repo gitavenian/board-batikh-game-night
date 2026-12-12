@@ -150,6 +150,11 @@ export function FishyPhone({ view, receivedAt, emit }: { view: GameScreenView<Pl
   return (
     <div className={s.phone}>
       <PauseBanner view={view} receivedAt={receivedAt} onResume={() => emit(GAME_EVENTS.resume, {})} />
+      {g.settings.practice && !finished ? (
+        <p className={s.practiceBadge} data-practice="on">
+          Practice · 3 test questions
+        </p>
+      ) : null}
       {showTimer ? (
         <div className={s.phoneHead}>
           <span className={s.label}>{g.stage === 'writing' ? 'Personal question' : 'Thinking'}</span>
@@ -582,6 +587,15 @@ export function FishySetupPhone({ setup, isOwner, ownerName, canStartNow, player
           <span>Show example</span>
           <button type="button" role="switch" aria-checked={!!st.showExample} aria-label="Show example" className={`${s.sw} ${st.showExample ? s.swOn : ''}`} onClick={() => set('showExample', !st.showExample)} />
         </div>
+        {setup.isTest ? (
+          <div className={s.settingRow}>
+            <span>
+              Practice mode
+              <small className={s.practiceHint}>Test night only · the same 3 practice questions for every Guesser — no real questions used</small>
+            </span>
+            <button type="button" role="switch" aria-checked={!!st.practice} aria-label="Practice mode" className={`${s.sw} ${st.practice ? s.swOn : ''}`} onClick={() => set('practice', !st.practice)} />
+          </div>
+        ) : null}
         <div className={s.settingRow}>
           <span>Allow edits after submit</span>
           <button type="button" role="switch" aria-checked={!!setup.allowEdits} aria-label="Allow edits after submit" className={`${s.sw} ${setup.allowEdits ? s.swOn : ''}`} onClick={() => set('allowEdits', !setup.allowEdits)} />

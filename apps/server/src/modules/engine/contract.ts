@@ -35,6 +35,8 @@ export interface SetupContext extends GameContext {
   starter: string | null;
   /** Designated admin player(s) among tonight's members (Herd merge check). Usually one. */
   adminPlayers?: readonly string[];
+  /** The night is a Test Night (practice-only options). */
+  isTest?: boolean;
 }
 
 /** What the engine needs to know about the current phase. */

@@ -4,7 +4,7 @@ import { REJECTION_CODES, type GameKey, type PublicPlayer, type RejectionCode, t
 import type { Model } from 'mongoose';
 import type { GameModule } from '../engine/contract';
 import type { EngineCommand } from '../engine/engine';
-import { checkSetting, defaultSettings, type SettingsValues } from '../engine/settings';
+import { checkSetting, defaultSettings, testOnlySettingsOn, type SettingsValues } from '../engine/settings';
 import { GameRunner, GameplayError } from '../gameplay/game-runner';
 import { GAME_MODULES } from '../gameplay/gameplay.module';
 import { lobbyStatus } from '../gameplay/lobby';
@@ -198,6 +198,10 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
         } else {
           const check = checkSetting(module.settingsSpec, key, cmd.value);
           if (!check.ok) return { code: 'invalidPayload' };
+          if (check.value === true && testOnlySettingsOn(module.settingsSpec, { [key]: true }).length) {
+            const night = await this.night.unfinishedNight();
+            if (!night?.isTest) return { code: 'notAllowed', message: 'testNightOnly' }; // e.g. Sounds Fishy practice: Test Nights only
+          }
           this.setup.settings = { ...this.setup.settings, [key]: check.value };
         }
         this.setup.justChanged = key;
@@ -524,6 +528,7 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
           packOptions: this.setup.packOptions ?? [],
           allowEdits: this.setup.allowEdits ?? this.nightAllowEdits,
           justChanged: this.setup.justChanged,
+          isTest: !!night.isTest, // practice-only options are offered in Test Nights only (server-enforced)
         }
       : null;
     const scoreboard = this.scoreboard ? await this.scoreboardView(night, publicPlayers, byId) : null;

@@ -1446,3 +1446,38 @@ textarea.input {
     animation: none;
   }
 }
+
+/* Test Night practice mode (3 synthetic questions) — clearly marked on the projector and phones */
+.practiceTag {
+  position: absolute;
+  top: 28px;
+  left: 32px;
+  z-index: 5;
+  margin: 0;
+  padding: 8px 18px;
+  border: 3px solid #24324f;
+  border-radius: 999px;
+  background: #ffd84d;
+  color: #24324f;
+  font: 900 26px/1 var(--font-display, inherit);
+  letter-spacing: 0.08em;
+  transform: rotate(-3deg);
+}
+.practiceBadge {
+  align-self: center;
+  margin: 0;
+  padding: 5px 12px;
+  border: 2px solid #24324f;
+  border-radius: 999px;
+  background: #ffd84d;
+  color: #24324f;
+  font-weight: 800;
+  font-size: 13px;
+}
+.practiceHint {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.75;
+}

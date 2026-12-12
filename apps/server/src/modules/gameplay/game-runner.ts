@@ -7,7 +7,7 @@ import { GameSession } from '../engine/game-session';
 import { MongoLiveStateStore, type LiveStateStore } from '../engine/live-state-store';
 import type { Rng } from '../engine/random';
 import { usesRotatingStarter } from '../engine/rotation';
-import { checkSetting, defaultSettings, type SettingsValues } from '../engine/settings';
+import { checkSetting, defaultSettings, testOnlySettingsOn, type SettingsValues } from '../engine/settings';
 import { buildViews, type GameViews } from '../engine/views';
 import type { NightService } from '../night/night.service';
 import type { LiveStateDoc } from '../night/schemas/live-state.schema';
@@ -166,6 +166,8 @@ export class GameRunner {
       const module = this.modules.get(input.game);
       if (!module) throw new GameplayError('unknownGame', `No game module for "${input.game}"`);
       const settings = this.validSettings(module, input.settings);
+      // Test-night-only options (e.g. Sounds Fishy practice) are refused in a Real Night — whatever the client sends
+      if (!night.isTest && testOnlySettingsOn(module.settingsSpec, settings).length) throw new GameplayError('notAllowed', 'This option is only available in a Test Night');
       const chosen = playersForStart(lobbyStatus(this.members(night), this.deps.presence.online()), !!input.startNow);
       if (!chosen.ok) throw new GameplayError(chosen.code, chosen.code === 'waitingForPlayers' ? 'Waiting for every lobby player to connect' : 'Nobody is connected');
       const players = chosen.players;
@@ -179,7 +181,7 @@ export class GameRunner {
       }
       const now = this.deps.clock.now();
       const joinOrder = night.players.map(String);
-      const setupCode = module.checkSetup?.({ now, rng: this.deps.rng, settings, players, joinOrder, starter: null, ...(input.adminPlayers ? { adminPlayers: input.adminPlayers } : {}), ...(content ? { content } : {}) });
+      const setupCode = module.checkSetup?.({ now, rng: this.deps.rng, settings, players, joinOrder, starter: null, isTest: !!night.isTest, ...(input.adminPlayers ? { adminPlayers: input.adminPlayers } : {}), ...(content ? { content } : {}) });
       if (setupCode) throw new GameplayError(setupCode, 'Not enough eligible content for these settings');
 
       // Only now (everything valid) advance the rotation and record the playthrough.
@@ -187,7 +189,7 @@ export class GameRunner {
       await this.deps.history.startPlaythrough({ id: playthrough, game: input.game, night: input.night, players });
       const live = createLiveGame(
         module,
-        { players, joinOrder, starter, settings, ...(input.adminPlayers ? { adminPlayers: input.adminPlayers } : {}), ...(input.engine ? { engine: input.engine } : {}), meta: { night: input.night, playthrough, ...(input.packs ? { packs: input.packs } : {}) } },
+        { players, joinOrder, starter, settings, isTest: !!night.isTest, ...(input.adminPlayers ? { adminPlayers: input.adminPlayers } : {}), ...(input.engine ? { engine: input.engine } : {}), meta: { night: input.night, playthrough, ...(input.packs ? { packs: input.packs } : {}) } },
         { now, rng: this.deps.rng, ...(content ? { content } : {}) },
       );
       const store = this.storeFor(input.night);

@@ -31,7 +31,8 @@ export type FishRole = 'kipper' | 'herring';
 export type RoundOutcome = 'stopped' | 'allHerrings' | 'kipperCaught';
 
 export interface FishyQuestion {
-  kind: 'card' | 'personal';
+  /** practice = one of the three synthetic practice fixtures (Test Night practice mode — no card, no Seen). */
+  kind: 'card' | 'personal' | 'practice';
   drawId: string | null;
   text: string;
   dir: 'ltr' | 'rtl';
@@ -75,6 +76,13 @@ export interface FishyState {
   writeTimer: number | 'noLimit';
   optionCount: number;
   showExample: boolean;
+  /**
+   * Spoiler-safe practice (Test Nights only; owner brief 2026-12-12): every Guesser is offered the SAME three
+   * synthetic practice questions all game (repeatable, also after Skip / in the tiebreaker). The real deck is never
+   * drawn from → no Seen, no shown/name history, no repetition. Personal questions still work. Optional for states
+   * saved before this option existed.
+   */
+  practice?: boolean;
   deck: DeckState | null;
   offers: string[];
   writer: string | null;
@@ -104,7 +112,24 @@ export const FISHY_SETTINGS = {
   writeSeconds: { kind: 'seconds', default: 30, min: 10, max: 120, allowNoLimit: true },
   options: { kind: 'int', default: 2, min: 1, max: 4 },
   showExample: { kind: 'bool', default: true },
+  // Spoiler-safe practice: three fixed synthetic questions for every Guesser; refused in Real Nights (server).
+  practice: { kind: 'bool', default: false, testNightOnly: true },
 } as const;
+
+/**
+ * The three practice questions: neutral synthetic fixtures (NOT deck content, never stored as cards). Answers are
+ * invented on purpose — the point is to rehearse the flow (roles, speaking, removing, scoring), not to learn facts.
+ */
+export const PRACTICE_QUESTIONS: readonly { id: string; text: string; answer: string }[] = [
+  { id: 'practice:a', text: 'Practice question A · What is the test robot’s favourite snack?', answer: 'Bolts with jam' },
+  { id: 'practice:b', text: 'Practice question B · What colour is the practice fish?', answer: 'Teal with orange spots' },
+  { id: 'practice:c', text: 'Practice question C · How many buttons does the practice remote have?', answer: 'Seventeen' },
+];
+
+function practiceQuestion(id: string): FishyQuestion | null {
+  const p = PRACTICE_QUESTIONS.find((q) => q.id === id);
+  return p ? { kind: 'practice', drawId: p.id, text: p.text, dir: 'ltr', language: 'en', textAr: null, answer: p.answer, answerAr: null, writer: null } : null;
+}
 
 const QUESTION_TYPES = ['question'];
 export const PERSONAL_MAX = { question: 200, answer: 120 } as const;
@@ -160,6 +185,8 @@ function cleanRound(s: FishyState): FishyState {
 
 /** Private options for the Guesser(s): N random questions unseen by every current Guesser; fewer when fewer remain. */
 function drawOptions(s: FishyState, ctx: GameContext, count: number): { deck: DeckState | null; offers: string[] } {
+  // practice: always the same three synthetic questions (the option-count setting is ignored; nothing is drawn)
+  if (s.practice) return { deck: s.deck, offers: PRACTICE_QUESTIONS.map((q) => q.id) };
   if (!ctx.content || !s.deck) return { deck: s.deck, offers: [] };
   let deck = s.deck;
   for (const id of s.offers) deck = releaseDraw(deck, id) ?? deck;
@@ -193,6 +220,12 @@ function dealFish(s: FishyState, ctx: GameContext): FishyState {
 }
 
 function useCardQuestion(s: FishyState, drawId: string, ctx: GameContext): FishyState | null {
+  if (s.practice) {
+    // practice: a tiebreak picks one of the three at random; nothing is marked Seen
+    const id = PRACTICE_QUESTIONS.some((q) => q.id === drawId) ? drawId : PRACTICE_QUESTIONS[Math.floor(ctx.rng.next() * PRACTICE_QUESTIONS.length)]!.id;
+    const q = practiceQuestion(id);
+    return q ? dealFish({ ...s, offers: [], question: q }, ctx) : null;
+  }
   if (!s.deck || !ctx.content) return null;
   const picked = pickDraw(ctx.content, s.deck, drawId);
   if (!picked) return null;
@@ -239,6 +272,10 @@ function afterLastRound(s: FishyState, ctx: GameContext): FishyState {
   if (fishCount < 2) return { ...s, winners: top, tiebreak: true };
   const base: FishyState = { ...cleanRound(s), stage: 'choosing', guessers: top, tiebreak: true, round: s.order.length + 1, skips: 0 };
   const { deck, offers } = drawOptions(base, ctx, 1);
+  if (base.practice) {
+    const st = useCardQuestion(base, '', ctx); // a random practice question
+    if (st) return st;
+  }
   if (offers[0] && deck) {
     const st = useCardQuestion({ ...base, deck, offers }, offers[0], ctx);
     if (st) return st;
@@ -272,6 +309,8 @@ export const fishyGame: GameModule<FishyState> = {
       writeTimer: secondsToTimer(ctx.settings.writeSeconds ?? 30),
       optionCount: Number(ctx.settings.options ?? 2),
       showExample: ctx.settings.showExample !== false,
+      // practice only in a Test Night (the runner also refuses it in a Real Night before setup)
+      practice: ctx.settings.practice === true && ctx.isTest === true,
       deck: ctx.content ? newDeckState() : null,
       offers: [],
       writer: null,
@@ -344,7 +383,9 @@ export const fishyGame: GameModule<FishyState> = {
       // Owner-review default (like CAH / Herd write timers): nothing usable when the timer ends → back to the options
       if (!entry || personalIssue(entry.payload)) {
         if (s.tiebreak) return { ok: true, state: { ...s, winners: [...s.guessers] } };
-        return { ok: true, state: { ...s, stage: 'choosing', writer: null } };
+        // back to the Guesser's options: fresh options (the earlier ones were released when Personal was chosen)
+        const back: FishyState = { ...s, stage: 'choosing', writer: null };
+        return { ok: true, state: { ...back, ...drawOptions(back, ctx, back.optionCount) } };
       }
       const p = entry.payload as { question: string; answer: string };
       const qt = p.question.trim();
@@ -390,10 +431,10 @@ export const fishyGame: GameModule<FishyState> = {
         const writer = pickWriter(s, ctx);
         if (!writer) return { ok: false, code: 'notAllowed' };
         let deck = s.deck;
-        for (const id of s.offers) deck = deck ? (releaseDraw(deck, id) ?? deck) : deck; // unselected options stay unseen
+        if (!s.practice) for (const id of s.offers) deck = deck ? (releaseDraw(deck, id) ?? deck) : deck; // unselected options stay unseen
         return { ok: true, state: { ...s, deck, offers: [], stage: 'writing', writer } };
       }
-      if (a.type === 'pick' && typeof a.drawId === 'string' && s.offers.includes(a.drawId)) {
+      if (a.type === 'pick' && typeof a.drawId === 'string' && (s.practice ? PRACTICE_QUESTIONS.some((q) => q.id === a.drawId) : s.offers.includes(a.drawId))) {
         const st = useCardQuestion(s, a.drawId, ctx);
         return st ? { ok: true, state: st } : { ok: false, code: 'stalePhase' };
       }
@@ -518,8 +559,8 @@ export const fishyGame: GameModule<FishyState> = {
       writer: s.stage === 'writing' ? s.writer : null,
       players: s.players,
       tiebreak: s.tiebreak,
-      settings: { showExample: s.showExample, options: s.optionCount },
-      question: showQuestion ? { text: s.question!.text, dir: s.question!.dir, personal: s.question!.kind === 'personal' } : null,
+      settings: { showExample: s.showExample, options: s.optionCount, practice: !!s.practice },
+      question: showQuestion ? { text: s.question!.text, dir: s.question!.dir, personal: s.question!.kind === 'personal', practice: s.question!.kind === 'practice' } : null,
       // fish bubbles: removed ones show their role (popped); the rest stay secret until the reveal
       fish: s.fish.map((p) => ({ id: p, spoken: s.spoken.includes(p), removed: s.removed.includes(p), role: reveal || s.removed.includes(p) ? s.roles[p] : null })),
       speaker: s.stage === 'answers' ? s.speaker : null,
@@ -556,13 +597,15 @@ export const fishyGame: GameModule<FishyState> = {
       writer: s.stage === 'writing' ? s.writer : null,
       players: s.players,
       tiebreak: s.tiebreak,
-      settings: { showExample: s.showExample, options: s.optionCount },
+      settings: { showExample: s.showExample, options: s.optionCount, practice: !!s.practice },
       // the Guesser's private options (never the answers)
       options:
-        isGuesser && s.guessers[0] === me && s.stage === 'choosing' && deck
+        isGuesser && s.guessers[0] === me && s.stage === 'choosing' && s.practice
+          ? PRACTICE_QUESTIONS.map((p) => ({ drawId: p.id, text: p.text, dir: 'ltr' as const, textAr: null }))
+          : isGuesser && s.guessers[0] === me && s.stage === 'choosing' && deck
           ? s.offers.map((id) => deck.draws[id]).filter(Boolean).map((r) => ({ drawId: r!.drawId, text: r!.display.text ?? '', dir: r!.display.dir, textAr: r!.display.translationAr?.text ?? null }))
           : [],
-      question: showQuestion ? { text: q!.text, dir: q!.dir, textAr: q!.textAr, personal: q!.kind === 'personal' } : null,
+      question: showQuestion ? { text: q!.text, dir: q!.dir, textAr: q!.textAr, personal: q!.kind === 'personal', practice: q!.kind === 'practice' } : null,
       // own secret role only; the real answer only for the Kipper and the Red Herrings (decisions.md §9, 2026-12-06)
       role,
       answer: (isFish && !isGuesser && q) || (reveal && q) ? q!.answer : null,

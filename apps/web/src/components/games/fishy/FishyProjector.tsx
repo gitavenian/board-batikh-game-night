@@ -233,6 +233,11 @@ export function FishyProjector({ view, players, engine, timer, receivedAt, stick
 
   return (
     <div className={s.root}>
+      {view.settings.practice && !engine.finished ? (
+        <p className={s.practiceTag} data-practice="on">
+          PRACTICE
+        </p>
+      ) : null}
       <div className={s.layer} key={`${view.stage}:${view.round}:${engine.finished ? 'end' : ''}`}>
         {/* motion.md: hitting the blue Kipper shakes the screen for 180 ms, once as the result enters (reduced motion: none) */}
         <div className={!engine.finished && view.stage === 'result' && view.outcome === 'kipperCaught' ? s.kipperShake : s.shakeWrap} data-shake={!engine.finished && view.stage === 'result' && view.outcome === 'kipperCaught' ? 'kipper' : undefined}>
@@ -382,6 +387,7 @@ export function FishySetupProjector({ setup, players }: { setup: HerdSetupView; 
     ['Question options', String(st.options), ['options']],
     ['Rounds', `everyone guesses once (${players.length})`, []],
     ['Show example', st.showExample ? 'On' : 'Off', ['showExample']],
+    ...(setup.isTest ? [['Practice mode', st.practice ? 'On · 3 test questions' : 'Off', ['practice']] as [string, string, string[]]] : []),
     ['Edit after submit', setup.allowEdits ? 'On' : 'Off', ['allowEdits']],
   ];
   return (

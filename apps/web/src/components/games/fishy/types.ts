@@ -14,6 +14,8 @@ export interface FishyQuestionView {
   text: string;
   dir: 'ltr' | 'rtl';
   personal: boolean;
+  /** One of the three synthetic practice questions (Test Night practice mode). */
+  practice?: boolean;
   textAr?: string | null;
 }
 export interface FishyProjectorView {
@@ -27,7 +29,7 @@ export interface FishyProjectorView {
   writer: string | null;
   players: string[];
   tiebreak: boolean;
-  settings: { showExample: boolean; options: number };
+  settings: { showExample: boolean; options: number; practice?: boolean };
   question: FishyQuestionView | null;
   fish: FishView[];
   speaker: string | null;
@@ -63,7 +65,7 @@ export interface FishyPlayerView {
   writer: string | null;
   players: string[];
   tiebreak: boolean;
-  settings: { showExample: boolean; options: number };
+  settings: { showExample: boolean; options: number; practice?: boolean };
   options: { drawId: string; text: string; dir: 'ltr' | 'rtl'; textAr: string | null }[];
   question: FishyQuestionView | null;
   role: FishRole | null;

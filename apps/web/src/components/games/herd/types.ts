@@ -94,4 +94,6 @@ export interface HerdSetupView {
   packOptions: PackOption[];
   allowEdits: boolean;
   justChanged: string | null;
+  /** Test Night: practice-only options may be offered (server-enforced). */
+  isTest?: boolean;
 }
