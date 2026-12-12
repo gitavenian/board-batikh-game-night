@@ -272,8 +272,14 @@ describe.skipIf(!mongoUp)('/admin API (e2e)', () => {
       await conn.db!.collection('seens').insertOne({ player: new Types.ObjectId(P.admin), card: c, seenAt: new Date() });
       await conn.db!.collection('seens').insertOne({ player: new Types.ObjectId(P.b), card: c, seenAt: new Date() });
     }
+    // Quiplash owner-only Seen (admin player, test nights) is counted apart from Sounds Fishy
+    const qlPack = (await conn.db!.collection('packs').insertOne({ game: 'quiplash', kind: 'cards', language: 'en', style: 'General', name: 'Quiplash - English - General', enabled: true })).insertedId;
+    const ql = (await conn.db!.collection('cards').insertOne({ cardId: 'QL-EG-001', pack: qlPack, game: 'quiplash', cardType: 'prompt', text: 'Synthetic prompt', safetyQuips: ['SAFE-A', 'SAFE-B'], enabled: true })).insertedId;
+    await conn.db!.collection('seens').insertOne({ player: new Types.ObjectId(P.admin), card: ql, seenAt: new Date() });
     const ov = await json('GET', '/admin/history');
-    expect(ov).toMatchObject({ protectedPlayer: P.admin, totals: { fishyQuestions: 3 } });
+    expect(ov).toMatchObject({ protectedPlayer: P.admin, totals: { fishyQuestions: 3, quiplashPrompts: 1 } });
+    const adminRow = ov.players.find((p: { id: string }) => p.id === P.admin);
+    expect(adminRow).toMatchObject({ seen: 3, seenQuiplash: 1 });
     expect((await json('GET', `/admin/history/player/${P.admin}/seen/preview`)).blockers.map((b: { code: string }) => b.code)).toEqual(['protectedSeen']);
     const pv = await json('GET', `/admin/history/player/${P.b}/seen/preview`);
     expect(pv).toMatchObject({ ok: true, remove: 3 });
@@ -285,7 +291,7 @@ describe.skipIf(!mongoUp)('/admin API (e2e)', () => {
     expect((await json('POST', `/admin/history/player/${P.b}/seen/reset`, { fingerprint: pv2.fingerprint, confirmDatabase: db, backupId: await backup('x') }, 409)).code).toBe('stalePreview');
     // reset others keeps the admin player's Seen
     const so = await json('GET', '/admin/history/seen-others/preview');
-    expect(so).toMatchObject({ keep: 3, remove: 1, protectedPlayer: P.admin });
+    expect(so).toMatchObject({ keep: 4, remove: 1, protectedPlayer: P.admin });
     expect((await json('POST', '/admin/history/seen-others/reset', { fingerprint: so.fingerprint, expectedProtectedPlayer: P.admin, confirmDatabase: db, backupId: await backup('others') })).removed).toBe(1);
     // full reset: blocked by an open night
     await conn.db!.collection('nights').insertOne({ date: new Date(), isTest: true, status: 'open', players: [], departed: [], kicked: [], rotationIndex: 0, gamesPlayed: [] });
@@ -293,12 +299,12 @@ describe.skipIf(!mongoUp)('/admin API (e2e)', () => {
     await conn.db!.collection('nights').deleteOne({ status: 'open' });
     await conn.db!.collection('askeds').insertOne({ subject: new Types.ObjectId(P.b), card: new Types.ObjectId(), askedAt: new Date() });
     const fr = await json('GET', '/admin/history/full-reset/preview');
-    expect(fr).toMatchObject({ ok: true, clears: { nights: 1, askeds: 1 }, keeps: { adminSeen: 3 } });
+    expect(fr).toMatchObject({ ok: true, clears: { nights: 1, askeds: 1 }, keeps: { adminSeen: 4 } });
     const counts = { cards: await conn.db!.collection('cards').countDocuments(), players: await conn.db!.collection('players').countDocuments(), packs: await conn.db!.collection('packs').countDocuments(), photos: await conn.db!.collection('photos').countDocuments() };
     expect((await json('POST', '/admin/history/full-reset/apply', { fingerprint: fr.fingerprint, confirmDatabase: db, confirmPhrase: 'reset', backupId: await backup('full') }, 409)).code).toBe('confirmPhrase');
     const done = await json('POST', '/admin/history/full-reset/apply', { fingerprint: fr.fingerprint, confirmDatabase: db, confirmPhrase: 'RESET GAMEPLAY', backupId: await backup('full2') });
-    expect(done).toMatchObject({ keptAdminSeen: 3, removed: { nights: 1, askeds: 1 } });
-    expect(await conn.db!.collection('seens').countDocuments({ player: new Types.ObjectId(P.admin) })).toBe(3);
+    expect(done).toMatchObject({ keptAdminSeen: 4, removed: { nights: 1, askeds: 1 } });
+    expect(await conn.db!.collection('seens').countDocuments({ player: new Types.ObjectId(P.admin) })).toBe(4); // 3 Fishy + 1 Quiplash owner prompt
     expect(await conn.db!.collection('nights').countDocuments()).toBe(0);
     expect({ cards: await conn.db!.collection('cards').countDocuments(), players: await conn.db!.collection('players').countDocuments(), packs: await conn.db!.collection('packs').countDocuments(), photos: await conn.db!.collection('photos').countDocuments() }).toEqual(counts);
   });

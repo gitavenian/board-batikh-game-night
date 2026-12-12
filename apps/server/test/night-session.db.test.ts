@@ -139,7 +139,12 @@ describe.skipIf(!mongoUp)('night and session models (isolated test database)', (
     const testNight = await M.Night!.create({ isTest: true, players: [ids.a] });
     await M.Seen!.create({ player: ids.a, card: ids.fishyQ });
     expect(await errors(M.Seen!.create({ player: ids.a, card: ids.fishyQ }))).toMatch(/duplicate key/);
-    expect(await errors(M.Seen!.create({ player: ids.a, card: ids.eayQ }))).toMatch(/Must be a Sounds Fishy question card/);
+    expect(await errors(M.Seen!.create({ player: ids.a, card: ids.eayQ }))).toMatch(/Must be a Sounds Fishy question or Quiplash prompt card/);
+    // Quiplash owner-only Test Night Seen: a Quiplash prompt is a valid Seen card (synthetic, inserted raw)
+    const qlPrompt = (await M.Card!.collection.insertOne({ cardId: 'SQ-P001', game: 'quiplash', cardType: 'prompt', text: 'Synthetic prompt', safetyQuips: ['SAFE-A', 'SAFE-B'] })).insertedId;
+    await M.Seen!.create({ player: ids.a, card: qlPrompt });
+    await M.Seen!.deleteOne({ card: qlPrompt });
+    await M.Card!.collection.deleteOne({ _id: qlPrompt });
     expect(await errors(M.Seen!.create({ player: new mongoose.Types.ObjectId(), card: ids.fishyQ }))).toMatch(/Player does not exist/);
     await M.Asked!.create({ subject: ids.b, card: ids.eayQ });
     await M.Asked!.create({ subject: ids.a, card: ids.eayQ }); // same question about another subject is fine

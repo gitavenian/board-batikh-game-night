@@ -46,18 +46,25 @@ export class AdminHistoryService {
 
   async overview() {
     const group = async (model: Model<unknown>, field: string) => new Map((await model.aggregate<{ _id: Types.ObjectId; n: number }>([{ $group: { _id: `$${field}`, n: { $sum: 1 } } }])).map((r) => [String(r._id), r.n]));
-    const seen = await group(this.seen, 'player');
+    // Seen holds Sounds Fishy questions (everyone) and Quiplash prompts (admin player, test nights) → split by card game
+    const seenRows = await this.seen.aggregate<{ _id: { p: Types.ObjectId; g: string | null }; n: number }>([
+      { $lookup: { from: this.cards.collection.name, localField: 'card', foreignField: '_id', as: 'c' } },
+      { $group: { _id: { p: '$player', g: { $arrayElemAt: ['$c.game', 0] } }, n: { $sum: 1 } } },
+    ]);
+    const seenBy = (game: string) => new Map(seenRows.filter((r) => r._id.g === game).map((r) => [String(r._id.p), r.n]));
+    const seen = seenBy('fishy');
+    const seenQuiplash = seenBy('quiplash');
     const asked = await group(this.asked, 'subject');
     const identity = await this.seenAdmin.protectedIdentity();
     const players = await this.players.find({}, { names: 1, color: 1, photo: 1, isAdmin: 1, active: 1 }).sort({ createdAt: 1, _id: 1 }).lean<PlayerDoc[]>();
     return {
-      totals: { fishyQuestions: await this.cards.countDocuments({ game: 'fishy', cardType: 'question' }), eayQuestions: await this.cards.countDocuments({ game: 'eay', cardType: 'question' }) },
+      totals: { fishyQuestions: await this.cards.countDocuments({ game: 'fishy', cardType: 'question' }), eayQuestions: await this.cards.countDocuments({ game: 'eay', cardType: 'question' }), quiplashPrompts: await this.cards.countDocuments({ game: 'quiplash', cardType: 'prompt' }) },
       nightOpen: await this.openNight(),
       protectedPlayer: 'id' in identity ? identity.id : null,
       protectedProblem: 'blocker' in identity ? identity.blocker : null,
       database: this.backups.database,
       backupLocation: this.backups.location,
-      players: players.map((p) => ({ id: String(p._id), name: p.names.en, color: p.color, photoUrl: p.photo ? this.signer.url(String(p.photo)) : null, isAdmin: p.isAdmin === true, active: p.active !== false, seen: seen.get(String(p._id)) ?? 0, asked: asked.get(String(p._id)) ?? 0 })),
+      players: players.map((p) => ({ id: String(p._id), name: p.names.en, color: p.color, photoUrl: p.photo ? this.signer.url(String(p.photo)) : null, isAdmin: p.isAdmin === true, active: p.active !== false, seen: seen.get(String(p._id)) ?? 0, seenQuiplash: seenQuiplash.get(String(p._id)) ?? 0, asked: asked.get(String(p._id)) ?? 0 })),
     };
   }
 

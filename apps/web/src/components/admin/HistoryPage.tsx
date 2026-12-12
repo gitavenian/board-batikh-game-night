@@ -7,11 +7,11 @@ import { Avatar, Counts, errText, SafeOperation } from './ui';
 import s from './admin.module.css';
 
 interface HistoryOverview {
-  totals: { fishyQuestions: number; eayQuestions: number };
+  totals: { fishyQuestions: number; eayQuestions: number; quiplashPrompts?: number };
   nightOpen: boolean;
   protectedPlayer: string | null;
   protectedProblem: string | null;
-  players: { id: string; name: string; color: string; photoUrl: string | null; isAdmin: boolean; active: boolean; seen: number; asked: number }[];
+  players: { id: string; name: string; color: string; photoUrl: string | null; isAdmin: boolean; active: boolean; seen: number; seenQuiplash?: number; asked: number }[];
 }
 type Op = { kind: 'player'; id: string; name: string; what: 'seen' | 'asked' } | { kind: 'others' } | { kind: 'markKnown' } | { kind: 'full' } | null;
 
@@ -24,7 +24,7 @@ type Op = { kind: 'player'; id: string; name: string; what: 'seen' | 'asked' } |
 const HISTORY_CATEGORIES: { key: string; name: string; protects: string; active: boolean; pending?: string }[] = [
   { key: 'fishySeen', name: 'Sounds Fishy · Seen', protects: 'Questions each player has seen (strict; the admin player’s Seen is kept in test nights)', active: true },
   { key: 'eayAsked', name: 'Enough About You · Asked', protects: 'Questions already asked about each player (strict)', active: true },
-  { key: 'quiplashOwner', name: 'Quiplash · owner prompts', protects: 'Prompts assigned to the admin player in a test night (owner-only Seen)', active: false, pending: 'Arrives with the Quiplash milestone · not tracked yet' },
+  { key: 'quiplashOwner', name: 'Quiplash · owner prompts', protects: 'Prompts assigned to the admin player in a test night (owner-only Seen; never assigned to the admin again)', active: true },
   { key: 'wavelengthOwner', name: 'Wavelength · warm-ups', protects: 'Warm-up cards whose fixed target is revealed while the admin player plays (owner-only Seen)', active: false, pending: 'Arrives with the Wavelength milestone · not tracked yet' },
 ];
 
@@ -45,6 +45,7 @@ export function HistoryPage({ overview }: { overview: Overview | null }) {
   const [data, setData] = useState<HistoryOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [op, setOp] = useState<Op>(null);
+  const adminRow = data?.players.find((p) => p.isAdmin) ?? null;
   const load = useCallback(() => {
     api
       .get<HistoryOverview>('/admin/history')
@@ -143,7 +144,15 @@ export function HistoryPage({ overview }: { overview: Overview | null }) {
                   <b>{c.name}</b>
                 </td>
                 <td>{c.protects}</td>
-                <td>{c.active ? <span className={s.pillGold}>Active</span> : <span className={s.muted}>{c.pending}</span>}</td>
+                <td>
+                  {c.active ? <span className={s.pillGold}>Active</span> : <span className={s.muted}>{c.pending}</span>}
+                  {c.key === 'quiplashOwner' && adminRow ? (
+                    <span className={s.muted}>
+                      {' '}
+                      · {adminRow.name}: {adminRow.seenQuiplash ?? 0} of {data?.totals.quiplashPrompts ?? 0} prompts
+                    </span>
+                  ) : null}
+                </td>
               </tr>
             ))}
           </tbody>

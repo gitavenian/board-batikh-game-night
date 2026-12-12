@@ -40,3 +40,12 @@
 .eayPhone [data-part='brand-name'] {
   color: #fff8e6;
 }
+
+/* Quiplash: game-show stage — white text on the shared header / brand line over the purple stage */
+.quipPhone {
+  background: #2a1170;
+  color: #fff;
+}
+.quipPhone [data-part='brand-name'] {
+  color: #fff;
+}

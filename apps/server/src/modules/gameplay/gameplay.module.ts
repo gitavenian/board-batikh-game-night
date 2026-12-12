@@ -19,6 +19,7 @@ import { cahGame } from '../games/cah/cah';
 import { memeGame } from '../games/meme/meme';
 import { fishyGame } from '../games/fishy/fishy';
 import { eayGame } from '../games/eay/eay';
+import { quiplashGame } from '../games/quiplash/quiplash';
 import type { GameModule } from '../engine/contract';
 
 /**
@@ -29,7 +30,7 @@ import type { GameModule } from '../engine/contract';
 export const GAME_MODULES = Symbol('GAME_MODULES');
 
 export function registeredModules(synthetic: boolean): GameModule<unknown>[] {
-  const modules = [herdGame, cahGame, memeGame, fishyGame, eayGame, ...(synthetic ? [syntheticTestGame] : [])] as GameModule<unknown>[];
+  const modules = [herdGame, cahGame, memeGame, fishyGame, eayGame, quiplashGame, ...(synthetic ? [syntheticTestGame] : [])] as GameModule<unknown>[];
   const keys = modules.map((m) => m.key);
   const dup = keys.find((k, i) => keys.indexOf(k) !== i);
   if (dup) throw new Error(`Two game modules use the key "${dup}"`);

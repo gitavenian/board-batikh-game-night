@@ -8,6 +8,7 @@ import { HerdBackdrop } from './herd/HerdArt';
 import { MemeBackdrop } from './meme/MemeArt';
 import { FishyBackdrop } from './fishy/FishyArt';
 import { EayBackdrop } from './eay/EayArt';
+import { QuipBackdrop } from './quiplash/QuipArt';
 import t from './themes.module.css';
 
 /**
@@ -34,6 +35,7 @@ export const GAME_THEMES: Partial<Record<GameKey, GameTheme>> = {
   meme: { Backdrop: ({ variant }) => <MemeBackdrop variant={variant} />, phoneClass: t.memePhone! },
   fishy: { Backdrop: ({ variant }) => <FishyBackdrop variant={variant} />, phoneClass: t.fishyPhone! },
   eay: { Backdrop: ({ variant }) => <EayBackdrop variant={variant} />, phoneClass: t.eayPhone! },
+  quiplash: { Backdrop: ({ variant }) => <QuipBackdrop variant={variant} />, phoneClass: t.quipPhone! },
 };
 
 interface ViewLike {

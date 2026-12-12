@@ -95,6 +95,9 @@ export interface WinningLine {
   dir: 'ltr' | 'rtl';
   points: number;
   quiplash: boolean;
+  /** votes this answer got (matchup: of the votes cast) */
+  votes?: number;
+  of?: number;
 }
 
 export interface QuiplashState {
@@ -306,7 +309,7 @@ function revealMatchup(s: QuiplashState, _ctx: GameContext): { state: QuiplashSt
   const wins = { ...s.wins };
   if (top > 0)
     m.answers.forEach((a, i) => {
-      if (counts[i] === top) wins[a.author] = [...(wins[a.author] ?? []), { kind: 'matchup', round: s.round, prompt: m.prompt.text, promptDir: m.prompt.dir, text: a.text, dir: a.dir, points: points[a.author] ?? 0, quiplash: quiplash === a.author }];
+      if (counts[i] === top) wins[a.author] = [...(wins[a.author] ?? []), { kind: 'matchup', round: s.round, prompt: m.prompt.text, promptDir: m.prompt.dir, text: a.text, dir: a.dir, points: points[a.author] ?? 0, quiplash: quiplash === a.author, votes: counts[i] ?? 0, of: Object.keys(legal).length }];
     });
   return { state: { ...s, stage: 'reveal', matchups, quiplashes, wins, completed: [...s.completed, award] }, awards };
 }
@@ -566,7 +569,7 @@ export const quiplashGame: GameModule<QuiplashState> = {
       const { points, counts } = scoreFinal(f.answers, votes, s.rounds);
       const top = Math.max(0, ...Object.values(counts));
       const wins = { ...s.wins };
-      if (top > 0) for (const a of f.answers) if (counts[a.id] === top) wins[a.author] = [...(wins[a.author] ?? []), { kind: 'final', round: s.round, prompt: f.prompt.text, promptDir: f.prompt.dir, text: a.text, dir: a.dir, points: points[a.author] ?? 0, quiplash: false }];
+      if (top > 0) for (const a of f.answers) if (counts[a.id] === top) wins[a.author] = [...(wins[a.author] ?? []), { kind: 'final', round: s.round, prompt: f.prompt.text, promptDir: f.prompt.dir, text: a.text, dir: a.dir, points: points[a.author] ?? 0, quiplash: false, votes: counts[a.id] ?? 0 }];
       return { ok: true, state: { ...s, stage: 'finalReveal', final: { ...f, votes, points }, wins, completed: [...s.completed, award] }, awards: onlyPlayers(points, s.players) };
     }
     if (s.stage === 'finalReveal') return { ok: true, state: afterFinal(s, ctx) };

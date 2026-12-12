@@ -26,6 +26,7 @@ import { CahSetupProjector } from '@/components/games/cah/CahProjector';
 import { MemeSetupProjector } from '@/components/games/meme/MemeProjector';
 import { FishySetupProjector } from '@/components/games/fishy/FishyProjector';
 import { EaySetupProjector } from '@/components/games/eay/EayProjector';
+import { QuiplashSetupProjector } from '@/components/games/quiplash/QuiplashProjector';
 import type { HerdSetupView } from '@/components/games/herd/types';
 import { Scoreboard } from './Scoreboard';
 import { SettingsDrawer, type DrawerTab } from './SettingsDrawer';
@@ -232,6 +233,7 @@ export function HostApp() {
   const memeSetup = setupInfo?.game === 'meme' ? setupInfo : null;
   const fishySetup = setupInfo?.game === 'fishy' ? setupInfo : null;
   const eaySetup = setupInfo?.game === 'eay' ? setupInfo : null;
+  const quipSetup = setupInfo?.game === 'quiplash' ? setupInfo : null;
   return (
     <ProjectorStage background={<ThemedBackground game={screen.kind === 'lobby' ? themedGame(projector) : null} variant="projector" />}>
       {screen.kind === 'signIn' ? <HostSignIn key="signIn" onSubmit={signIn} /> : null}
@@ -251,7 +253,8 @@ export function HostApp() {
           {!inGame && !board && memeSetup ? <MemeSetupProjector setup={memeSetup} players={projector?.players ?? []} /> : null}
           {!inGame && !board && fishySetup ? <FishySetupProjector setup={fishySetup} players={projector?.players ?? []} /> : null}
           {!inGame && !board && eaySetup ? <EaySetupProjector setup={eaySetup} players={projector?.players ?? []} /> : null}
-          {inGame || board || herdSetup || cahSetup || memeSetup || fishySetup || eaySetup ? null : lobby.menuOpen ? (
+          {!inGame && !board && quipSetup ? <QuiplashSetupProjector setup={quipSetup} players={projector?.players ?? []} /> : null}
+          {inGame || board || herdSetup || cahSetup || memeSetup || fishySetup || eaySetup || quipSetup ? null : lobby.menuOpen ? (
             <>
               <Menu key="menu" lobby={lobby} joinUrl={joinUrl} onSettings={() => openSettings()} />
               <ApprovalBar pending={pending} busy={approving} onApprove={(id) => decide(id, true)} onReject={(id) => decide(id, false)} />
