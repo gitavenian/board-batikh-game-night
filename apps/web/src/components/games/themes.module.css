@@ -24,3 +24,10 @@
   font-family: var(--font-pixel), 'VT323', monospace;
   font-size: 1.2em;
 }
+.fishyPhone {
+  background: #f6efe2;
+  color: #24324f;
+}
+.fishyPhone [data-part='brand-name'] {
+  color: #24324f;
+}

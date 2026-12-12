@@ -197,7 +197,7 @@ export function activePlayers(live: LiveGame): string[] {
 }
 
 function contextOf(live: LiveGame, deps: EngineDeps): GameContext {
-  return { now: deps.now, rng: deps.rng, settings: live.settings, players: activePlayers(live), joinOrder: live.joinOrder, submitted: Object.keys(live.submissions), ...(deps.content ? { content: deps.content } : {}) };
+  return { now: deps.now, rng: deps.rng, settings: live.settings, players: activePlayers(live), joinOrder: live.joinOrder, submitted: Object.keys(live.submissions), scores: { ...live.scores }, ...(deps.content ? { content: deps.content } : {}) };
 }
 
 /** Submitters who still count for "everyone submitted" (not excluded, not absent). */

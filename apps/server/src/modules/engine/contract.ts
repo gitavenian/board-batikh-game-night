@@ -26,6 +26,8 @@ export interface GameContext {
   content?: ContentSnapshot;
   /** Players who have submitted in the current phase (public ✓ — e.g. CAH: no hand swap after submitting). */
   submitted?: readonly string[];
+  /** Current scores incl. ⚙️ edits (read-only — e.g. Sounds Fishy decides "winner or tiebreak" after the last round). */
+  scores?: Readonly<Record<string, number>>;
 }
 
 export interface SetupContext extends GameContext {

@@ -7,6 +7,7 @@ import { Countdown } from './Countdown';
 import { HerdPhone } from '@/components/games/herd/HerdPhone';
 import { CahPhone } from '@/components/games/cah/CahPhone';
 import { MemePhone } from '@/components/games/meme/MemePhone';
+import { FishyPhone } from '@/components/games/fishy/FishyPhone';
 import { TimerChip, useTimerLeft } from './Timer';
 import type { GameScreenView, OverlayPlayer, PlayerEngine } from './types';
 import { formatClock } from './useServerClock';
@@ -224,6 +225,7 @@ export function PhoneGame({ view, receivedAt, emit }: { view: GameScreenView<Pla
   if (gameKey === 'herd' && view.game?.game) return <HerdPhone view={view} receivedAt={receivedAt} emit={emit} />;
   if (gameKey === 'cah' && view.game?.game) return <CahPhone view={view} receivedAt={receivedAt} emit={emit} />;
   if (gameKey === 'meme' && view.game?.game) return <MemePhone view={view} receivedAt={receivedAt} emit={emit} />;
+  if (gameKey === 'fishy' && view.game?.game) return <FishyPhone view={view} receivedAt={receivedAt} emit={emit} />;
   if (view.screen === 'winner') return <PhoneWinner view={view} emit={emit} />;
   return (
     <div className={styles.phoneGame}>

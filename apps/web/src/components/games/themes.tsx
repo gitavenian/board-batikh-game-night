@@ -6,6 +6,7 @@ import { NightScene } from '@/components/shell/NightScene';
 import { CahBackdrop } from './cah/CahArt';
 import { HerdBackdrop } from './herd/HerdArt';
 import { MemeBackdrop } from './meme/MemeArt';
+import { FishyBackdrop } from './fishy/FishyArt';
 import t from './themes.module.css';
 
 /**
@@ -30,6 +31,7 @@ export const GAME_THEMES: Partial<Record<GameKey, GameTheme>> = {
   herd: { Backdrop: ({ variant }) => <HerdBackdrop variant={variant} />, phoneClass: t.herdPhone! },
   cah: { Backdrop: ({ variant }) => <CahBackdrop variant={variant} />, phoneClass: t.cahPhone! },
   meme: { Backdrop: ({ variant }) => <MemeBackdrop variant={variant} />, phoneClass: t.memePhone! },
+  fishy: { Backdrop: ({ variant }) => <FishyBackdrop variant={variant} />, phoneClass: t.fishyPhone! },
 };
 
 interface ViewLike {

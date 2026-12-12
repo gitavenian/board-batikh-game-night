@@ -131,7 +131,7 @@ describe.skipIf(!mongoUp)('menu & management (e2e)', () => {
     await until(pb.s, (v) => v.game?.lobby?.menuOpen === true);
     // a game without its module yet → refused, nothing opens
     const refused = once<{ code: string; message?: string }>(pa.s, 'rejected');
-    pa.s.emit('pickGame', { game: 'fishy' });
+    pa.s.emit('pickGame', { game: 'eay' });
     expect(await refused).toMatchObject({ code: 'notAllowed', message: 'gameNotAvailable' });
     // scoreboard: tonight ranks + stickers + no wins
     pa.s.emit('showScoreboard', { tab: 'tonight' });

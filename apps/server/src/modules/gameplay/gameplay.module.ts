@@ -17,17 +17,18 @@ import { syntheticTestGame } from './synthetic-test-game';
 import { herdGame } from '../games/herd/herd';
 import { cahGame } from '../games/cah/cah';
 import { memeGame } from '../games/meme/meme';
+import { fishyGame } from '../games/fishy/fishy';
 import type { GameModule } from '../engine/contract';
 
 /**
- * Registered game modules (in build order): Herd Mentality, Cards Against Humanity, What Do You Meme. With
+ * Registered game modules (in build order): Herd Mentality, Cards Against Humanity, What Do You Meme, Sounds Fishy. With
  * BB_SYNTHETIC_GAMES=1 (synthetic data only — enforced by the env schema) the synthetic shared-controls
  * test game is added under the slot of a game that isn't built yet. Two modules can never share a key.
  */
 export const GAME_MODULES = Symbol('GAME_MODULES');
 
 export function registeredModules(synthetic: boolean): GameModule<unknown>[] {
-  const modules = [herdGame, cahGame, memeGame, ...(synthetic ? [syntheticTestGame] : [])] as GameModule<unknown>[];
+  const modules = [herdGame, cahGame, memeGame, fishyGame, ...(synthetic ? [syntheticTestGame] : [])] as GameModule<unknown>[];
   const keys = modules.map((m) => m.key);
   const dup = keys.find((k, i) => keys.indexOf(k) !== i);
   if (dup) throw new Error(`Two game modules use the key "${dup}"`);
