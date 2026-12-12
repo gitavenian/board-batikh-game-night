@@ -62,7 +62,7 @@ describe('Sounds Fishy module in the shared engine', () => {
     return run(live, SYS, { type: 'tick' }, c);
   };
   const start = (c: ContentSnapshot = content, players = P, starter = 'p2', settings: Record<string, unknown> = {}) =>
-    createLiveGame(fishyGame, { players, joinOrder: players, starter, settings: { thinkSeconds: 15, writeSeconds: 30, options: 2, showExample: true, ...settings } }, deps(c));
+    createLiveGame(fishyGame, { players, joinOrder: players, starter, settings: { thinkSeconds: 15, writeSeconds: 30, options: 2, showExample: true, scoreboardEvery: '1', ...settings } }, deps(c));
   const views = (live: LiveGame<FishyState>) => buildViews(fishyGame, live, { now, players: live.players.map((id) => ({ id }) as never) });
   const g = (live: LiveGame<FishyState>, p: string) => views(live).players[p]!.game!.game as Record<string, unknown>;
   const ga = (live: LiveGame<FishyState>, p: string, action: unknown, c?: ContentSnapshot) => run(live, pl(p), { type: 'gameAction', action }, c);
@@ -237,7 +237,7 @@ describe('Sounds Fishy module in the shared engine', () => {
           live = run(live, HOST, { type: 'editScore', scoreKey: 'b', delta: 3 }, c);
         }
         live = run(live, pl(lead(live)), { type: 'next' }, c);
-        live = run(live, pl(lead(live)), { type: 'next' }, c);
+        if (live.state.stage === 'scoreboard') live = run(live, pl(lead(live)), { type: 'next' }, c);
       }
       return live;
     };
@@ -289,5 +289,65 @@ describe('Sounds Fishy module in the shared engine', () => {
     live = run(live, pl('p1'), { type: 'leave' });
     expect(live.state.guessers).toEqual(['p2']);
     expect(live.state.stage).toBe('choosing');
+  });
+
+  // ── Game length, periodic scoreboards and Score Check (owner 2026-12-13) ────────────────────────────────────
+  /** Plays the current regular round to its result: the Guesser removes nobody and banks straight away (0 points). */
+  const toResult = (live: LiveGame<FishyState>, c?: ContentSnapshot) => ga(toRemoving(live, c), lead(live), { type: 'stop' }, c);
+
+  it('game length: everyone guesses twice (equal turns); default halfway standings appear once, timed', () => {
+    let live = start(content, P, 'p2', { rotations: 2, scoreboardEvery: 'half' });
+    live = run(live, pl('p2'), { type: 'next' });
+    const guessers: string[] = [];
+    let boards = 0;
+    for (let r = 0; r < 10; r += 1) {
+      guessers.push(lead(live));
+      live = toResult(live);
+      live = run(live, pl(lead(live)), { type: 'next' });
+      if (live.state.stage === 'scoreboard') {
+        boards += 1;
+        expect(live.state.log.filter((l) => !l.tiebreak)).toHaveLength(5); // halfway of 10 turns
+        live = tick(live, 10_100);
+      }
+    }
+    expect(boards).toBe(1);
+    for (const p of P) expect(guessers.filter((x) => x === p)).toHaveLength(2);
+    expect(guessers.slice(0, 5)).toEqual(guessers.slice(5)); // same order in both rotations
+  });
+
+  it('everyone tied after the last round → one more complete Guesser rotation (scores kept), then the normal rules', () => {
+    let live = start(content, P, 'p2', { scoreboardEvery: 'never' });
+    live = run(live, pl('p2'), { type: 'next' });
+    for (let r = 0; r < 5; r += 1) {
+      live = toResult(live);
+      live = run(live, pl(lead(live)), { type: 'next' });
+    }
+    // 0 : 0 : 0 : 0 : 0 → an extra rotation instead of a five-way shared win
+    expect(live.finished).toBeNull();
+    expect(live.state.extraRotation).toBe(true);
+    expect(live.state.stage).toBe('choosing');
+    expect(live.state.round).toBe(6);
+    for (let r = 0; r < 5; r += 1) {
+      live = toResult(live);
+      live = run(live, pl(lead(live)), { type: 'next' });
+    }
+    expect(live.finished?.winners.sort()).toEqual([...P].sort()); // still all tied → shared win (pending owner rule)
+  });
+
+  it('Score Check: the current Guesser on a completed regular result; view-only; others refused', () => {
+    let live = start(content, P, 'p2', { scoreboardEvery: 'never' });
+    live = run(live, pl('p2'), { type: 'next' });
+    live = toResult(live);
+    const id = fishyGame.phase(live.state).id;
+    expect(code(live, pl('p3'), { type: 'gameAction', action: { type: 'scoreCheck', open: true } })).toBe('notYourTurn');
+    live = ga(live, lead(live), { type: 'scoreCheck', open: true });
+    expect((views(live).projector.game!.game as { scoreCheck: Record<string, number> | null }).scoreCheck).not.toBeNull();
+    expect(fishyGame.phase(live.state).id).toBe(id);
+    expect(live.state.stage).toBe('result');
+    live = ga(live, lead(live), { type: 'scoreCheck', open: false });
+    const before = live.state.turn;
+    live = run(live, pl(lead(live)), { type: 'next' });
+    expect(live.state.stage).toBe('choosing'); // one tap → the next Guesser
+    expect(live.state.turn).toBe(before + 1);
   });
 });

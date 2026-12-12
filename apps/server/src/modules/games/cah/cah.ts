@@ -5,6 +5,7 @@ import { parseTemplate } from '../../content/templates';
 import { acceptCombination, countDrawable, drawCards, newDeckState, pickDraw, releaseDraw, showDraw } from '../../selection/deck';
 import type { DisplayPart } from '../../selection/names';
 import type { DeckState, NameAssignment } from '../../selection/types';
+import { checkpointDue, scoreboardSettings, scoreCheckAction, standings } from '../shared/score-check';
 import { playIdOf, resolvePlay, withPlayIds } from '../judge/plays';
 import { cahWinner, customBlackIssue, detect, fillBlack, pickOf, type FilledSegment } from './cah-rules';
 import {
@@ -39,7 +40,7 @@ import {
  * with the round winner as judge. First to the target wins.
  */
 
-export type CahStage = 'intro' | 'choosing' | 'writing' | 'playing' | 'reading' | 'result';
+export type CahStage = 'intro' | 'choosing' | 'writing' | 'playing' | 'reading' | 'result' | 'scoreboard';
 export type { HandCard, WriteMode };
 
 export interface CahBlack {
@@ -84,6 +85,10 @@ export interface CahWin {
 
 export interface CahState extends HandState {
   stage: CahStage;
+  /** Periodic scoreboard ('1'…'5' completed rounds | 'never') + its time; Score Check overlay (owner 2026-12-13). */
+  scoreEvery?: string;
+  scoreMs?: number;
+  scoreCheck?: boolean;
   round: number;
   skips: number;
   starter: string;
@@ -120,6 +125,8 @@ export const CAH_SETTINGS = {
   writeMode: { kind: 'enum', default: 'slot', options: ['slot', 'blanks'] },
   blankCards: { kind: 'int', default: 5, min: 1, max: 20 },
   showExample: { kind: 'bool', default: true },
+  // Score Check + periodic scoreboard (owner 2026-12-13): working default every 4 completed rounds
+  ...scoreboardSettings('4', false),
 } as const;
 
 const BLACK_TYPES = ['black'];
@@ -276,6 +283,9 @@ export const cahGame: GameModule<CahState> = {
       writeMode,
       blankCards: Number(ctx.settings.blankCards ?? 5),
       showExample: ctx.settings.showExample !== false,
+      scoreEvery: String(ctx.settings.scoreboardEvery ?? '4'),
+      scoreMs: Number(ctx.settings.scoreboardSeconds ?? 10) * 1000,
+      scoreCheck: false,
       deck: ctx.content ? newDeckState() : null,
       offers: [],
       black: null,
@@ -324,6 +334,9 @@ export const cahGame: GameModule<CahState> = {
       case 'result':
         // decisions.md §7 (changed 2026-12-05) + design.md Topic 5: THIS round's judge taps Next.
         return { id, submitters: [], timer: null, addTimeAllowed: false, anonymous: false, nextBy: s.judge, roleHolder: s.judge };
+      case 'scoreboard':
+        // periodic standings: advance by themselves; this round's judge may Continue sooner (optional)
+        return { id, submitters: [], timer: s.scoreMs ?? 10_000, addTimeAllowed: false, anonymous: false, nextBy: s.judge, roleHolder: s.judge };
     }
   },
 
@@ -345,6 +358,7 @@ export const cahGame: GameModule<CahState> = {
   },
 
   onPhaseEnd(s, input, ctx) {
+    if (s.stage === 'scoreboard') return { ok: true, state: startRound(s, nextJudge(s), s.round + 1, ctx) };
     if (s.stage === 'writing') {
       const text = (input.entries.find((e) => e.playerId === s.judge)?.payload as { text?: string } | undefined)?.text?.trim();
       // Owner-review default (same as Herd): a write timer that runs out with nothing usable → back to the options.
@@ -384,11 +398,23 @@ export const cahGame: GameModule<CahState> = {
 
   onNext(s, ctx) {
     if (s.stage === 'intro') return { ok: true, state: startRound(s, s.judge, 1, ctx) };
-    if (s.stage === 'result') return { ok: true, state: startRound(s, nextJudge(s), s.round + 1, ctx) };
+    // Next round (owner 2026-12-13): ONE tap — the next round, or first the periodic standings when due
+    if (s.stage === 'result') {
+      if (checkpointDue(s.scoreEvery ?? '4', s.completed.length)) return { ok: true, state: { ...s, stage: 'scoreboard', scoreCheck: false } };
+      return { ok: true, state: startRound({ ...s, scoreCheck: false }, nextJudge(s), s.round + 1, ctx) };
+    }
+    if (s.stage === 'scoreboard') return { ok: true, state: startRound(s, nextJudge(s), s.round + 1, ctx) };
     return { ok: false, code: 'wrongPhase' };
   },
 
   handleAction(s, playerId, action, ctx) {
+    const open = scoreCheckAction(action);
+    if (open !== null) {
+      // Score Check: this round's judge, on the completed result only; view-only (no phase change)
+      if (s.stage !== 'result') return { ok: false, code: 'wrongPhase' };
+      if (playerId !== s.judge) return { ok: false, code: 'notYourTurn' };
+      return { ok: true, state: { ...s, scoreCheck: open } };
+    }
     const a = (action ?? {}) as { type?: string; drawId?: unknown; index?: unknown; playId?: unknown };
     if (a.type === 'swap') return swapHand(s, playerId, ctx, WHITE_TYPES, ['choosing', 'writing', 'playing'].includes(s.stage));
     if (s.stage === 'choosing') {
@@ -459,7 +485,7 @@ export const cahGame: GameModule<CahState> = {
     if (isJudge) {
       // key role passes to the next player in join order (design.md Topic 1)
       const judge = nextJudge({ ...next, roundWinner: null, judge: playerId, players: next.players.filter((p) => p !== playerId) });
-      if (s.stage === 'result') return { ...next, judge }; // the round is complete: the new judge taps Next
+      if (s.stage === 'result' || s.stage === 'scoreboard') return { ...next, judge, scoreCheck: false }; // the round is complete: the new judge taps Next
       if (s.stage === 'intro') return { ...next, judge, starter: next.players.includes(s.starter) ? s.starter : judge };
       // Owner-review default: an unfinished round loses its judge → the round is thrown away and the
       // new judge gets fresh black-card options (played cards were already shown; hands refill).
@@ -474,7 +500,7 @@ export const cahGame: GameModule<CahState> = {
     // ⚙️ Skip round (approved rule): the UNFINISHED round is thrown away — nobody scores — and the SAME
     // judge gets fresh black-card options. Cards already played are discarded and hands refill.
     // A completed round (result) is never replayed: Skip starts the next round with the next judge.
-    if (s.stage === 'result') return startRound(s, nextJudge(s), s.round + 1, ctx);
+    if (s.stage === 'result' || s.stage === 'scoreboard') return startRound({ ...s, scoreCheck: false }, nextJudge(s), s.round + 1, ctx);
     // (cards already played were removed from the hands and shown — they are never dealt again)
     const refilled = s.stage === 'reading' ? refill(s, nonJudges(s), ctx) : s;
     return drawOptions({ ...freshRound(refilled), skips: s.skips + 1, round: Math.max(1, s.round) }, ctx);
@@ -504,13 +530,15 @@ export const cahGame: GameModule<CahState> = {
       plays:
         s.stage === 'reading'
           ? s.plays.map((p, i) => (s.flipped.includes(i) ? { flipped: true, parts: p.parts.map((x) => ({ text: x.text, dir: x.dir })) } : { flipped: false }))
-          : s.stage === 'result'
+          : s.stage === 'result' || s.stage === 'scoreboard'
             ? s.plays.map((p, i) => ({ flipped: true, parts: p.parts.map((x) => ({ text: x.text, dir: x.dir })), author: p.author, winner: i === s.winnerIdx }))
             : [],
       focus: s.stage === 'reading' || s.stage === 'result' ? s.focus : null,
-      roundWinner: s.stage === 'result' ? s.roundWinner : null,
-      nextJudge: s.stage === 'result' ? nextJudge(s) : null,
-      scores: s.stage === 'result' ? scores : null,
+      scoreCheck: (s.scoreCheck && s.stage === 'result') || s.stage === 'scoreboard' ? standings(s.players, scores) : null,
+      scoreEvery: s.scoreEvery ?? '4',
+      roundWinner: s.stage === 'result' || s.stage === 'scoreboard' ? s.roundWinner : null,
+      nextJudge: s.stage === 'result' || s.stage === 'scoreboard' ? nextJudge(s) : null,
+      scores: s.stage === 'result' || s.stage === 'scoreboard' ? scores : null,
       finalScores: scores,
       // public once won: the black cards each player won, filled with their answers (winner screens)
       wins: s.wins,
@@ -548,16 +576,18 @@ export const cahGame: GameModule<CahState> = {
       plays:
         s.stage === 'reading' && isJudge
           ? s.plays.map((p, i) => (s.flipped.includes(i) ? { id: playIdOf(p, i), flipped: true, parts: p.parts.map((x) => ({ text: x.text, dir: x.dir, translationAr: x.translationAr })) } : { id: playIdOf(p, i), flipped: false }))
-          : s.stage === 'result'
+          : s.stage === 'result' || s.stage === 'scoreboard'
             ? s.plays.map((p, i) => ({ flipped: true, parts: p.parts.map((x) => ({ text: x.text, dir: x.dir })), author: p.author, winner: i === s.winnerIdx }))
             : [],
       flippedCount: s.stage === 'reading' ? s.flipped.length : 0,
       playCount: s.stage === 'reading' ? s.plays.length : 0,
       focus: isJudge && s.stage === 'reading' ? s.focus : null,
       myPlay: myPlay ? myPlay.parts.map((x) => ({ text: x.text, dir: x.dir })) : null,
-      roundWinner: s.stage === 'result' ? s.roundWinner : null,
-      nextJudge: s.stage === 'result' ? nextJudge(s) : null,
+      roundWinner: s.stage === 'result' || s.stage === 'scoreboard' ? s.roundWinner : null,
+      nextJudge: s.stage === 'result' || s.stage === 'scoreboard' ? nextJudge(s) : null,
       myWins: s.wins[me] ?? [],
+      canScoreCheck: s.stage === 'result' && isJudge,
+      scoreCheckOpen: !!s.scoreCheck && s.stage === 'result',
       exhausted: s.exhausted,
     };
   },

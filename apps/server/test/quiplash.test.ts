@@ -25,11 +25,11 @@ describe('Quiplash scoring (provisional numbers matching the approved mockups)',
 });
 
 describe('Quiplash prompt assignment', () => {
-  it('balanced, two different authors per prompt, no duplicate pairs when avoidable — 3…9 players', () => {
-    for (let n = 3; n <= 9; n += 1) {
+  it('exactly two prompts per player, two different authors per prompt, no repeated pair — 4…9 players → n matchups', () => {
+    for (let n = 4; n <= 9; n += 1) {
       const players = Array.from({ length: n }, (_, i) => `p${i}`);
       for (let seed = 1; seed <= 20; seed += 1) {
-        const pairs = assignPairs(players, 2, seededRng(seed));
+        const pairs = assignPairs(players, seededRng(seed));
         expect(pairs).toHaveLength(n);
         const per: Record<string, number> = {};
         for (const [a, b] of pairs) {
@@ -42,12 +42,14 @@ describe('Quiplash prompt assignment', () => {
       }
     }
   });
-  it('odd total (1 prompt each, odd roster) → one player gets one extra; nobody gets none', () => {
-    const pairs = assignPairs(['a', 'b', 'c'], 1, seededRng(3));
-    expect(pairs).toHaveLength(2);
-    const per: Record<string, number> = {};
-    for (const [x, y] of pairs) for (const p of [x, y]) per[p] = (per[p] ?? 0) + 1;
-    expect(Object.keys(per).sort()).toEqual(['a', 'b', 'c']);
+  it('never an extra prompt: odd rosters too (5, 7, 9) → exactly 2 each; fewer than 3 players → no pairs', () => {
+    for (const n of [5, 7, 9]) {
+      const pairs = assignPairs(Array.from({ length: n }, (_, i) => `p${i}`), seededRng(n));
+      const per: Record<string, number> = {};
+      for (const [x, y] of pairs) for (const p of [x, y]) per[p] = (per[p] ?? 0) + 1;
+      expect(Object.values(per).every((c) => c === 2)).toBe(true);
+    }
+    expect(assignPairs(['a', 'b'], seededRng(1))).toEqual([]);
   });
 });
 
@@ -269,8 +271,8 @@ describe('Quiplash module in the shared engine', () => {
   });
 
   it('owner-only Seen: the admin is never assigned a prompt they have seen; others still are; prompts marked Seen for authors', () => {
-    const P = ['p1', 'p2', 'p3'];
-    const seenByAdmin = Array.from({ length: 54 }, (_, i) => `c${i}`); // admin p1 has seen c0..c53 (6 unseen left)
+    const P = ['p1', 'p2', 'p3', 'p4'];
+    const seenByAdmin = Array.from({ length: 55 }, (_, i) => `c${i}`); // admin p1 has seen c0..c54 (5 unseen left; needs 2 × 2 rounds + final + tiebreak = 6)
     const h = mk(P, snap(P, 60, { p1: seenByAdmin }));
     const live = h.run(h.live, pl('p2'), { type: 'next' });
     for (const m of live.state.matchups) {
@@ -278,15 +280,17 @@ describe('Quiplash module in the shared engine', () => {
       if (m.authors.includes('p1')) expect(seenByAdmin).not.toContain(cardId);
     }
     expect(live.state.deck!.seenAdded.length).toBe(live.state.matchups.length);
-    expect(quiplashGame.checkSetup!({ now, rng: seededRng(1), settings: { rounds: 2, perPlayer: 2 }, players: P, joinOrder: P, starter: null, adminPlayers: ['p1'], content: snap(P, 60, { p1: seenByAdmin }) })).toBe('contentExhausted');
-    expect(quiplashGame.checkSetup!({ now, rng: seededRng(1), settings: { rounds: 2, perPlayer: 2 }, players: P, joinOrder: P, starter: null, adminPlayers: ['p1'], content: snap(P, 60) })).toBeNull();
+    expect(quiplashGame.checkSetup!({ now, rng: seededRng(1), settings: { rounds: 2 }, players: P, joinOrder: P, starter: null, adminPlayers: ['p1'], content: snap(P, 60, { p1: seenByAdmin }) })).toBe('contentExhausted');
+    expect(quiplashGame.checkSetup!({ now, rng: seededRng(1), settings: { rounds: 2 }, players: P, joinOrder: P, starter: null, adminPlayers: ['p1'], content: snap(P, 60) })).toBeNull();
+    // minimum 4 players (owner 2026-12-13)
+    expect(quiplashGame.checkSetup!({ now, rng: seededRng(1), settings: { rounds: 2 }, players: ['p1', 'p2', 'p3'], joinOrder: ['p1', 'p2', 'p3'], starter: null, content: snap(P, 60) })).toBe('notAllowed');
     void live;
   });
 
   it('nine players + exhaustion: too few prompts → contentExhausted at setup; an empty pool mid-game pauses', () => {
     const P = Array.from({ length: 9 }, (_, i) => `p${i}`);
-    expect(quiplashGame.checkSetup!({ now, rng: seededRng(1), settings: { rounds: 2, perPlayer: 2 }, players: P, joinOrder: P, starter: null, content: snap(P, 18) })).toBe('contentExhausted');
-    expect(quiplashGame.checkSetup!({ now, rng: seededRng(1), settings: { rounds: 2, perPlayer: 2 }, players: P, joinOrder: P, starter: null, content: snap(P, 19) })).toBeNull();
+    expect(quiplashGame.checkSetup!({ now, rng: seededRng(1), settings: { rounds: 2 }, players: P, joinOrder: P, starter: null, content: snap(P, 18) })).toBe('contentExhausted');
+    expect(quiplashGame.checkSetup!({ now, rng: seededRng(1), settings: { rounds: 2 }, players: P, joinOrder: P, starter: null, content: snap(P, 19) })).toBeNull();
     const h = mk(P, snap(P, 5));
     const live = h.run(h.live, pl('p0'), { type: 'next' });
     expect(live.state.exhausted).toBe(true);

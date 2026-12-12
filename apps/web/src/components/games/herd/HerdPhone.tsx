@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Countdown } from '@/components/game/Countdown';
 import { PauseBanner, useOnce, type Emit } from '@/components/game/PhoneGame';
-import { TimerChip } from '@/components/game/Timer';
+import { TimerChip, canAddTime } from '@/components/game/Timer';
 import { TimerSetting } from '@/components/game/TimerSetting';
 import type { GameScreenView, PlayerEngine } from '@/components/game/types';
 import { Avatar } from '@/components/shell/Avatar';
@@ -37,7 +37,7 @@ export function HerdPhone({ view, receivedAt, emit }: { view: GameScreenView<Pla
   else if (g.stage === 'intro') body = <Intro g={g} players={players} canNext={engine.canNext} onBegin={() => send(GAME_EVENTS.next)} seq={view.seq} />;
   else if (g.stage === 'choosing') body = g.isReader ? <ReaderPick g={g} seq={view.seq} send={send} /> : <Waiting title={`${nameOf(players, g.reader)} is choosing a question…`} sub="Look at the screen" />;
   else if (g.stage === 'writing') body = g.isReader ? <ReaderWrite engine={engine} seq={view.seq} send={send} paused={paused} players={players} /> : <Waiting title={`${nameOf(players, g.reader)} is writing a question…`} sub="Get ready to answer" />;
-  else if (g.stage === 'answering') body = <Answer g={g} engine={engine} seq={view.seq} send={send} paused={paused} timerCanAdd={view.timer.kind !== 'none' && 'canAddTime' in view.timer && !!view.timer.canAddTime} players={players} />;
+  else if (g.stage === 'answering') body = <Answer g={g} engine={engine} seq={view.seq} send={send} paused={paused} timerCanAdd={canAddTime(view.timer)} players={players} />;
   else if (g.stage === 'merging') body = g.isController && g.merge ? <MergeControls g={g} players={players} seq={view.seq} send={send} /> : <Waiting title="Same answer?" sub={`The group decides out loud · ${nameOf(players, g.controller)} taps on their phone`} />;
   else if (g.stage === 'reveal') body = <Result g={g} score={view.you?.score ?? 0} canNext={engine.canNext} seq={view.seq} onNext={() => send(GAME_EVENTS.next)} />;
   else body = <Board g={g} players={players} score={view.you?.score ?? 0} canNext={engine.canNext} seq={view.seq} onNext={() => send(GAME_EVENTS.next)} />;

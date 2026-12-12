@@ -209,14 +209,14 @@ function play(o: Opts) {
 }
 
 describe('Quiplash scoring chain — server is the single source of truth', () => {
-  for (const n of [3, 4, 9])
+  for (const n of [4, 6, 9])
     for (let seed = 1; seed <= 12; seed++)
       it(`${n} players · seed ${seed} · random votes with missing votes${seed % 3 === 0 ? ' · restarts' : ''}${seed % 4 === 0 ? ' · bonus off' : ''}`, () => {
         play({ n, seed, abstain: 0.2, bonus: seed % 4 !== 0, restartEvery: seed % 3 === 0 ? 3 : undefined });
       });
 
   it('identical answers by different players keep their own authors and points', () => {
-    for (const n of [3, 4, 9]) play({ n, seed: 40 + n, same: true });
+    for (const n of [4, 6, 9]) play({ n, seed: 40 + n, same: true });
   });
   it('unanimous votes → QUIPLASH! bonus (round 2 doubled); bonus off → plain 1000 × round', () => {
     const on = play({ n: 4, seed: 51, pattern: 'unanimous' });
@@ -243,6 +243,6 @@ describe('Quiplash scoring chain — server is the single source of truth', () =
     play({ n: 9, seed: 62, authorLeavesInWriting: true, voterLeavesAt: 3, restartEvery: 4 });
   });
   it('restart after every couple of actions never changes or duplicates a score', () => {
-    for (const n of [3, 4, 9]) play({ n, seed: 70 + n, restartEvery: 2, abstain: 0.3 });
+    for (const n of [4, 6, 9]) play({ n, seed: 70 + n, restartEvery: 2, abstain: 0.3 });
   });
 });

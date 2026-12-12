@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildViews, createLiveGame, dispatch, seededRng, type Actor, type EngineCommand, type LiveGame } from '../src/modules/engine';
+import { buildViews, createLiveGame, dispatch, restoreAfterCrash, seededRng, type Actor, type EngineCommand, type LiveGame } from '../src/modules/engine';
 import { herdGame, mergeController, type HerdState } from '../src/modules/games/herd/herd';
 import { groupAnswers, herdWinner, normalizeAnswer, scoreRound } from '../src/modules/games/herd/herd-rules';
 import { EMPTY_RESTRICTIONS, type ContentSnapshot, type SnapshotCard } from '../src/modules/selection/types';
@@ -79,7 +79,7 @@ describe('Herd module in the shared engine', () => {
   /** Next → the phase changes immediately (owner 2026-12-09: no 3…2…1 for manual Next). */
   const next = (live: LiveGame<HerdState>, who: string) => run(live, pl(who), { type: 'next' });
   const start = (settings: Record<string, unknown> = {}, admin: string[] = ['p3']) =>
-    createLiveGame(herdGame, { players: P, joinOrder: P, starter: 'p1', settings: { scoring: 'classic', target: 3, answerSeconds: 30, writeSeconds: 60, options: 4, pinkCow: true, showExample: true, ...settings }, adminPlayers: admin }, deps());
+    createLiveGame(herdGame, { players: P, joinOrder: P, starter: 'p1', settings: { scoring: 'classic', target: 3, answerSeconds: 30, writeSeconds: 60, options: 4, pinkCow: true, showExample: true, scoreboardEvery: '1', ...settings }, adminPlayers: admin }, deps());
   const toAnswering = (live: LiveGame<HerdState>) => {
     if (live.state.stage === 'intro') live = next(live, live.state.starter);
     const drawId = live.state.offers[0]!;
@@ -311,5 +311,106 @@ describe('Herd module in the shared engine', () => {
     const restored = JSON.parse(JSON.stringify(live)) as LiveGame<HerdState>;
     expect(restored.state.moments).toEqual(live.state.moments);
     expect(restored.scores).toEqual(live.scores);
+  });
+
+  // ── Score Check + periodic scoreboards (owner 2026-12-13) ──────────────────────────────────────────────────
+  /** One full round to the reveal; `herd` answers give p1 + p2 the herd (+1 each), otherwise nobody scores. */
+  const toReveal = (live: LiveGame<HerdState>, herd = false) => {
+    live = toAnswering(live);
+    live = answerAll(live, herd ? { p1: 'Pizza', p2: 'Pizza', p3: 'Soup', p4: 'Bread' } : { p1: 'A1', p2: 'B2', p3: 'C3', p4: 'D4' });
+    return run(live, pl(mergeController(live.state)!), { type: 'gameAction', action: { type: 'done', rev: live.state.mergeRev } });
+  };
+  const phaseId = (live: LiveGame<HerdState>) => herdGame.phase(live.state).id;
+
+  it('default (every 4): ONE Next per ordinary round goes straight to the next round; the 4th shows timed standings', () => {
+    let live = start({ scoreboardEvery: '4', target: 20 });
+    for (let r = 1; r <= 4; r += 1) {
+      live = toReveal(live);
+      const reader = live.state.reader;
+      live = next(live, reader);
+      if (r < 4) {
+        expect(live.state.stage).toBe('choosing'); // no scoreboard step in between
+        expect(live.state.round).toBe(r + 1);
+      } else {
+        expect(live.state.stage).toBe('scoreboard'); // periodic standings
+        expect(dispatch(herdGame, live, pl('p4'), { type: 'next' }, deps()).ok).toBe(reader === 'p4'); // only the reader may continue early
+        live = tick(live, 10_100); // …or they advance by themselves
+        expect(live.state.stage).toBe('choosing');
+        expect(live.state.round).toBe(5);
+      }
+    }
+  });
+
+  it('Score Check: reader only, completed result only; view-only (same phase, no points, no round, no schedule change)', () => {
+    let live = start({ scoreboardEvery: '4', target: 20 });
+    live = toReveal(live, true);
+    const id = phaseId(live);
+    const reader = live.state.reader;
+    expect(dispatch(herdGame, live, pl('p2'), { type: 'gameAction', action: { type: 'scoreCheck', open: true } }, deps())).toMatchObject({ ok: false, code: 'notYourTurn' });
+    live = run(live, pl(reader), { type: 'gameAction', action: { type: 'scoreCheck', open: true } });
+    const v = buildViews(herdGame, live, { now, players: P.map((p) => ({ id: p }) as never) });
+    expect((v.projector.game!.game as { scoreCheck: Record<string, number> }).scoreCheck).toMatchObject({ p1: 1, p2: 1, p3: 0, p4: 0 }); // incl. this round
+    expect((v.players[reader]!.game!.game as { scoreCheckOpen: boolean }).scoreCheckOpen).toBe(true);
+    expect(live.scores).toEqual({ p1: 0, p2: 0, p3: 0, p4: 0 }); // nothing awarded by opening it
+    expect(live.state.stage).toBe('reveal');
+    expect(phaseId(live)).toBe(id);
+    live = run(live, pl(reader), { type: 'gameAction', action: { type: 'scoreCheck', open: false } });
+    expect(live.state.stage).toBe('reveal');
+    live = next(live, reader);
+    expect(live.scores).toMatchObject({ p1: 1, p2: 1 }); // awarded exactly once, on Next round
+    expect(live.state.stage).toBe('choosing');
+    // not available outside a completed result
+    expect(dispatch(herdGame, live, pl(live.state.reader), { type: 'gameAction', action: { type: 'scoreCheck', open: true } }, deps())).toMatchObject({ ok: false, code: 'wrongPhase' });
+  });
+
+  it('intervals: every 2 → after rounds 2 and 4; never → no standings; skipped rounds are not counted', () => {
+    let live = start({ scoreboardEvery: '2', target: 20 });
+    const seen: number[] = [];
+    for (let r = 1; r <= 4; r += 1) {
+      live = toReveal(live);
+      live = next(live, live.state.reader);
+      if (live.state.stage === 'scoreboard') {
+        seen.push(live.state.round);
+        live = tick(live, 10_100);
+      }
+    }
+    expect(seen).toEqual([2, 4]);
+    let never = start({ scoreboardEvery: 'never', target: 20 });
+    for (let r = 1; r <= 5; r += 1) {
+      never = toReveal(never);
+      never = next(never, never.state.reader);
+      expect(never.state.stage).toBe('choosing');
+    }
+    // Skip during the reveal (before scoring) throws the round away and does not count
+    let sk = start({ scoreboardEvery: '1', target: 20 });
+    sk = toReveal(sk, true);
+    sk = run(sk, HOST, { type: 'skipRound' });
+    expect(sk.scores).toEqual({ p1: 0, p2: 0, p3: 0, p4: 0 });
+    expect(sk.state.completed).toEqual([]);
+    sk = toReveal(sk);
+    sk = next(sk, sk.state.reader);
+    expect(sk.state.stage).toBe('scoreboard'); // the first COMPLETED round
+    sk = run(sk, HOST, { type: 'skipRound' }); // Skip on the standings: next round exactly once
+    expect(sk.state.stage).toBe('choosing');
+    expect(sk.state.round).toBe(2); // the skipped round 1 was replayed, then completed; the next is round 2
+  });
+
+  it('restart during the standings resumes paused, then continues once; reaching the target ends the game first', () => {
+    let live = start({ scoreboardEvery: '1', target: 20 });
+    live = toReveal(live, true);
+    live = next(live, live.state.reader);
+    expect(live.state.stage).toBe('scoreboard');
+    const scores = { ...live.scores };
+    live = restoreAfterCrash(JSON.parse(JSON.stringify(live)), herdGame);
+    live = run(live, pl('p1'), { type: 'resume' });
+    live = tick(live, 10_100);
+    expect(live.state.stage).toBe('choosing');
+    expect(live.scores).toEqual(scores);
+    // winner precedence: the round that reaches the target finishes the game — no standings step
+    let win = start({ scoreboardEvery: '1', target: 2 });
+    win = toReveal(win, true);
+    win = run(win, HOST, { type: 'editScore', scoreKey: 'p1', delta: 1 }); // p1 leads; this round takes p1 to the target
+    win = next(win, win.state.reader);
+    expect(win.finished).toBeTruthy();
   });
 });

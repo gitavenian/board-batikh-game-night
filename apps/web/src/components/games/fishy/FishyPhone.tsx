@@ -5,7 +5,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Countdown } from '@/components/game/Countdown';
 import { PauseBanner, useOnce, type Emit } from '@/components/game/PhoneGame';
-import { TimerChip } from '@/components/game/Timer';
+import { TimerChip, canAddTime } from '@/components/game/Timer';
 import { TimerSetting } from '@/components/game/TimerSetting';
 import type { GameScreenView, PlayerEngine } from '@/components/game/types';
 import { Avatar } from '@/components/shell/Avatar';
@@ -49,7 +49,7 @@ export function FishyPhone({ view, receivedAt, emit }: { view: GameScreenView<Pl
   const send: Send = (event, body = {}) => emit(event, { ...body, phaseId: engine.phaseId });
   const paused = view.overlay.kind === 'paused';
   const stickerUrl = (view.game as { stickerUrl?: string | null } | undefined)?.stickerUrl ?? null;
-  const canAdd = view.timer.kind !== 'none' && 'canAddTime' in view.timer && !!view.timer.canAddTime;
+  const canAdd = canAddTime(view.timer);
   const leadName = nameOf(players, g.guessers[0]);
   const score = view.you?.score ?? 0;
   const hasAr = !!(g.question?.textAr || g.answerAr);

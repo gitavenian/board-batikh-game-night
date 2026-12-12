@@ -4,6 +4,7 @@ import { nextInJoinOrder, secondsToTimer, shuffle } from '../../engine';
 import { fillTemplate, parseTemplate } from '../../content/templates';
 import { countDrawable, drawCards, newDeckState, pickDraw, releaseDraw } from '../../selection/deck';
 import type { ContentSnapshot, DeckState } from '../../selection/types';
+import { checkpointDue, scoreboardSettings, scoreCheckAction, standings } from '../shared/score-check';
 import { groupAnswers, herdWinner, scoreRound, type AnswerEntry, type AnswerGroup, type RoundResult, type ScoringMode } from './herd-rules';
 
 /**
@@ -73,6 +74,11 @@ export interface HerdState {
   moments: Record<string, HerdMoment[]>;
   /** Round numbers that completed (points applied). Optional for states saved before 2026-12-09. */
   completed?: number[];
+  /** Periodic scoreboard: '1'…'5' completed rounds or 'never' (owner 2026-12-13). Optional for older saves. */
+  scoreEvery?: string;
+  scoreMs?: number;
+  /** Score Check overlay open (view-only; never a phase). */
+  scoreCheck?: boolean;
   exhausted: boolean;
 }
 
@@ -84,6 +90,8 @@ export const HERD_SETTINGS = {
   options: { kind: 'int', default: 4, min: 2, max: 6 },
   pinkCow: { kind: 'bool', default: true },
   showExample: { kind: 'bool', default: true },
+  // Score Check + periodic scoreboard (owner 2026-12-13): working default every 4 completed rounds
+  ...scoreboardSettings('4', false),
 } as const;
 
 const MAX_ANSWER = 60;
@@ -126,6 +134,12 @@ function drawOptions(s: HerdState, ctx: GameContext): HerdState {
   const r = drawCards(ctx.content, deck, { cardTypes: ['question'], count: s.optionCount, turnPlayer: s.reader }, ctx.rng);
   if (!r.ok) return { ...s, stage: 'choosing', deck: r.state, offers: [], exhausted: true };
   return { ...s, stage: 'choosing', deck: r.state, offers: r.draws.map((d) => d.drawId), exhausted: false };
+}
+
+/** The next round with the next reader (rotation advances exactly once per completed round). */
+function nextRound(s: HerdState, ctx: GameContext): HerdState {
+  const reader = nextReader(s, ctx.joinOrder);
+  return drawOptions({ ...freshRound(s), reader, round: s.round + 1, skips: 0, scoreCheck: false }, ctx);
 }
 
 function freshRound(s: HerdState): HerdState {
@@ -217,6 +231,9 @@ export const herdGame: GameModule<HerdState> = {
       moments: {},
       completed: [],
       exhausted: false,
+      scoreEvery: String(ctx.settings.scoreboardEvery ?? '4'),
+      scoreMs: Number(ctx.settings.scoreboardSeconds ?? 10) * 1000,
+      scoreCheck: false,
     };
   },
 
@@ -239,6 +256,9 @@ export const herdGame: GameModule<HerdState> = {
         return { id, submitters: [...s.players], timer: s.answerTimer, addTimeAllowed: true, anonymous: false, nextBy: null, roleHolder: s.reader };
       case 'merging':
         return { id, submitters: [], timer: null, addTimeAllowed: false, anonymous: false, nextBy: null, roleHolder: mergeController(s) };
+      case 'scoreboard':
+        // periodic standings: advance by themselves; the reader may tap Continue sooner (optional)
+        return { id, submitters: [], timer: s.scoreMs ?? 10_000, addTimeAllowed: false, anonymous: false, nextBy: s.reader, roleHolder: s.reader };
       default:
         return { id, submitters: [], timer: null, addTimeAllowed: false, anonymous: false, nextBy: s.reader, roleHolder: s.reader };
     }
@@ -257,6 +277,7 @@ export const herdGame: GameModule<HerdState> = {
   },
 
   onPhaseEnd(s, input, ctx) {
+    if (s.stage === 'scoreboard') return { ok: true, state: nextRound(s, ctx) }; // the periodic standings ran their time
     if (s.stage === 'writing') {
       const entry = input.entries.find((e) => e.playerId === s.reader);
       const text = (entry?.payload as { question?: string } | undefined)?.question?.trim();
@@ -278,16 +299,25 @@ export const herdGame: GameModule<HerdState> = {
       // The round COMPLETES here: scores, the pink cow and the winning moments are applied together,
       // exactly once per round (the stage guard + the round id make a repeated Next a no-op);
       // reaching the target ends the game (checkWinner).
-      return { ok: true, state: { ...s, stage: 'scoreboard', cow: s.result.cowTo ?? s.cow, moments: recordMoments(s), completed: [...new Set([...(s.completed ?? []), s.round])] }, awards: s.result.awards };
+      // Next round (owner 2026-12-13): ONE tap — straight into the next round, or first the periodic standings
+      // when a checkpoint is due (they advance by themselves).
+      const completed = [...new Set([...(s.completed ?? []), s.round])];
+      const done: HerdState = { ...s, cow: s.result.cowTo ?? s.cow, moments: recordMoments(s), completed, scoreCheck: false };
+      if (checkpointDue(s.scoreEvery ?? '4', completed.length)) return { ok: true, state: { ...done, stage: 'scoreboard' }, awards: s.result.awards };
+      return { ok: true, state: nextRound(done, ctx), awards: s.result.awards };
     }
-    if (s.stage === 'scoreboard') {
-      const reader = nextReader(s, ctx.joinOrder);
-      return { ok: true, state: drawOptions({ ...freshRound(s), reader, round: s.round + 1, skips: 0 }, ctx) };
-    }
+    if (s.stage === 'scoreboard') return { ok: true, state: nextRound(s, ctx) };
     return { ok: false, code: 'wrongPhase' };
   },
 
   handleAction(s, playerId, action, ctx) {
+    const open = scoreCheckAction(action);
+    if (open !== null) {
+      // Score Check: the current reader, on a completed result only; view-only (no phase change)
+      if (s.stage !== 'reveal' || !s.result) return { ok: false, code: 'wrongPhase' };
+      if (playerId !== s.reader) return { ok: false, code: 'notYourTurn' };
+      return { ok: true, state: { ...s, scoreCheck: open } };
+    }
     const a = (action ?? {}) as { type?: string; drawId?: unknown; groups?: unknown; group?: unknown; rev?: unknown };
     if (s.stage === 'choosing') {
       if (playerId !== s.reader) return { ok: false, code: 'notYourTurn' };
@@ -357,11 +387,8 @@ export const herdGame: GameModule<HerdState> = {
     // is already COMPLETE (points and moments applied), so there is nothing to throw away — re-running
     // it with the same reader repeated a finished round. On the scoreboard Skip now starts the next
     // round with the next reader (the normal rotation, exactly once).
-    if (s.stage === 'scoreboard') {
-      const reader = nextReader(s, ctx.joinOrder);
-      return drawOptions({ ...freshRound(s), reader, round: s.round + 1, skips: 0 }, ctx);
-    }
-    return drawOptions({ ...freshRound(s), skips: s.skips + 1, round: Math.max(1, s.round) }, ctx);
+    if (s.stage === 'scoreboard') return nextRound(s, ctx);
+    return drawOptions({ ...freshRound(s), skips: s.skips + 1, round: Math.max(1, s.round), scoreCheck: false }, ctx);
   },
 
   contentExhausted: (s) => s.exhausted,
@@ -394,6 +421,9 @@ export const herdGame: GameModule<HerdState> = {
       scores: showScores ? scores : null,
       nextReader: s.stage === 'scoreboard' || s.stage === 'reveal' ? nextReader(s, s.joinOrder) : null,
       finalScores: scores,
+      // Score Check overlay: standings incl. this round's points (Herd applies them on Next round)
+      scoreCheck: s.scoreCheck && s.stage === 'reveal' && s.result ? standings(s.players, scores, s.result.awards) : null,
+      scoreEvery: s.scoreEvery ?? '4',
       // public once revealed: every player's winning rounds (question + their answer) for the winner screen
       moments: s.moments,
     };
@@ -409,6 +439,8 @@ export const herdGame: GameModule<HerdState> = {
       reader: s.reader,
       isReader,
       isStarter: s.starter === me,
+      canScoreCheck: s.stage === 'reveal' && !!s.result && isReader,
+      scoreCheckOpen: !!s.scoreCheck && s.stage === 'reveal',
       controller: mergeController(s),
       isController: mergeController(s) === me,
       players: s.players,

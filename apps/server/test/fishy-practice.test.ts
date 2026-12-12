@@ -20,7 +20,7 @@ describe('Sounds Fishy practice mode (Test Nights only)', () => {
   const ga = (live: LiveGame<FishyState>, p: string, action: unknown) => run(live, pl(p), { type: 'gameAction', action });
   const lead = (live: LiveGame<FishyState>) => live.state.guessers[0]!;
   const start = (isTest: boolean, settings: Record<string, unknown> = { practice: true }) =>
-    createLiveGame(fishyGame, { players: P, joinOrder: P, starter: 'p1', settings: { thinkSeconds: 15, writeSeconds: 30, options: 2, showExample: true, ...settings }, isTest }, deps());
+    createLiveGame(fishyGame, { players: P, joinOrder: P, starter: 'p1', settings: { thinkSeconds: 15, writeSeconds: 30, options: 2, showExample: true, scoreboardEvery: '1', ...settings }, isTest }, deps());
   const views = (live: LiveGame<FishyState>) => buildViews(fishyGame, live, { now, players: live.players.map((id) => ({ id }) as never) });
   const g = (live: LiveGame<FishyState>, p: string) => views(live).players[p]!.game!.game as Record<string, unknown>;
   const kipperOf = (s: FishyState) => Object.keys(s.roles).find((p) => s.roles[p] === 'kipper')!;
@@ -33,7 +33,7 @@ describe('Sounds Fishy practice mode (Test Nights only)', () => {
     live = ga(live, lead(live), { type: 'startRemoving' });
     live = ga(live, lead(live), { type: 'stop' });
     live = run(live, pl(lead(live)), { type: 'next' });
-    return run(live, pl(lead(live)), { type: 'next' });
+    return live.state.stage === 'scoreboard' ? run(live, pl(lead(live)), { type: 'next' }) : live;
   };
 
   it('is a Test-Night-only setting (default off; the normal option count stays 2)', () => {
@@ -134,7 +134,7 @@ describe('Sounds Fishy practice mode (Test Nights only)', () => {
         for (const p of P) live = run(live, { kind: 'host' }, { type: 'editScore', scoreKey: p, delta: -(live.scores[p] ?? 0) + (p === 'p1' || p === 'p2' ? 9 : 0) });
       }
       live = run(live, pl(lead(live)), { type: 'next' });
-      live = run(live, pl(lead(live)), { type: 'next' });
+      if (live.state.stage === 'scoreboard') live = run(live, pl(lead(live)), { type: 'next' });
     }
     expect(live.state.tiebreak).toBe(true);
     expect(live.state.guessers.sort()).toEqual(['p1', 'p2']);

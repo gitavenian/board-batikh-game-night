@@ -6,6 +6,7 @@ import { acceptCombination, countDrawable, drawCards, newDeckState, pickDraw, re
 import type { DisplayPart } from '../../selection/names';
 import type { DeckState } from '../../selection/types';
 import { cahWinner, detect } from '../cah/cah-rules';
+import { checkpointDue, scoreboardSettings, scoreCheckAction, standings } from '../shared/score-check';
 import { playIdOf, resolvePlay, withPlayIds } from '../judge/plays';
 import {
   canPlay,
@@ -79,6 +80,10 @@ export interface MemeWin {
 
 export interface MemeState extends HandState {
   stage: MemeStage;
+  /** Periodic scoreboard ('1'…'5' completed rounds | 'never') + its time; Score Check overlay (owner 2026-12-13). */
+  scoreEvery?: string;
+  scoreMs?: number;
+  scoreCheck?: boolean;
   round: number;
   skips: number;
   starter: string;
@@ -119,6 +124,8 @@ export const MEME_SETTINGS = {
   writeMode: { kind: 'enum', default: 'slot', options: ['slot', 'blanks'] },
   blankCards: { kind: 'int', default: 5, min: 1, max: 20 },
   showExample: { kind: 'bool', default: true },
+  // Score Check + periodic scoreboard (owner 2026-12-13): working default every 4 completed rounds
+  ...scoreboardSettings('4', false),
 } as const;
 
 const CAPTION_TYPES = ['caption'];
@@ -231,6 +238,9 @@ export const memeGame: GameModule<MemeState> = {
       swaps: Number(ctx.settings.swaps ?? 2),
       writeMode,
       showExample: ctx.settings.showExample !== false,
+      scoreEvery: String(ctx.settings.scoreboardEvery ?? '4'),
+      scoreMs: Number(ctx.settings.scoreboardSeconds ?? 10) * 1000,
+      scoreCheck: false,
       deck: ctx.content ? newDeckState() : null,
       offers: [],
       photo: null,
@@ -277,9 +287,11 @@ export const memeGame: GameModule<MemeState> = {
       case 'reading':
         return { id, submitters: [], timer: null, addTimeAllowed: false, anonymous: false, nextBy: null, roleHolder: s.judge };
       case 'result':
-      case 'scoreboard':
         // decisions.md §11 (changed 2026-12-05) + design.md Topic 5: THIS round's judge taps Next.
         return { id, submitters: [], timer: null, addTimeAllowed: false, anonymous: false, nextBy: s.judge, roleHolder: s.judge };
+      case 'scoreboard':
+        // periodic standings (owner 2026-12-13): advance by themselves; the judge may Continue sooner
+        return { id, submitters: [], timer: s.scoreMs ?? 10_000, addTimeAllowed: false, anonymous: false, nextBy: s.judge, roleHolder: s.judge };
     }
   },
 
@@ -295,6 +307,7 @@ export const memeGame: GameModule<MemeState> = {
   },
 
   onPhaseEnd(s, input, ctx) {
+    if (s.stage === 'scoreboard') return { ok: true, state: startRound(s, nextJudge(s), s.round + 1, ctx) };
     if (s.stage === 'uploading') {
       // Inherited timeout rule (owner-review default, like CAH's "highlighted draft is played"): an upload
       // already previewed is used; nothing uploaded → back to the photo options.
@@ -333,12 +346,23 @@ export const memeGame: GameModule<MemeState> = {
 
   onNext(s, ctx) {
     if (s.stage === 'intro') return { ok: true, state: startRound(s, s.judge, 1, ctx) };
-    if (s.stage === 'result') return { ok: true, state: { ...s, stage: 'scoreboard' } };
+    // Next round (owner 2026-12-13): ONE tap — the next round, or first the periodic standings when due
+    if (s.stage === 'result') {
+      if (checkpointDue(s.scoreEvery ?? '4', s.completed.length)) return { ok: true, state: { ...s, stage: 'scoreboard', scoreCheck: false } };
+      return { ok: true, state: startRound({ ...s, scoreCheck: false }, nextJudge(s), s.round + 1, ctx) };
+    }
     if (s.stage === 'scoreboard') return { ok: true, state: startRound(s, nextJudge(s), s.round + 1, ctx) };
     return { ok: false, code: 'wrongPhase' };
   },
 
   handleAction(s, playerId, action, ctx) {
+    const open = scoreCheckAction(action);
+    if (open !== null) {
+      // Score Check: this round's judge, on the completed result only; view-only (no phase change)
+      if (s.stage !== 'result') return { ok: false, code: 'wrongPhase' };
+      if (playerId !== s.judge) return { ok: false, code: 'notYourTurn' };
+      return { ok: true, state: { ...s, scoreCheck: open } };
+    }
     const a = (action ?? {}) as { type?: string; drawId?: unknown; index?: unknown; playId?: unknown; temp?: unknown };
     if (a.type === 'swap') return swapHand(s, playerId, ctx, CAPTION_TYPES, ['choosing', 'uploading', 'playing'].includes(s.stage));
     // Sent by the SERVER's upload endpoint only (phones' gameActions with a "server:" type are refused by
@@ -427,7 +451,7 @@ export const memeGame: GameModule<MemeState> = {
     if (!next.players.length) return next;
     if (isJudge) {
       const judge = nextJudge({ ...next, roundWinner: null, judge: playerId, players: next.players.filter((p) => p !== playerId) });
-      if (s.stage === 'result' || s.stage === 'scoreboard') return { ...next, judge }; // the round is complete: the new judge taps Next
+      if (s.stage === 'result' || s.stage === 'scoreboard') return { ...next, judge, scoreCheck: false }; // the round is complete: the new judge taps Next
       if (s.stage === 'intro') return { ...next, judge, starter: next.players.includes(s.starter) ? s.starter : judge };
       // an unfinished round loses its judge → thrown away; the new judge gets fresh photo options
       const refilled = refill({ ...next, judge }, next.players.filter((p) => p !== judge), ctx, CAPTION_TYPES);
@@ -441,7 +465,7 @@ export const memeGame: GameModule<MemeState> = {
     // ⚙️ Skip round (approved rule): an UNFINISHED round is thrown away — nobody scores — and the SAME
     // judge gets fresh photo options. A completed round (result / scoreboard) is never replayed: Skip
     // starts the next round with the next judge.
-    if (s.stage === 'result' || s.stage === 'scoreboard') return startRound(s, nextJudge(s), s.round + 1, ctx);
+    if (s.stage === 'result' || s.stage === 'scoreboard') return startRound({ ...s, scoreCheck: false }, nextJudge(s), s.round + 1, ctx);
     return restartRound(s, ctx);
   },
 
@@ -497,6 +521,8 @@ export const memeGame: GameModule<MemeState> = {
       roundWinner: s.stage === 'result' || s.stage === 'scoreboard' ? s.roundWinner : null,
       nextJudge: s.stage === 'result' || s.stage === 'scoreboard' ? nextJudge(s) : null,
       scores: s.stage === 'result' || s.stage === 'scoreboard' ? scores : null,
+      scoreCheck: s.scoreCheck && s.stage === 'result' ? standings(s.players, scores) : null,
+      scoreEvery: s.scoreEvery ?? '4',
       finalScores: scores,
       // public once won: winning captions + their photo (library photo, or the in-memory upload while it exists)
       wins: Object.fromEntries(Object.entries(s.wins).map(([k, list]) => [k, list.map((w) => ({ id: w.id, round: w.round, caption: w.caption, photo: w.photo ? { photoRef: `p:${w.photo}` } : w.temp ? { photoRef: `t:${w.temp}` } : null, uploaded: w.uploaded }))])),
@@ -546,6 +572,8 @@ export const memeGame: GameModule<MemeState> = {
       nextJudge: s.stage === 'result' || s.stage === 'scoreboard' ? nextJudge(s) : null,
       // own winning captions only — phones never receive meme photos (decisions.md §11)
       myWins: (s.wins[me] ?? []).map((w) => ({ id: w.id, round: w.round, caption: w.caption })),
+      canScoreCheck: s.stage === 'result' && isJudge,
+      scoreCheckOpen: !!s.scoreCheck && s.stage === 'result',
       exhausted: s.exhausted,
     };
   },

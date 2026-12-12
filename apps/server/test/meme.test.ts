@@ -32,7 +32,7 @@ describe('What Do You Meme module in the shared engine', () => {
     return run(live, SYS, { type: 'tick' }, c);
   };
   const start = (settings: Record<string, unknown> = {}, c: ContentSnapshot = content, players = P) =>
-    createLiveGame(memeGame, { players, joinOrder: players, starter: 'p1', settings: { target: 2, handSize: 7, pickSeconds: 60, uploadSeconds: 60, options: 4, swapHand: true, swaps: 2, writeMode: 'slot', blankCards: 5, showExample: true, ...settings } }, deps(c));
+    createLiveGame(memeGame, { players, joinOrder: players, starter: 'p1', settings: { target: 2, handSize: 7, pickSeconds: 60, uploadSeconds: 60, options: 4, swapHand: true, swaps: 2, writeMode: 'slot', blankCards: 5, showExample: true, scoreboardEvery: '1', ...settings } }, deps(c));
   const views = (live: LiveGame<MemeState>) => buildViews(memeGame, live, { now, players: live.players.map((id) => ({ id }) as never) });
   const gameOf = (live: LiveGame<MemeState>, p: string) => views(live).players[p]!.game!.game as Record<string, unknown>;
   const toPlaying = (live: LiveGame<MemeState>, c?: ContentSnapshot) => {

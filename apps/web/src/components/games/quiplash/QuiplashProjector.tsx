@@ -10,6 +10,7 @@ import { photoSrc } from '@/lib/photo';
 import type { HerdSetupView } from '../herd/types';
 import { QUIP } from './QuipArt';
 import type { QuipAnswerView, QuipProjectorView } from './types';
+import { Balanced } from '@/components/game/Balanced';
 import s from './quiplash.module.css';
 
 type Engine = { submitted: string[]; editing: string[]; finished: { winners: string[]; cancelled: boolean } | null };
@@ -196,9 +197,9 @@ export function QuiplashProjector({ view, players, engine, timer, receivedAt, st
   const key = `${view.stage}:${view.round}:${view.matchupNo ?? ''}:${engine.finished ? 'end' : ''}`;
   return (
     <div className={s.root}>
-      <div className={s.layer} key={key}>
+      <Balanced className={s.layer} key={key}>
         {body}
-      </div>
+      </Balanced>
     </div>
   );
 }
@@ -489,7 +490,7 @@ export function QuiplashSetupProjector({ setup, players }: { setup: HerdSetupVie
   ];
   return (
     <div className={s.root}>
-      <div className={s.layer}>
+      <Balanced className={s.layer}>
         <div className={s.setupLeft}>
           <Logo size={130} />
           <p style={{ margin: 0, fontSize: 32 }}>{players.length} players · write · vote · laugh</p>
@@ -510,7 +511,7 @@ export function QuiplashSetupProjector({ setup, players }: { setup: HerdSetupVie
             );
           })}
         </div>
-      </div>
+      </Balanced>
     </div>
   );
 }

@@ -10,6 +10,7 @@ import { photoSrc } from '@/lib/photo';
 import type { HerdSetupView } from '../herd/types';
 import { EAY, Icon, IndexCard, Polaroid, Stamp } from './EayArt';
 import type { EayAnswerView, EayProjectorView, StatementView } from './types';
+import { Balanced } from '@/components/game/Balanced';
 import s from './eay.module.css';
 
 type Engine = { submitted: string[]; editing: string[]; finished: { winners: string[]; cancelled: boolean } | null };
@@ -335,9 +336,9 @@ export function EayProjector({ view, players, engine, timer, receivedAt, sticker
 
   return (
     <div className={s.root}>
-      <div className={s.layer} key={`${view.stage}:${view.round}:${view.finale?.setIndex ?? ''}:${view.tiebreak?.teller ?? ''}:${engine.finished ? 'end' : ''}`}>
+      <Balanced className={s.layer} key={`${view.stage}:${view.round}:${view.finale?.setIndex ?? ''}:${view.tiebreak?.teller ?? ''}:${engine.finished ? 'end' : ''}`}>
         {body}
-      </div>
+      </Balanced>
     </div>
   );
 }
@@ -617,7 +618,7 @@ export function EaySetupProjector({ setup, players }: { setup: HerdSetupView; pl
   ];
   return (
     <div className={s.root}>
-      <div className={s.layer}>
+      <Balanced className={s.layer}>
         <div className={s.setupLeft}>
           <div className={s.folder}>
             <span className={s.folderTab}>Case file</span>
@@ -640,7 +641,7 @@ export function EaySetupProjector({ setup, players }: { setup: HerdSetupView; pl
             );
           })}
         </div>
-      </div>
+      </Balanced>
     </div>
   );
 }

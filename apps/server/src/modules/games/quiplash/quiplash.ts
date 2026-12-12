@@ -10,8 +10,10 @@ import { withPlayIds } from '../judge/plays';
  * QUIPLASH (decisions.md §6; design.md Topics 5–7; ux-ui.md "Quiplash"; motion.md; content-quiplash.md).
  *
  * No rotating starter (any phone taps Begin; the night's rotation is not advanced — engine/rotation.ts).
- * Regular rounds (default 2): every player gets `perPlayer` prompts (default 2) and every prompt goes to exactly
- * two different players (assigned on the server). Writing (90 s, +30 s, edits, drafts auto-submitted; nothing
+ * Regular rounds (default 2): every player gets EXACTLY two prompts (owner 2026-12-13: no setting, never an extra
+ * prompt) and every prompt goes to exactly two different players → N players = N matchups per round (a random cycle).
+ * Minimum 4 players (owner 2026-12-13). Safety Quips are reserved per prompt on the server: never the same
+ * automatic answer for two authors of one prompt (shared final / tiebreak prompts included). Writing (90 s, +30 s, edits, drafts auto-submitted; nothing
  * written → a stored Safety Quip) → one matchup at a time: vote (15 s, no +30 s; the two authors don't vote;
  * missing vote = no vote) → reveal (voters, %, authors, points, QUIPLASH!) → next matchup automatically →
  * animated scoreboard → next round. FINAL ROUND: everyone answers the same prompt, everyone gives `finalVotes`
@@ -44,6 +46,8 @@ export interface QuipPrompt {
   textAr: string | null;
   /** Secret: stored Safety Quips (only the author's own one is ever sent, to the author). */
   quips: string[];
+  /** stored Arabic translations of the quips (same order), when available */
+  quipsAr: string[];
 }
 
 export interface QuipAnswer {
@@ -105,7 +109,8 @@ export interface QuiplashState {
   /** 1-based regular round; rounds + 1 = final. */
   round: number;
   rounds: number;
-  perPlayer: number;
+  /** Safety Quip reservations: prompt drawId → player → quip index (server-side; restart-safe) */
+  quipRes: Record<string, Record<string, number>>;
   finalVotes: number;
   bonus: boolean;
   showExample: boolean;
@@ -132,10 +137,9 @@ export interface QuiplashState {
 }
 
 export const QUIPLASH_SETTINGS = {
-  // decisions.md §6: 2 rounds + final · 2 prompts per player · 90 s write · 15 s vote · QUIPLASH! bonus.
+  // decisions.md §6 + owner 2026-12-13: 2 rounds + final · exactly 2 prompts per player (fixed) · 90 s write · 15 s vote · QUIPLASH! bonus.
   // Ranges, final votes, result time and the bonus default are not written → owner-review defaults.
   rounds: { kind: 'int', default: 2, min: 1, max: 3 },
-  perPlayer: { kind: 'int', default: 2, min: 1, max: 3 },
   writeSeconds: { kind: 'seconds', default: 90, min: 30, max: 240, allowNoLimit: true },
   voteSeconds: { kind: 'seconds', default: 15, min: 5, max: 60, allowNoLimit: true },
   finalVotes: { kind: 'int', default: 3, min: 1, max: 5 },
@@ -147,6 +151,9 @@ export const QUIPLASH_SETTINGS = {
 export const QUIP_MAX = 80;
 const PROMPT_TYPES = ['prompt'];
 const QUIPLASH_BONUS = 250;
+/** Owner 2026-12-13: exactly two prompts per player in every regular round; at least four players. */
+export const PROMPTS_PER_PLAYER = 2;
+export const QUIPLASH_MIN_PLAYERS = 4;
 const TB_BIG_VOTES = 2;
 
 // ───────────────────────────────────────────────────────────── scoring (provisional numbers, see header)
@@ -189,36 +196,14 @@ export function topScorers(players: readonly string[], scores: Readonly<Record<s
 // ───────────────────────────────────────────────────────────── assignment
 
 /**
- * Pairs for one regular round: every player appears `perPlayer` times; each pair has two DIFFERENT players;
- * duplicate pairs are avoided whenever possible. An odd total gives one random player one extra prompt
- * (owner-review default). Random, server-side.
+ * Pairs for one regular round (owner 2026-12-13): every player is in EXACTLY two pairs and each pair has two
+ * DIFFERENT players → a random cycle p0-p1, p1-p2, …, p(n-1)-p0: n players → n matchups, no repeated pair when n ≥ 3,
+ * never an extra prompt. Fewer than 3 players → no pairs (the game cannot continue a regular round).
  */
-export function assignPairs(players: readonly string[], perPlayer: number, rng: GameContext['rng']): [string, string][] {
-  if (players.length < 2) return [];
-  const slots: string[] = [];
-  for (const p of players) for (let i = 0; i < perPlayer; i += 1) slots.push(p);
-  if (slots.length % 2) slots.push(players[Math.floor(rng.next() * players.length)]!);
-  for (const allowRepeats of [false, true]) {
-    for (let attempt = 0; attempt < 400; attempt += 1) {
-      const pool = shuffle([...slots], rng);
-      const pairs: [string, string][] = [];
-      const seen = new Set<string>();
-      let ok = true;
-      while (pool.length) {
-        const a = pool.shift()!;
-        const i = pool.findIndex((b) => b !== a && (allowRepeats || !seen.has([a, b].sort().join('|'))));
-        if (i < 0) {
-          ok = false;
-          break;
-        }
-        const b = pool.splice(i, 1)[0]!;
-        seen.add([a, b].sort().join('|'));
-        pairs.push([a, b]);
-      }
-      if (ok) return pairs;
-    }
-  }
-  return [];
+export function assignPairs(players: readonly string[], rng: GameContext['rng']): [string, string][] {
+  if (players.length < 3) return [];
+  const order = shuffle([...players], rng);
+  return order.map((p, i) => [p, order[(i + 1) % order.length]!] as [string, string]);
 }
 
 // ───────────────────────────────────────────────────────────── helpers
@@ -254,14 +239,43 @@ function drawPrompt(deck: DeckState, authors: readonly string[], ctx: GameContex
     language: rec.display.language,
     textAr: rec.display.translationAr?.text ?? null,
     quips: [...(rec.secrets.safetyQuips ?? [])],
+    quipsAr: [...(rec.secrets.safetyQuipsAr ?? [])],
   };
   return { deck: seen, prompt };
 }
 
-/** The Safety Quip for an author (author 0 → quip 1, author 1 → quip 2 — so the two never read the same). */
-function quipFor(prompt: QuipPrompt, authorIndex: number): string {
-  if (!prompt.quips.length) return '…';
-  return prompt.quips[authorIndex % prompt.quips.length]!;
+const normQuip = (q: string) => clean(q).toLowerCase();
+
+/**
+ * Reserves a Safety Quip of `prompt` for `player` (server-side, restart-safe in the state): idempotent (a player keeps
+ * the quip already reserved), never an index or a (normalised) text already reserved by another author of the same
+ * prompt. null → no distinct stored quip left (QL-UI-11: never duplicated).
+ */
+function reserveQuip(s: QuiplashState, prompt: QuipPrompt, player: string): { state: QuiplashState; index: number | null } {
+  const res = s.quipRes[prompt.drawId] ?? {};
+  if (player in res) return { state: s, index: res[player]! };
+  const usedIdx = new Set(Object.values(res));
+  const usedText = new Set([...usedIdx].map((i) => normQuip(prompt.quips[i] ?? '')));
+  const i = prompt.quips.findIndex((q, k) => !usedIdx.has(k) && clean(q).length > 0 && !usedText.has(normQuip(q)));
+  if (i < 0) return { state: s, index: null };
+  return { state: { ...s, quipRes: { ...s.quipRes, [prompt.drawId]: { ...res, [player]: i } } }, index: i };
+}
+
+function reservedQuip(s: QuiplashState, prompt: QuipPrompt, player: string): { text: string; textAr: string | null } | null {
+  const i = s.quipRes[prompt.drawId]?.[player];
+  if (i === undefined) return null;
+  return { text: prompt.quips[i] ?? '', textAr: prompt.quipsAr[i] ?? null };
+}
+
+/** Phone view of MY Safety Quip on a prompt: only my reserved quip (+ its stored Arabic), never another author's. */
+function quipView(s: QuiplashState, prompt: QuipPrompt, me: string): { quip: string | null; quipAr: string | null; quipsLeft: boolean } {
+  const mine = reservedQuip(s, prompt, me);
+  return { quip: mine?.text ?? null, quipAr: mine?.textAr ?? null, quipsLeft: !!mine || quipsLeft(s, prompt) };
+}
+
+/** Are there distinct stored quips left for another author of this prompt? */
+function quipsLeft(s: QuiplashState, prompt: QuipPrompt): boolean {
+  return reserveQuip(s, prompt, '\u0000probe').index !== null;
 }
 
 function multiplier(round: number): number {
@@ -269,7 +283,8 @@ function multiplier(round: number): number {
 }
 
 function startRound(s: QuiplashState, round: number, ctx: GameContext): QuiplashState {
-  const pairs = assignPairs(s.players, s.perPlayer, ctx.rng);
+  const pairs = assignPairs(s.players, ctx.rng);
+  if (!pairs.length) return { ...s, winners: topScorers(s.players, ctx.scores ?? {}) }; // < 3 players left → the leaders win
   let deck = s.deck ?? newDeckState();
   const matchups: Matchup[] = [];
   const mids = ids(ctx, pairs.length);
@@ -279,7 +294,10 @@ function startRound(s: QuiplashState, round: number, ctx: GameContext): Quiplash
     deck = d.deck;
     matchups.push({ id: mids[i]!, prompt: d.prompt, authors: pair, answers: [], votes: {}, points: null, quiplash: null, done: false, skipped: false });
   }
-  return { ...s, stage: 'writing', round, matchups, mIndex: 0, deck, exhausted: false, roundStart: { ...(ctx.scores ?? {}) } };
+  // each author of a regular prompt gets their own (distinct) stored Safety Quip up front
+  let next: QuiplashState = { ...s, stage: 'writing', round, matchups, mIndex: 0, deck, exhausted: false, roundStart: { ...(ctx.scores ?? {}) } };
+  for (const m of matchups) for (const a of m.authors) next = reserveQuip(next, m.prompt, a).state;
+  return next;
 }
 
 function voters(s: QuiplashState, m: Matchup): string[] {
@@ -337,6 +355,42 @@ function afterFinal(s: QuiplashState, ctx: GameContext): QuiplashState {
   return { ...s, stage: 'tbWrite', tied: top, deck: d.deck, tb: { prompt: d.prompt, answers: [], big, votes: {} } };
 }
 
+/**
+ * Shared prompt (final / tiebreak) at the end of writing: typed answers (submission or usable draft) first — their
+ * unused Safety Quip reservations are released — then players who reserved a quip use it, then everyone else gets a
+ * distinct free quip in a random order; none left → no answer (never a duplicate).
+ */
+function sharedAnswers(s: QuiplashState, prompt: QuipPrompt, authors: readonly string[], byPlayer: Map<string, unknown>, aids: string[], ctx: GameContext): { state: QuiplashState; list: QuipAnswer[] } {
+  const typed = (p: string) => {
+    const e = (byPlayer.get(p) ?? {}) as { text?: unknown; safety?: unknown };
+    return e.safety !== true && textOk(e.text) ? clean(e.text) : null;
+  };
+  const res = { ...(s.quipRes[prompt.drawId] ?? {}) };
+  for (const p of authors) if (typed(p) !== null) delete res[p];
+  let st: QuiplashState = { ...s, quipRes: { ...s.quipRes, [prompt.drawId]: res } };
+  const list: QuipAnswer[] = [];
+  const push = (p: string, text: string, safety: boolean) => list.push({ id: aids[list.length]!, author: p, text, dir: detect(text).dir, safety });
+  for (const p of authors) {
+    const text = typed(p);
+    if (text !== null) push(p, text, false);
+  }
+  const rest = authors.filter((p) => typed(p) === null);
+  const order = [...rest.filter((p) => p in res), ...shuffle(rest.filter((p) => !(p in res)), ctx.rng)];
+  for (const p of order) {
+    const r0 = reserveQuip(st, prompt, p);
+    st = r0.state;
+    if (r0.index !== null) push(p, clean(prompt.quips[r0.index]!), true);
+  }
+  return { state: st, list };
+}
+
+/** Final voters: everyone with at least one answer that is not their own. */
+function finalVoters(s: QuiplashState): string[] {
+  const f = s.final;
+  if (!f) return [];
+  return s.players.filter((p) => f.answers.some((a) => a.author !== p));
+}
+
 function tbVoters(s: QuiplashState): string[] {
   if (!s.tb) return [];
   return s.tb.big ? [...s.players] : s.players.filter((p) => !s.tied.includes(p));
@@ -360,11 +414,16 @@ function tbWinners(s: QuiplashState): string[] {
   return tied.filter((t) => byAuthor(t) === best);
 }
 
-function answerFor(prompt: QuipPrompt, author: string, authorIndex: number, raw: unknown): { text: string; safety: boolean } {
+/**
+ * The author's answer: a usable typed text (submission or draft) wins; otherwise their reserved Safety Quip (reserved
+ * now if none yet and a distinct one is left). null → no distinct quip left → no answer (shared prompts only).
+ */
+function answerFor(s: QuiplashState, prompt: QuipPrompt, author: string, raw: unknown): { state: QuiplashState; answer: { text: string; safety: boolean } | null } {
   const e = (raw ?? {}) as { text?: unknown; safety?: unknown };
-  if (e.safety !== true && textOk(e.text)) return { text: clean(e.text), safety: false };
-  void author;
-  return { text: quipFor(prompt, authorIndex), safety: true };
+  if (e.safety !== true && textOk(e.text)) return { state: s, answer: { text: clean(e.text), safety: false } };
+  const r = reserveQuip(s, prompt, author);
+  if (r.index === null) return { state: s, answer: null };
+  return { state: r.state, answer: { text: clean(prompt.quips[r.index]!), safety: true } };
 }
 
 function writingIssue(s: QuiplashState, playerId: string, payload: unknown): string | null {
@@ -390,7 +449,7 @@ export const quiplashGame: GameModule<QuiplashState> = {
       stage: 'intro',
       round: 0,
       rounds: Number(ctx.settings.rounds ?? 2),
-      perPlayer: Number(ctx.settings.perPlayer ?? 2),
+      quipRes: {},
       finalVotes: Number(ctx.settings.finalVotes ?? 3),
       bonus: ctx.settings.bonus !== false,
       showExample: ctx.settings.showExample !== false,
@@ -416,16 +475,16 @@ export const quiplashGame: GameModule<QuiplashState> = {
   },
 
   checkSetup(ctx: SetupContext) {
-    // Owner-review default: minimum 3 players (2 authors + at least one voter per matchup)
-    if (ctx.players.length < 3) return 'notAllowed';
+    // Owner 2026-12-13: minimum 4 players
+    if (ctx.players.length < QUIPLASH_MIN_PLAYERS) return 'notAllowed';
     if (!ctx.content) return null;
     const rounds = Number(ctx.settings.rounds ?? 2);
-    const per = Number(ctx.settings.perPlayer ?? 2);
-    const needed = rounds * Math.ceil((ctx.players.length * per) / 2) + 1; // + the final prompt
+    const per = PROMPTS_PER_PLAYER;
+    const needed = rounds * ctx.players.length + 1; // n matchups per round + the final prompt
     if (countDrawable(ctx.content, { cardTypes: PROMPT_TYPES }) < needed) return 'contentExhausted';
     // the admin player only gets prompts they have never seen (owner-only Test Night Seen)
     const admin = ctx.adminPlayers?.find((a) => ctx.players.includes(a));
-    if (admin && countDrawable(ctx.content, { cardTypes: PROMPT_TYPES, unseenBy: [admin] }) < rounds * (per + 1) + 1) return 'contentExhausted';
+    if (admin && countDrawable(ctx.content, { cardTypes: PROMPT_TYPES, unseenBy: [admin] }) < rounds * per + 2) return 'contentExhausted'; // + final + a possible tiebreak
     return null;
   },
 
@@ -452,7 +511,7 @@ export const quiplashGame: GameModule<QuiplashState> = {
       case 'finalWrite':
         return { id: base, ...none, submitters: s.exhausted ? [] : [...s.players], timer: s.exhausted ? null : s.writeTimer, addTimeAllowed: true };
       case 'finalVote':
-        return { id: base, ...none, submitters: [...s.players], timer: s.voteTimer };
+        return { id: base, ...none, submitters: finalVoters(s), timer: s.voteTimer };
       case 'finalReveal':
         // fewest → most, 900 ms each (motion.md), then the result time
         return { id: base, ...none, timer: s.resultMs + 900 * (s.final?.answers.length ?? 0) };
@@ -479,7 +538,9 @@ export const quiplashGame: GameModule<QuiplashState> = {
     if (s.stage === 'finalWrite' || s.stage === 'tbWrite') {
       if (s.stage === 'tbWrite' && !s.tied.includes(playerId)) return 'notYourTurn';
       const p = (payload ?? {}) as { text?: unknown; safety?: unknown };
-      return p.safety === true || textOk(p.text) ? null : 'invalidPayload';
+      const prompt = s.stage === 'finalWrite' ? s.final?.prompt : s.tb?.prompt;
+      if (p.safety === true) return prompt && reservedQuip(s, prompt, playerId) ? null : 'invalidPayload'; // reserve first (handleAction)
+      return textOk(p.text) ? null : 'invalidPayload';
     }
     if (s.stage === 'finalVote') {
       const f = s.final;
@@ -515,15 +576,18 @@ export const quiplashGame: GameModule<QuiplashState> = {
       if (s.exhausted) return { ok: false, code: 'wrongPhase' };
       // drafts are auto-submitted by the engine; anything missing (or unusable) → that prompt's Safety Quip
       const aids = ids(ctx, s.matchups.length * 2);
+      let st = s;
       const matchups = s.matchups.map((m, i) => {
         const list = m.authors.map((author, k) => {
           const mine = (byPlayer.get(author) as { answers?: Record<string, unknown> } | undefined)?.answers?.[m.id];
-          const a = answerFor(m.prompt, author, k, mine);
+          const r0 = answerFor(st, m.prompt, author, mine);
+          st = r0.state;
+          const a = r0.answer ?? { text: '…', safety: true }; // regular prompts always hold 2 distinct quips (pre-reserved)
           return { id: aids[i * 2 + k]!, author, text: a.text, dir: detect(a.text).dir, safety: a.safety };
         });
         return { ...m, answers: shuffle(list, ctx.rng) }; // random A / B (never by author or arrival)
       });
-      const r = openMatchup({ ...s, matchups }, 0, ctx);
+      const r = openMatchup({ ...st, matchups }, 0, ctx);
       return { ok: true, state: r.state, awards: r.awards };
     }
     if (s.stage === 'vote') {
@@ -541,11 +605,10 @@ export const quiplashGame: GameModule<QuiplashState> = {
       if (s.exhausted || !s.final) return { ok: false, code: 'wrongPhase' };
       const f = s.final;
       const aids = ids(ctx, s.players.length);
-      const list = s.players.map((p, k) => {
-        const a = answerFor(f.prompt, p, k, byPlayer.get(p));
-        return { id: aids[k]!, author: p, text: a.text, dir: detect(a.text).dir, safety: a.safety };
-      });
-      return { ok: true, state: { ...s, stage: 'finalVote', final: { ...f, answers: shuffle(list, ctx.rng) } } };
+      const { state: st, list } = sharedAnswers(s, f.prompt, s.players, byPlayer, aids, ctx);
+      const next: QuiplashState = { ...st, stage: 'finalVote', final: { ...f, answers: shuffle(list, ctx.rng) } };
+      if (!finalVoters(next).length) return { ok: true, state: { ...next, stage: 'finalReveal', final: { ...next.final!, votes: {}, points: {} }, completed: [...next.completed, 'final'] } };
+      return { ok: true, state: next };
     }
     if (s.stage === 'finalVote') {
       const f = s.final!;
@@ -577,11 +640,8 @@ export const quiplashGame: GameModule<QuiplashState> = {
       const tb = s.tb!;
       const tied = s.tied.filter((t) => s.players.includes(t));
       const aids = ids(ctx, tied.length);
-      const list = tied.map((p, k) => {
-        const a = answerFor(tb.prompt, p, k, byPlayer.get(p));
-        return { id: aids[k]!, author: p, text: a.text, dir: detect(a.text).dir, safety: a.safety };
-      });
-      const next: QuiplashState = { ...s, stage: 'tbVote', tb: { ...tb, answers: shuffle(list, ctx.rng) } };
+      const { state: st, list } = sharedAnswers(s, tb.prompt, tied, byPlayer, aids, ctx);
+      const next: QuiplashState = { ...st, stage: 'tbVote', tb: { ...tb, answers: shuffle(list, ctx.rng) } };
       if (!tbVoters(next).some((v) => tbVotesFor(next, v) > 0)) return { ok: true, state: { ...next, stage: 'tbReveal' } };
       return { ok: true, state: next };
     }
@@ -598,8 +658,16 @@ export const quiplashGame: GameModule<QuiplashState> = {
     return { ok: false, code: 'wrongPhase' };
   },
 
-  handleAction() {
-    return { ok: false, code: 'wrongPhase' };
+  handleAction(s, playerId, action) {
+    // { type: 'safetyQuip' } — reserve a distinct stored Safety Quip for this player on the shared final / tiebreak
+    // prompt (idempotent; simultaneous requests are serialised by the engine; regular prompts are pre-reserved).
+    const a = (action ?? {}) as { type?: unknown };
+    if (a.type !== 'safetyQuip') return { ok: false, code: 'invalidPayload' };
+    const prompt = s.stage === 'finalWrite' ? s.final?.prompt : s.stage === 'tbWrite' && s.tied.includes(playerId) ? s.tb?.prompt : undefined;
+    if (!prompt || !s.players.includes(playerId) || s.exhausted) return { ok: false, code: 'wrongPhase' };
+    const r = reserveQuip(s, prompt, playerId);
+    if (r.index === null) return { ok: false, code: 'contentExhausted' };
+    return { ok: true, state: r.state };
   },
 
   onPlayerLeft(s, playerId, mode, ctx) {
@@ -652,7 +720,7 @@ export const quiplashGame: GameModule<QuiplashState> = {
       round: s.round,
       rounds: s.rounds,
       players: s.players,
-      settings: { showExample: s.showExample, bonus: s.bonus, finalVotes: s.finalVotes, perPlayer: s.perPlayer },
+      settings: { showExample: s.showExample, bonus: s.bonus, finalVotes: s.finalVotes, perPlayer: PROMPTS_PER_PLAYER },
       matchupNo: s.stage === 'vote' || s.stage === 'reveal' ? s.mIndex + 1 : null,
       matchupCount: s.matchups.length,
       // anonymous during the vote; authors, voters, % and points only at the reveal
@@ -707,15 +775,15 @@ export const quiplashGame: GameModule<QuiplashState> = {
       round: s.round,
       rounds: s.rounds,
       players: s.players,
-      settings: { showExample: s.showExample, bonus: s.bonus, finalVotes: s.finalVotes, perPlayer: s.perPlayer },
+      settings: { showExample: s.showExample, bonus: s.bonus, finalVotes: s.finalVotes, perPlayer: PROMPTS_PER_PLAYER },
       // writing: only MY prompts (never the other author) + my own Safety Quip for each
       prompts:
         s.stage === 'writing' && !s.exhausted
-          ? myMatchups.map((x) => ({ id: x.id, text: x.prompt.text, dir: x.prompt.dir, textAr: x.prompt.textAr, quip: quipFor(x.prompt, x.authors.indexOf(me)) }))
+          ? myMatchups.map((x) => ({ id: x.id, text: x.prompt.text, dir: x.prompt.dir, textAr: x.prompt.textAr, ...quipView(s, x.prompt, me) }))
           : s.stage === 'finalWrite' && f && !s.exhausted
-            ? [{ id: 'final', text: f.prompt.text, dir: f.prompt.dir, textAr: f.prompt.textAr, quip: quipFor(f.prompt, s.players.indexOf(me)) }]
+            ? [{ id: 'final', text: f.prompt.text, dir: f.prompt.dir, textAr: f.prompt.textAr, ...quipView(s, f.prompt, me) }]
             : s.stage === 'tbWrite' && tb && s.tied.includes(me)
-              ? [{ id: 'tb', text: tb.prompt.text, dir: tb.prompt.dir, textAr: tb.prompt.textAr, quip: quipFor(tb.prompt, s.tied.indexOf(me)) }]
+              ? [{ id: 'tb', text: tb.prompt.text, dir: tb.prompt.dir, textAr: tb.prompt.textAr, ...quipView(s, tb.prompt, me) }]
               : [],
       matchup:
         m && (s.stage === 'vote' || s.stage === 'reveal')

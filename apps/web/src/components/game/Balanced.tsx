@@ -1,0 +1,102 @@
+'use client';
+
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+
+/**
+ * Projector composition balance (owner correction 2026-12-13, ALL eight games; projector/laptop only — never phones).
+ *
+ * Projector screens are laid out on the 1920×1080 stage with absolute positions. Many compositions sat too high and
+ * left a large empty band below. <Balanced> measures the screen's MAIN composition — its direct children, except
+ * ANCHORED ones (timers, footer instructions, taskbars, desktop icons, corner badges: `data-anchor` or a class named
+ * timer / hint / taskbar / desktop / anchor) — and moves that group (CSS `translate`, so entrance animations on
+ * `transform` keep working) so it sits vertically centred in the safe band:
+ *   top    = `top` (default 70 — under the garland / lights),
+ *   bottom = just above the highest bottom-anchored element (footer hint), else 1080 − `bottom`.
+ * A composition taller than the band is aligned to the top of the band instead (never pushed off-screen).
+ * Measurement uses layout boxes (offsetTop / offsetHeight in unscaled stage pixels), so the stage's scale-to-fit and
+ * running animations do not disturb it; it re-measures when the content changes (new text, images loading).
+ */
+const ANCHOR = /(^|__|\b)(timer|timerWarn|hint|lateHint|taskbar|desktop|desktopIcons|anchor|cornerBadge)(\b|_|$)/;
+
+function isAnchor(el: HTMLElement): boolean {
+  if (el.dataset.anchor !== undefined) return true;
+  if (getComputedStyle(el).position === 'fixed') return true;
+  return String(el.className).split(/\s+/).some((c) => ANCHOR.test(c.replace(/^.*__/, '__')) || ANCHOR.test(c));
+}
+
+export function Balanced({ children, className, style, top = 70, bottom = 40, gap = 28, stage = 1080 }: { children: ReactNode; className?: string; style?: CSSProperties; top?: number; bottom?: number; gap?: number; stage?: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const kids = [...root.children].filter((c): c is HTMLElement => c instanceof HTMLElement);
+      // full-stage layers (QUIPLASH! takeover, in-layer backdrops) are never moved
+      const main = kids.filter((k) => !isAnchor(k) && k.offsetHeight > 0 && k.offsetHeight < stage * 0.9);
+      if (!main.length) return;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (const k of main) {
+        // layout box + any absolutely positioned descendants that stick out (e.g. pinned polaroids, badges)
+        let t = k.offsetTop;
+        let b = k.offsetTop + k.offsetHeight;
+        for (const d of k.querySelectorAll<HTMLElement>('*')) {
+          if (d.offsetHeight === 0) continue;
+          // layout offset of d inside the balanced root (ignores transforms → in-flight animations don't count)
+          let y = 0;
+          let n: HTMLElement | null = d;
+          while (n && n !== root) {
+            y += n.offsetTop;
+            n = n.offsetParent as HTMLElement | null;
+          }
+          if (n !== root) continue;
+          t = Math.min(t, y);
+          b = Math.max(b, y + d.offsetHeight);
+        }
+        minY = Math.min(minY, t);
+        maxY = Math.max(maxY, b);
+      }
+      // the band ends above the highest bottom-anchored element (footer instructions)
+      let bandBottom = stage - bottom;
+      for (const k of kids) {
+        if (!isAnchor(k) || k.offsetHeight === 0) continue;
+        if (k.offsetTop > stage / 2) bandBottom = Math.min(bandBottom, k.offsetTop - gap);
+      }
+      const height = maxY - minY;
+      const band = bandBottom - top;
+      const targetTop = height >= band ? top : top + (band - height) / 2;
+      const dy = Math.round(targetTop - minY);
+      for (const k of main) k.style.translate = dy ? `0 ${dy}px` : '';
+      root.dataset.balanceDy = String(dy);
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(measure);
+    };
+    // reset to the natural layout before every measurement pass
+    const reset = () => {
+      for (const c of root.children) if (c instanceof HTMLElement) c.style.translate = '';
+      schedule();
+    };
+    reset();
+    const mo = new MutationObserver((list) => {
+      if (list.some((m) => m.type === 'childList' || m.type === 'characterData')) reset();
+    });
+    mo.observe(root, { childList: true, subtree: true, characterData: true });
+    const ro = new ResizeObserver(schedule);
+    for (const c of root.children) ro.observe(c);
+    root.addEventListener('load', schedule, true); // images
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      mo.disconnect();
+      ro.disconnect();
+      root.removeEventListener('load', schedule, true);
+    };
+  }, [top, bottom, gap, stage]);
+  return (
+    <div ref={ref} className={className} style={style}>
+      {children}
+    </div>
+  );
+}

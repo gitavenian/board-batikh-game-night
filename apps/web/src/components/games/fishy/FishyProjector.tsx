@@ -10,6 +10,7 @@ import { photoSrc } from '@/lib/photo';
 import type { HerdSetupView } from '../herd/types';
 import { Bubble, Coins, Fish, FISHY, QuestionCard } from './FishyArt';
 import type { FishyProjectorView, FishView } from './types';
+import { Balanced } from '@/components/game/Balanced';
 import s from './fishy.module.css';
 
 const byId = (players: PublicPlayer[]) => new Map(players.map((p) => [p.id, p]));
@@ -238,12 +239,12 @@ export function FishyProjector({ view, players, engine, timer, receivedAt, stick
           PRACTICE
         </p>
       ) : null}
-      <div className={s.layer} key={`${view.stage}:${view.round}:${engine.finished ? 'end' : ''}`}>
+      <Balanced className={s.layer} key={`${view.stage}:${view.round}:${engine.finished ? 'end' : ''}`}>
         {/* motion.md: hitting the blue Kipper shakes the screen for 180 ms, once as the result enters (reduced motion: none) */}
         <div className={!engine.finished && view.stage === 'result' && view.outcome === 'kipperCaught' ? s.kipperShake : s.shakeWrap} data-shake={!engine.finished && view.stage === 'result' && view.outcome === 'kipperCaught' ? 'kipper' : undefined}>
           {body}
         </div>
-      </div>
+      </Balanced>
     </div>
   );
 }
@@ -392,7 +393,7 @@ export function FishySetupProjector({ setup, players }: { setup: HerdSetupView; 
   ];
   return (
     <div className={s.root}>
-      <div className={s.layer}>
+      <Balanced className={s.layer}>
         <h1 className={s.title} style={{ top: 80, left: 150, right: 'auto', textAlign: 'left' }}>
           Sounds Fishy
         </h1>
@@ -419,7 +420,7 @@ export function FishySetupProjector({ setup, players }: { setup: HerdSetupView; 
             );
           })}
         </div>
-      </div>
+      </Balanced>
     </div>
   );
 }

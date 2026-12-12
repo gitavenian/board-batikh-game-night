@@ -10,6 +10,7 @@ import { photoSrc } from '@/lib/photo';
 import type { HerdSetupView } from '../herd/types';
 import { CaptionBack, CaptionCard, Easel, MemePhoto, MemeText, MemeWindow } from './MemeArt';
 import type { MemeCaptionView, MemeProjectorView } from './types';
+import { Balanced } from '@/components/game/Balanced';
 import s from './meme.module.css';
 
 const byId = (players: PublicPlayer[]) => new Map(players.map((p) => [p.id, p]));
@@ -221,9 +222,9 @@ export function MemeProjector({ view, players, engine, timer, receivedAt, sticke
 
   return (
     <div className={s.root}>
-      <div className={s.layer} key={`${view.stage}:${view.round}:${engine.finished ? 'end' : ''}`}>
+      <Balanced className={s.layer} key={`${view.stage}:${view.round}:${engine.finished ? 'end' : ''}`}>
         {body}
-      </div>
+      </Balanced>
     </div>
   );
 }
@@ -350,7 +351,7 @@ export function MemeSetupProjector({ setup, players }: { setup: HerdSetupView; p
   ];
   return (
     <div className={s.root}>
-      <div className={s.layer}>
+      <Balanced className={s.layer}>
         <MemeWindow title="chat.exe" className={s.chatWin}>
           <div className={s.chatRow}>
             {owner ? <Avatar name={owner.name} color={owner.color} photoUrl={owner.photoUrl} size={96} outline={4} /> : null}
@@ -390,7 +391,7 @@ export function MemeSetupProjector({ setup, players }: { setup: HerdSetupView; p
             );
           })}
         </MemeWindow>
-      </div>
+      </Balanced>
     </div>
   );
 }

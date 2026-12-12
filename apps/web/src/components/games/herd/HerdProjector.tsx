@@ -9,6 +9,7 @@ import { Avatar } from '@/components/shell/Avatar';
 import { photoSrc } from '@/lib/photo';
 import { CardBack, CowFace, PinkCow, QuestionCard } from './HerdArt';
 import type { HerdProjectorView, HerdSetupView } from './types';
+import { Balanced } from '@/components/game/Balanced';
 import s from './herd.module.css';
 
 const byId = (players: PublicPlayer[]) => new Map(players.map((p) => [p.id, p]));
@@ -174,9 +175,9 @@ export function HerdProjector({ view, players, engine, timer, receivedAt, sticke
 
   return (
     <div className={s.root}>
-      <div className={s.layer} key={`${view.stage}:${view.round}:${engine.finished ? 'end' : ''}`}>
+      <Balanced className={s.layer} key={`${view.stage}:${view.round}:${engine.finished ? 'end' : ''}`}>
         {body}
-      </div>
+      </Balanced>
     </div>
   );
 }
@@ -446,7 +447,7 @@ export function HerdSetupProjector({ setup, players }: { setup: HerdSetupView; p
   const connected = players.filter((p) => p.connected).length;
   return (
     <div className={s.root}>
-      <div className={s.layer}>
+      <Balanced className={s.layer}>
         <h1 className={`${s.title} ${s.setupTitle}`}>
           Herd
           <br />
@@ -471,7 +472,7 @@ export function HerdSetupProjector({ setup, players }: { setup: HerdSetupView; p
             </div>
           ))}
         </div>
-      </div>
+      </Balanced>
     </div>
   );
 }

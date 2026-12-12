@@ -5,6 +5,7 @@ import { countDrawable, drawCards, markAsked, newDeckState, pickDraw, releaseDra
 import type { DeckState } from '../../selection/types';
 import { detect } from '../cah/cah-rules';
 import { withPlayIds } from '../judge/plays';
+import { checkpointDue, scoreboardSettings, scoreCheckAction, standings } from '../shared/score-check';
 
 /**
  * ENOUGH ABOUT YOU (decisions.md §13; design.md Topics 5–6; ux-ui.md "Enough About You"; motion.md).
@@ -112,6 +113,10 @@ export interface RoundLog {
 
 export interface EayState {
   stage: EayStage;
+  /** Periodic scoreboard + Score Check overlay (owner 2026-12-13); optional for older saves. */
+  scoreEvery?: string;
+  scoreMs?: number;
+  scoreCheck?: boolean;
   round: number;
   skips: number;
   players: string[];
@@ -167,6 +172,8 @@ export const EAY_SETTINGS = {
   revealTiming: { kind: 'enum', default: 'afterEveryone', options: ['afterEach', 'afterEveryone'] },
   tiebreakVoteSeconds: { kind: 'seconds', default: 10, min: 5, max: 60, allowNoLimit: true },
   showExample: { kind: 'bool', default: true },
+  // Score Check + periodic scoreboard (owner 2026-12-13): working default halfway through the subject rotation
+  ...scoreboardSettings('half', true),
 } as const;
 
 export const EAY_MAX = { answer: 80, statement: 120, topic: 80, story: 200 } as const;
@@ -412,6 +419,9 @@ export const eayGame: GameModule<EayState> = {
       finaleStyle: (['quick', 'discussion', 'presenting'].includes(st) ? st : 'quick') as FinaleStyle,
       revealTiming: ctx.settings.revealTiming === 'afterEach' ? 'afterEach' : 'afterEveryone',
       showExample: ctx.settings.showExample !== false,
+      scoreEvery: String(ctx.settings.scoreboardEvery ?? 'half'),
+      scoreMs: Number(ctx.settings.scoreboardSeconds ?? 10) * 1000,
+      scoreCheck: false,
       deck: ctx.content ? newDeckState() : null,
       exhausted: false,
       question: null,
@@ -459,10 +469,14 @@ export const eayGame: GameModule<EayState> = {
         return { id: base, submitters: [...s.players], timer: s.writeTimer, addTimeAllowed: true, anonymous: true, nextBy: null, roleHolder: s.subject };
       case 'voting':
         return { id: base, submitters: s.players.filter((p) => p !== s.subject), timer: s.voteTimer, addTimeAllowed: false, anonymous: false, nextBy: null, roleHolder: s.subject };
-      case 'reveal':
-      case 'scoreboard': {
+      case 'reveal': {
         const by = s.subject && s.players.includes(s.subject) ? s.subject : first;
         return { id: base, submitters: [], timer: null, addTimeAllowed: false, anonymous: false, nextBy: by, roleHolder: by };
+      }
+      case 'scoreboard': {
+        // periodic standings (owner 2026-12-13): advance by themselves; the subject may Continue sooner
+        const by = s.subject && s.players.includes(s.subject) ? s.subject : first;
+        return { id: base, submitters: [], timer: s.scoreMs ?? 10_000, addTimeAllowed: false, anonymous: false, nextBy: by, roleHolder: by };
       }
       case 'finaleWrite':
         return { id: base, submitters: [...s.players], timer: s.finaleWriteTimer, addTimeAllowed: true, anonymous: false, nextBy: null, roleHolder: null };
@@ -526,6 +540,7 @@ export const eayGame: GameModule<EayState> = {
   },
 
   onPhaseEnd(s, input, ctx) {
+    if (s.stage === 'scoreboard') return { ok: true, state: afterRound(s, ctx) };
     if (s.stage === 'writing') {
       if (s.exhausted || !s.subject) return { ok: false, code: 'wrongPhase' };
       const subject = s.subject;
@@ -594,7 +609,11 @@ export const eayGame: GameModule<EayState> = {
 
   onNext(s, ctx) {
     if (s.stage === 'intro') return { ok: true, state: startRound(s, 0, ctx) };
-    if (s.stage === 'reveal') return { ok: true, state: { ...s, stage: 'scoreboard' } };
+    // Next round (owner 2026-12-13): ONE tap — the next subject, or first the periodic standings when due
+    if (s.stage === 'reveal') {
+      if (checkpointDue(s.scoreEvery ?? 'half', s.log.length, s.order.length)) return { ok: true, state: { ...s, stage: 'scoreboard', scoreCheck: false } };
+      return { ok: true, state: afterRound({ ...s, scoreCheck: false }, ctx) };
+    }
     if (s.stage === 'scoreboard') return { ok: true, state: afterRound(s, ctx) };
     if (s.stage === 'finaleReveal') {
       if (s.deferred) {
@@ -615,8 +634,15 @@ export const eayGame: GameModule<EayState> = {
   },
 
   handleAction(s, playerId, action, ctx) {
-    const a = (action ?? {}) as { type?: string; page?: unknown };
     if (!s.players.includes(playerId)) return { ok: false, code: 'notAllowed' };
+    const open = scoreCheckAction(action);
+    if (open !== null) {
+      // Score Check: the current subject, on the completed reveal only; view-only (no phase change)
+      if (s.stage !== 'reveal') return { ok: false, code: 'wrongPhase' };
+      if (playerId !== s.subject) return { ok: false, code: 'notYourTurn' };
+      return { ok: true, state: { ...s, scoreCheck: open } };
+    }
+    const a = (action ?? {}) as { type?: string; page?: unknown };
     if (a.type === 'helpTopic') {
       const allowed = s.stage === 'finaleWrite' || (s.stage === 'tbWrite' && s.tied.includes(playerId));
       if (!allowed) return { ok: false, code: 'wrongPhase' };
@@ -687,7 +713,7 @@ export const eayGame: GameModule<EayState> = {
       if (s.exhausted) return afterRound(resetRound(s), ctx);
       return startRound({ ...s, skips: s.skips + 1 }, s.turn, ctx);
     }
-    if (s.stage === 'reveal' || s.stage === 'scoreboard') return afterRound(s, ctx);
+    if (s.stage === 'reveal' || s.stage === 'scoreboard') return afterRound({ ...s, scoreCheck: false }, ctx);
     if (s.stage === 'finaleWrite') return afterFinale(releaseHelp(s), ctx);
     if (s.stage === 'finalePresent' || s.stage === 'finaleVote' || s.stage === 'finaleReveal') {
       const n = s.deferred ? null : nextSet(s, s.setIndex);
@@ -716,6 +742,8 @@ export const eayGame: GameModule<EayState> = {
       rounds: s.order.length,
       order: s.order,
       turn: s.turn,
+      scoreCheck: s.scoreCheck && s.stage === 'reveal' ? standings(s.players, scores) : null,
+      scoreEvery: s.scoreEvery ?? 'half',
       subject: s.subject,
       players: s.players,
       settings: { showExample: s.showExample, finaleStyle: s.finaleStyle, revealTiming: s.revealTiming },
@@ -772,6 +800,8 @@ export const eayGame: GameModule<EayState> = {
       order: s.order,
       subject: s.subject,
       isSubject,
+      canScoreCheck: s.stage === 'reveal' && isSubject,
+      scoreCheckOpen: !!s.scoreCheck && s.stage === 'reveal',
       players: s.players,
       settings: { showExample: s.showExample, finaleStyle: s.finaleStyle, revealTiming: s.revealTiming },
       exhausted: s.exhausted,

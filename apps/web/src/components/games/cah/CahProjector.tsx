@@ -10,6 +10,7 @@ import { photoSrc } from '@/lib/photo';
 import type { HerdSetupView } from '../herd/types';
 import { BlackCard, CardBack, fillSegments, WhiteCard } from './CahArt';
 import type { CahPlayView, CahProjectorView } from './types';
+import { Balanced } from '@/components/game/Balanced';
 import s from './cah.module.css';
 
 const byId = (players: PublicPlayer[]) => new Map(players.map((p) => [p.id, p]));
@@ -202,9 +203,9 @@ export function CahProjector({ view, players, engine, timer, receivedAt, sticker
 
   return (
     <div className={s.root}>
-      <div className={s.layer} key={`${view.stage}:${view.round}:${engine.finished ? 'end' : ''}`}>
+      <Balanced className={s.layer} key={`${view.stage}:${view.round}:${engine.finished ? 'end' : ''}`}>
         {body}
-      </div>
+      </Balanced>
     </div>
   );
 }
@@ -357,7 +358,7 @@ export function CahSetupProjector({ setup, players }: { setup: HerdSetupView; pl
   const connected = players.filter((p) => p.connected);
   return (
     <div className={s.root}>
-      <div className={s.layer}>
+      <Balanced className={s.layer}>
         <div className={s.setupCard}>
           <BlackCard text={`${owner} is setting up a game of ___.`} pick={1} size="big" style={{ width: 560, minHeight: 680, fontSize: 64 }}>
             <span className={s.setupSub}>
@@ -389,7 +390,7 @@ export function CahSetupProjector({ setup, players }: { setup: HerdSetupView; pl
             ))}
           </div>
         </div>
-      </div>
+      </Balanced>
     </div>
   );
 }

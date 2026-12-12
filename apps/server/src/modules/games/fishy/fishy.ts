@@ -4,6 +4,7 @@ import { secondsToTimer, shuffle } from '../../engine';
 import { drawCards, markSeen, newDeckState, pickDraw, releaseDraw } from '../../selection/deck';
 import type { DeckState } from '../../selection/types';
 import { detect } from '../cah/cah-rules';
+import { checkpointDue, scoreboardSettings, scoreCheckAction, standings } from '../shared/score-check';
 
 /**
  * SOUNDS FISHY (decisions.md §9 — full original scoring; design.md Topics 5–6; ux-ui.md "Sounds Fishy";
@@ -68,8 +69,16 @@ export interface FishyState {
   starter: string;
   /** Fixed Guesser order (join order from the rotating starter); each participant guesses once. */
   order: string[];
-  /** Index in `order` of the current Guesser. */
+  /** Global turn index (order[turn % order.length] guesses); rotations × order.length turns in all. */
   turn: number;
+  /** Rotations chosen at setup (1 = everyone guesses once, 2 = twice). Optional for older saves (1). */
+  rotations?: number;
+  /** Everyone was tied after the last round → one extra full rotation was added (proposed rule, owner review). */
+  extraRotation?: boolean;
+  /** Periodic scoreboard + Score Check overlay (owner 2026-12-13). */
+  scoreEvery?: string;
+  scoreMs?: number;
+  scoreCheck?: boolean;
   /** Current Guesser(s): one in a regular round; every tied player in the tiebreaker. */
   guessers: string[];
   thinkTimer: number | 'noLimit';
@@ -114,6 +123,10 @@ export const FISHY_SETTINGS = {
   showExample: { kind: 'bool', default: true },
   // Spoiler-safe practice: three fixed synthetic questions for every Guesser; refused in Real Nights (server).
   practice: { kind: 'bool', default: false, testNightOnly: true },
+  // Game length (owner 2026-12-13): everyone guesses once (default) or twice — equal turns for everybody
+  rotations: { kind: 'int', default: 1, min: 1, max: 2 },
+  // Score Check + periodic scoreboard (owner 2026-12-13): working default halfway through the rotation(s)
+  ...scoreboardSettings('half', true),
 } as const;
 
 /**
@@ -197,16 +210,25 @@ function drawOptions(s: FishyState, ctx: GameContext, count: number): { deck: De
   return { deck, offers: [] };
 }
 
+/** Planned regular turns: everyone × rotations (+ one more rotation when everyone was tied). */
+function totalTurns(s: FishyState): number {
+  return s.order.length * ((s.rotations ?? 1) + (s.extraRotation ? 1 : 0));
+}
+
+function guesserAt(s: FishyState, turn: number): string {
+  return s.order[turn % s.order.length]!;
+}
+
 function startRegularRound(s: FishyState, turn: number, ctx: GameContext): FishyState {
-  const guesser = s.order[turn]!;
-  const base: FishyState = { ...cleanRound(s), stage: 'choosing', turn, round: turn + 1, skips: 0, guessers: [guesser], tiebreak: false };
+  const guesser = guesserAt(s, turn);
+  const base: FishyState = { ...cleanRound(s), stage: 'choosing', turn, round: turn + 1, skips: 0, guessers: [guesser], tiebreak: false, scoreCheck: false };
   const { deck, offers } = drawOptions(base, ctx, base.optionCount);
   return { ...base, deck, offers };
 }
 
 /** The next Guesser still in the game after `turn` (players who left are skipped). */
 function nextTurn(s: FishyState, from: number): number | null {
-  for (let t = from + 1; t < s.order.length; t += 1) if (s.players.includes(s.order[t]!)) return t;
+  for (let t = from + 1; t < totalTurns(s); t += 1) if (s.players.includes(guesserAt(s, t))) return t;
   return null;
 }
 
@@ -262,15 +284,29 @@ function finishRound(s: FishyState, outcome: RoundOutcome): { state: FishyState;
 }
 
 /** After the last regular round: single top scorer wins; a tie → tiebreaker (or, if it cannot run, a shared win). */
+/** After a completed regular round: the next Guesser, or (after the last one) the winner / tiebreak. */
+function afterRound(s: FishyState, ctx: GameContext): FishyState {
+  const t = nextTurn(s, s.turn);
+  return t === null ? afterLastRound(s, ctx) : startRegularRound(s, t, ctx);
+}
+
 function afterLastRound(s: FishyState, ctx: GameContext): FishyState {
   const scores = ctx.scores ?? {};
   const top = topScorers(s.players, scores);
   if (top.length <= 1) return { ...s, winners: top };
+  // Everyone tied (owner 2026-12-13, proposed interpretation): no non-tied players can be fish → one more complete
+  // regular Guesser rotation, scores kept, equal turns for all. Still all tied after it → the rules below (shared win).
+  if (top.length === s.players.length && !s.extraRotation && s.players.length >= 3) {
+    const before = totalTurns(s);
+    const ext: FishyState = { ...s, extraRotation: true };
+    const t = nextTurn(ext, before - 1);
+    if (t !== null) return startRegularRound(ext, t, ctx);
+  }
   const fishCount = s.players.filter((p) => !top.includes(p)).length;
   // Owner-review default: a tiebreaker needs a Kipper and at least one Herring among the non-tied players;
   // otherwise all tied players share the win (the approved "all right / all wrong → all win" outcome).
   if (fishCount < 2) return { ...s, winners: top, tiebreak: true };
-  const base: FishyState = { ...cleanRound(s), stage: 'choosing', guessers: top, tiebreak: true, round: s.order.length + 1, skips: 0 };
+  const base: FishyState = { ...cleanRound(s), stage: 'choosing', guessers: top, tiebreak: true, round: totalTurns(s) + 1, skips: 0, scoreCheck: false };
   const { deck, offers } = drawOptions(base, ctx, 1);
   if (base.practice) {
     const st = useCardQuestion(base, '', ctx); // a random practice question
@@ -311,6 +347,11 @@ export const fishyGame: GameModule<FishyState> = {
       showExample: ctx.settings.showExample !== false,
       // practice only in a Test Night (the runner also refuses it in a Real Night before setup)
       practice: ctx.settings.practice === true && ctx.isTest === true,
+      rotations: Math.min(2, Math.max(1, Number(ctx.settings.rotations ?? 1))),
+      extraRotation: false,
+      scoreEvery: String(ctx.settings.scoreboardEvery ?? 'half'),
+      scoreMs: Number(ctx.settings.scoreboardSeconds ?? 10) * 1000,
+      scoreCheck: false,
       deck: ctx.content ? newDeckState() : null,
       offers: [],
       writer: null,
@@ -357,10 +398,12 @@ export const fishyGame: GameModule<FishyState> = {
       case 'picking':
         return { id, submitters: [...s.guessers], timer: null, addTimeAllowed: false, anonymous: false, nextBy: null, roleHolder: lead };
       case 'result':
-      case 'scoreboard':
       case 'tiebreakResult':
         // design.md Topic 5: THIS round's Guesser (current role holder) taps Next
         return { id, submitters: [], timer: null, addTimeAllowed: false, anonymous: false, nextBy: lead, roleHolder: lead };
+      case 'scoreboard':
+        // periodic standings (owner 2026-12-13): advance by themselves; the Guesser may Continue sooner
+        return { id, submitters: [], timer: s.scoreMs ?? 10_000, addTimeAllowed: false, anonymous: false, nextBy: lead, roleHolder: lead };
     }
   },
 
@@ -378,6 +421,7 @@ export const fishyGame: GameModule<FishyState> = {
   },
 
   onPhaseEnd(s, input, ctx) {
+    if (s.stage === 'scoreboard') return { ok: true, state: afterRound(s, ctx) };
     if (s.stage === 'writing') {
       const entry = input.entries.find((e) => e.playerId === s.writer);
       // Owner-review default (like CAH / Herd write timers): nothing usable when the timer ends → back to the options
@@ -409,11 +453,13 @@ export const fishyGame: GameModule<FishyState> = {
   onNext(s, ctx) {
     if (s.stage === 'intro') return { ok: true, state: startRegularRound(s, 0, ctx) };
     if (s.stage === 'thinking' && s.thinkTimer === 'noLimit') return { ok: true, state: { ...s, stage: 'answers' } };
-    if (s.stage === 'result') return { ok: true, state: { ...s, stage: 'scoreboard' } };
-    if (s.stage === 'scoreboard') {
-      const t = nextTurn(s, s.turn);
-      return { ok: true, state: t === null ? afterLastRound(s, ctx) : startRegularRound(s, t, ctx) };
+    // Next round (owner 2026-12-13): ONE tap — the next Guesser, or first the periodic standings when due
+    if (s.stage === 'result') {
+      const done = s.log.filter((l) => !l.tiebreak).length;
+      if (checkpointDue(s.scoreEvery ?? 'half', done, totalTurns(s))) return { ok: true, state: { ...s, stage: 'scoreboard', scoreCheck: false } };
+      return { ok: true, state: afterRound({ ...s, scoreCheck: false }, ctx) };
     }
+    if (s.stage === 'scoreboard') return { ok: true, state: afterRound(s, ctx) };
     if (s.stage === 'tiebreakResult') {
       const kipper = Object.keys(s.roles).find((p) => s.roles[p] === 'kipper')!;
       const right = s.guessers.filter((g) => s.picks[g] === kipper);
@@ -423,6 +469,13 @@ export const fishyGame: GameModule<FishyState> = {
   },
 
   handleAction(s, playerId, action, ctx) {
+    const open = scoreCheckAction(action);
+    if (open !== null) {
+      // Score Check: this round's Guesser, on the completed regular result only; view-only (no phase change)
+      if (s.stage !== 'result' || s.tiebreak) return { ok: false, code: 'wrongPhase' };
+      if (playerId !== s.guessers[0]) return { ok: false, code: 'notYourTurn' };
+      return { ok: true, state: { ...s, scoreCheck: open } };
+    }
     const a = (action ?? {}) as { type?: string; drawId?: unknown; player?: unknown };
     const lead = s.guessers[0];
     if (s.stage === 'choosing') {
@@ -497,7 +550,7 @@ export const fishyGame: GameModule<FishyState> = {
     if (s.guessers.includes(playerId) && !s.tiebreak) {
       // Owner-review default: the Guesser left → their unfinished round is thrown away (nobody scores) and the
       // next Guesser in the order plays; a finished round just moves on when Next is tapped.
-      if (['result', 'scoreboard'].includes(s.stage)) return { ...next, guessers: [nextGuesserAfter(s, playerId) ?? players[0]!] };
+      if (['result', 'scoreboard'].includes(s.stage)) return { ...next, scoreCheck: false, guessers: [nextGuesserAfter(s, playerId) ?? players[0]!] };
       const t = nextTurn(next, s.turn);
       return t === null ? afterLastRound(cleanRound(next), ctx) : startRegularRound(next, t, ctx);
     }
@@ -531,10 +584,7 @@ export const fishyGame: GameModule<FishyState> = {
     // replayed: Skip moves on to the next Guesser exactly once.
     if (s.tiebreak) return s.stage === 'tiebreakResult' ? s : afterLastRound(cleanRound(s), ctx);
     if (s.stage === 'intro') return startRegularRound(s, 0, ctx);
-    if (s.stage === 'result' || s.stage === 'scoreboard') {
-      const t = nextTurn(s, s.turn);
-      return t === null ? afterLastRound(s, ctx) : startRegularRound(s, t, ctx);
-    }
+    if (s.stage === 'result' || s.stage === 'scoreboard') return afterRound({ ...s, scoreCheck: false }, ctx);
     return startRegularRound({ ...s, skips: s.skips + 1 }, s.turn, ctx);
   },
 
@@ -552,7 +602,11 @@ export const fishyGame: GameModule<FishyState> = {
       fishy: true,
       stage: s.stage,
       round: s.round,
-      rounds: s.order.length,
+      rounds: totalTurns(s),
+      rotations: s.rotations ?? 1,
+      extraRotation: !!s.extraRotation,
+      scoreCheck: s.scoreCheck && s.stage === 'result' ? standings(s.players, scores) : null,
+      scoreEvery: s.scoreEvery ?? 'half',
       order: s.order,
       turn: s.turn,
       guessers: s.guessers,
@@ -570,7 +624,7 @@ export const fishyGame: GameModule<FishyState> = {
       outcome: s.stage === 'result' ? s.outcome : null,
       roundPoints: s.stage === 'result' ? s.roundPoints : null,
       picks: s.stage === 'tiebreakResult' ? s.picks : null,
-      nextGuesser: s.stage === 'scoreboard' || s.stage === 'result' ? (nextTurn(s, s.turn) === null ? null : s.order[nextTurn(s, s.turn)!]) : null,
+      nextGuesser: s.stage === 'scoreboard' || s.stage === 'result' ? (nextTurn(s, s.turn) === null ? null : guesserAt(s, nextTurn(s, s.turn)!)) : null,
       scores,
       finalScores: scores,
     };
@@ -588,10 +642,12 @@ export const fishyGame: GameModule<FishyState> = {
       fishy: true,
       stage: s.stage,
       round: s.round,
-      rounds: s.order.length,
+      rounds: totalTurns(s),
       order: s.order,
       guessers: s.guessers,
       isGuesser,
+      canScoreCheck: s.stage === 'result' && !s.tiebreak && s.guessers[0] === me,
+      scoreCheckOpen: !!s.scoreCheck && s.stage === 'result',
       isLead: s.guessers[0] === me,
       isWriter: s.writer === me && s.stage === 'writing',
       writer: s.stage === 'writing' ? s.writer : null,
@@ -618,7 +674,7 @@ export const fishyGame: GameModule<FishyState> = {
       picks: s.stage === 'tiebreakResult' ? s.picks : null,
       outcome: s.stage === 'result' ? s.outcome : null,
       roundPoints: s.stage === 'result' ? s.roundPoints : null,
-      nextGuesser: s.stage === 'scoreboard' || s.stage === 'result' ? (nextTurn(s, s.turn) === null ? null : s.order[nextTurn(s, s.turn)!]) : null,
+      nextGuesser: s.stage === 'scoreboard' || s.stage === 'result' ? (nextTurn(s, s.turn) === null ? null : guesserAt(s, nextTurn(s, s.turn)!)) : null,
       // own rounds (winner summary): role, outcome, points — question + answer are public after each reveal
       myRounds: s.log
         .filter((l) => !l.tiebreak && (l.guessers.includes(me) || me in l.points))
@@ -628,7 +684,9 @@ export const fishyGame: GameModule<FishyState> = {
 };
 
 function nextGuesserAfter(s: FishyState, left: string): string | null {
-  const i = s.order.indexOf(left);
-  for (let k = i + 1; k < s.order.length; k += 1) if (s.players.includes(s.order[k]!) && s.order[k] !== left) return s.order[k]!;
+  for (let t = s.turn + 1; t < totalTurns(s); t += 1) {
+    const g = guesserAt(s, t);
+    if (s.players.includes(g) && g !== left) return g;
+  }
   return null;
 }

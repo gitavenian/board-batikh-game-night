@@ -56,13 +56,18 @@ describe('Enough About You module in the shared engine', () => {
     return run(live, SYS, { type: 'tick' });
   };
   const start = (settings: Record<string, unknown> = {}, players = P, c: ContentSnapshot = content) =>
-    createLiveGame(eayGame, { players, joinOrder: players, starter: 'p2', settings: { writeSeconds: 60, voteSeconds: 20, finaleWriteSeconds: 'noLimit', finaleStyle: 'quick', finaleVoteSeconds: 10, presentSeconds: 120, revealTiming: 'afterEveryone', tiebreakVoteSeconds: 10, showExample: true, ...settings } }, deps(c));
+    createLiveGame(eayGame, { players, joinOrder: players, starter: 'p2', settings: { writeSeconds: 60, voteSeconds: 20, finaleWriteSeconds: 'noLimit', finaleStyle: 'quick', finaleVoteSeconds: 10, presentSeconds: 120, revealTiming: 'afterEveryone', tiebreakVoteSeconds: 10, showExample: true, scoreboardEvery: '1', ...settings } }, deps(c));
   const views = (live: LiveGame<EayState>) => buildViews(eayGame, live, { now, players: live.players.map((id) => ({ id }) as never) });
   const g = (live: LiveGame<EayState>, p: string) => views(live).players[p]!.game!.game as Record<string, unknown>;
   const proj = (live: LiveGame<EayState>) => views(live).projector.game!.game as Record<string, unknown>;
   const submit = (live: LiveGame<EayState>, p: string, payload: unknown) => run(live, pl(p), { type: 'submit', payload });
   const ga = (live: LiveGame<EayState>, p: string, action: unknown) => run(live, pl(p), { type: 'gameAction', action });
   const settle = (live: LiveGame<EayState>) => tick(live, 3_500); // 3…2…1 early finish
+  /** Next round; past the periodic standings when a checkpoint shows them (owner 2026-12-13). */
+  const nextRound = (live: LiveGame<EayState>, who: Actor, c2?: ContentSnapshot) => {
+    const a = c2 ? run(live, who, { type: 'next' }, c2) : run(live, who, { type: 'next' });
+    return a.state.stage === 'scoreboard' ? (c2 ? run(a, who, { type: 'next' }, c2) : run(a, who, { type: 'next' })) : a;
+  };
 
   /** Plays one regular round: everyone writes; voters pick by `pick(voter, answers)`. */
   const playRound = (live: LiveGame<EayState>, pick: (voter: string, s: EayState) => string | null) => {
@@ -143,7 +148,7 @@ describe('Enough About You module in the shared engine', () => {
     live = tick(live, 21_000);
     expect(live.state.stage).toBe('reveal');
     // next round: the subject writes nothing → thrown away, nobody scores, next subject
-    live = run(run(live, pl('p2'), { type: 'next' }), pl('p2'), { type: 'next' });
+    live = nextRound(live, pl('p2'));
     expect(live.state.subject).toBe('p3');
     const before = { ...live.scores };
     live = submit(live, 'p1', { text: 'F' });
@@ -177,9 +182,9 @@ describe('Enough About You module in the shared engine', () => {
     const c2 = snap([q(1), q(2)], { askedAbout: {} });
     let live = run(start({}, P, c2), pl('p2'), { type: 'next' }, c2);
     live = playRound(live, (v, s) => truthId(s));
-    live = run(run(live, pl('p2'), { type: 'next' }, c2), pl('p2'), { type: 'next' }, c2);
+    live = nextRound(live, pl('p2'), c2);
     live = playRound(live, (v, s) => truthId(s));
-    live = run(run(live, pl('p3'), { type: 'next' }, c2), pl('p3'), { type: 'next' }, c2);
+    live = nextRound(live, pl('p3'), c2);
     expect(live.state.exhausted).toBe(true);
     expect(live.paused?.reason).toBe('contentExhausted');
   });
@@ -189,7 +194,7 @@ describe('Enough About You module in the shared engine', () => {
     while (live.state.stage !== 'finaleWrite') {
       live = playRound(live, pick);
       const subj = live.state.subject!;
-      live = run(run(live, pl(subj), { type: 'next' }), pl(subj), { type: 'next' });
+      live = nextRound(live, pl(subj));
     }
     return live;
   };
@@ -405,5 +410,33 @@ describe('Enough About You module in the shared engine', () => {
     live = tick(live, 91_000); // nobody wrote → no sets → winner check
     expect(live.state.sets).toHaveLength(0);
     expect(eayGame.phase(allRounds(start()).state).timer).toBe('noLimit');
+  });
+
+  it('halfway standings (default): once after half the subjects; Score Check by the subject only, view-only (owner 2026-12-13)', () => {
+    let live = start({ scoreboardEvery: 'half' });
+    let boards = 0;
+    for (let r = 0; r < live.state.order.length; r += 1) {
+      live = playRound(live, (voter, s) => s.answers.find((a) => a.author !== voter)?.id ?? null);
+      expect(live.state.stage).toBe('reveal');
+      const subject = live.state.subject!;
+      if (r === 0) {
+        const other = live.state.players.find((p) => p !== subject)!;
+        expect(code(live, pl(other), { type: 'gameAction', action: { type: 'scoreCheck', open: true } })).toBe('notYourTurn');
+        const id = eayGame.phase(live.state).id;
+        const scores = { ...live.scores };
+        live = ga(live, subject, { type: 'scoreCheck', open: true });
+        expect((proj(live) as { scoreCheck: unknown }).scoreCheck).toEqual(scores);
+        expect(eayGame.phase(live.state).id).toBe(id);
+        live = ga(live, subject, { type: 'scoreCheck', open: false });
+      }
+      live = run(live, pl(subject), { type: 'next' });
+      if (live.state.stage === 'scoreboard') {
+        boards += 1;
+        expect(live.state.log).toHaveLength(Math.ceil(live.state.order.length / 2));
+        live = tick(live, 10_100);
+      }
+    }
+    expect(boards).toBe(1);
+    expect(live.state.stage).toBe('finaleWrite');
   });
 });

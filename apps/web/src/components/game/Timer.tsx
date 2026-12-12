@@ -32,3 +32,11 @@ export function TimerChip({ timer, receivedAt, size = 'phone' }: { timer: TimerV
     </span>
   );
 }
+
+/**
+ * Shared +30s rule (owner 2026-12-13): +30s exists only for a finite (running or paused) timer the server allows
+ * to extend. No limit / no timer / already used → callers render NO +30s control at all (never a disabled one).
+ */
+export function canAddTime(timer: TimerView | undefined): boolean {
+  return !!timer && (timer.kind === 'running' || timer.kind === 'paused') && timer.canAddTime;
+}
