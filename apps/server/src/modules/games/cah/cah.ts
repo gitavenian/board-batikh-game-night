@@ -5,6 +5,7 @@ import { parseTemplate } from '../../content/templates';
 import { acceptCombination, countDrawable, drawCards, newDeckState, pickDraw, releaseDraw, showDraw } from '../../selection/deck';
 import type { DisplayPart } from '../../selection/names';
 import type { DeckState, NameAssignment } from '../../selection/types';
+import { playIdOf, resolvePlay, withPlayIds } from '../judge/plays';
 import { cahWinner, customBlackIssue, detect, fillBlack, pickOf, type FilledSegment } from './cah-rules';
 import {
   canPlay,
@@ -65,6 +66,8 @@ export interface PlayedPart {
 }
 
 export interface Play {
+  /** Random opaque id (games/judge/plays.ts) — the judge names the winner by it, never by position. */
+  id?: string;
   author: string;
   parts: PlayedPart[];
 }
@@ -374,7 +377,7 @@ export const cahGame: GameModule<CahState> = {
       }
       if (!plays.length) return { ok: true, state: { ...next, exhausted: true } };
       // anonymous: shuffled on the server, never in arrival order (design.md Topic 5)
-      return { ok: true, state: { ...next, stage: 'reading', plays: shuffle(plays, ctx.rng), flipped: [], focus: null } };
+      return { ok: true, state: { ...next, stage: 'reading', plays: withPlayIds(shuffle(plays, ctx.rng), ctx.rng), flipped: [], focus: null } };
     }
     return { ok: false, code: 'wrongPhase' };
   },
@@ -386,7 +389,7 @@ export const cahGame: GameModule<CahState> = {
   },
 
   handleAction(s, playerId, action, ctx) {
-    const a = (action ?? {}) as { type?: string; drawId?: unknown; index?: unknown };
+    const a = (action ?? {}) as { type?: string; drawId?: unknown; index?: unknown; playId?: unknown };
     if (a.type === 'swap') return swapHand(s, playerId, ctx, WHITE_TYPES, ['choosing', 'writing', 'playing'].includes(s.stage));
     if (s.stage === 'choosing') {
       if (playerId !== s.judge) return { ok: false, code: 'notYourTurn' };
@@ -407,8 +410,11 @@ export const cahGame: GameModule<CahState> = {
     }
     if (s.stage === 'reading') {
       if (playerId !== s.judge) return { ok: false, code: 'notYourTurn' };
-      const index = typeof a.index === 'number' && Number.isInteger(a.index) ? a.index : -1;
-      if (index < 0 || index >= s.plays.length) return { ok: false, code: 'invalidPayload' };
+      if (a.type !== 'flip' && a.type !== 'winner') return { ok: false, code: 'invalidPayload' };
+      // by stable play id: an answer that left the reading is refused, never re-interpreted by position
+      const ref = resolvePlay(s.plays, a);
+      if (!ref.ok) return { ok: false, code: ref.code };
+      const index = ref.index;
       if (a.type === 'flip') {
         const flipped = s.flipped.includes(index) ? s.flipped : [...s.flipped, index];
         return { ok: true, state: { ...s, flipped, focus: index } };
@@ -541,7 +547,7 @@ export const cahGame: GameModule<CahState> = {
       // reading: the judge flips; everyone else only sees how many are flipped (+ their own card)
       plays:
         s.stage === 'reading' && isJudge
-          ? s.plays.map((p, i) => (s.flipped.includes(i) ? { flipped: true, parts: p.parts.map((x) => ({ text: x.text, dir: x.dir, translationAr: x.translationAr })) } : { flipped: false }))
+          ? s.plays.map((p, i) => (s.flipped.includes(i) ? { id: playIdOf(p, i), flipped: true, parts: p.parts.map((x) => ({ text: x.text, dir: x.dir, translationAr: x.translationAr })) } : { id: playIdOf(p, i), flipped: false }))
           : s.stage === 'result'
             ? s.plays.map((p, i) => ({ flipped: true, parts: p.parts.map((x) => ({ text: x.text, dir: x.dir })), author: p.author, winner: i === s.winnerIdx }))
             : [],

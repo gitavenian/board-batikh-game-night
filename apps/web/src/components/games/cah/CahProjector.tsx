@@ -158,40 +158,43 @@ export function CahProjector({ view, players, engine, timer, receivedAt, sticker
     const segments = shown?.flipped && shown.parts ? fillSegments(view.black.text, shown.parts.map((p) => p.text)) : undefined;
     const flippedCount = view.plays.filter((p) => p.flipped).length;
     const winner = map.get(view.roundWinner ?? '');
+    // owner review 2026-12-12: black card left · announcement + white cards as one centred column right ·
+    // footer (Next instruction | scoreboard) — nothing overlaps for up to eight answers, Pick 1 or Pick 2
     body = (
       <>
         <div className={s.readBlack}>
-          <BlackCard text={view.black.text} pick={view.black.pick} dir={view.black.dir} size="big" segments={segments} style={{ width: 560, minHeight: 760 }} />
+          <BlackCard text={view.black.text} pick={view.black.pick} dir={view.black.dir} size="big" segments={segments} style={{ width: 560, minHeight: result ? 720 : 760 }} />
         </div>
-        {!result ? (
-          <div className={s.readHead}>
-            {judge ? <Avatar name={judge.name} color={judge.color} photoUrl={judge.photoUrl} size={64} outline={4} /> : null}
-            {judgeName} is reading · {flippedCount} of {view.plays.length} flipped
-          </div>
-        ) : null}
-        <div className={s.readGrid} style={{ gridTemplateColumns: `repeat(${cols}, auto)`, top: result ? 80 : 140 }}>
-          {view.plays.map((play, i) => (
-            <Answer key={i} play={play} index={i} size={size} pick={view.black!.pick} focus={!result && view.focus === i} players={players} result={result} />
-          ))}
-        </div>
-        {result && winner ? (
-          <div className={s.resultLine}>
-            <Avatar name={winner.name} color={winner.color} photoUrl={winner.photoUrl} size={96} outline={5} />
-            <div>
-              <b>{winner.name} +1</b>
-              <span>
-                {nameOf(players, view.nextJudge)} judges next · {view.scores?.[winner.id] ?? 0} point{(view.scores?.[winner.id] ?? 0) === 1 ? '' : 's'}
-              </span>
+        <div className={s.readPanel}>
+          <div className={s.readPanelInner}>
+            {!result ? (
+              <div className={s.readHead}>
+                {judge ? <Avatar name={judge.name} color={judge.color} photoUrl={judge.photoUrl} size={64} outline={4} /> : null}
+                {judgeName} is reading · {flippedCount} of {view.plays.length} flipped
+              </div>
+            ) : winner ? (
+              <div className={s.resultLine}>
+                <Avatar name={winner.name} color={winner.color} photoUrl={winner.photoUrl} size={96} outline={5} />
+                <div>
+                  <b>{winner.name} +1</b>
+                  <span>
+                    {nameOf(players, view.nextJudge)} judges next · {view.scores?.[winner.id] ?? 0} point{(view.scores?.[winner.id] ?? 0) === 1 ? '' : 's'}
+                  </span>
+                </div>
+              </div>
+            ) : null}
+            <div className={s.readGrid} style={{ gridTemplateColumns: `repeat(${cols}, auto)` }}>
+              {view.plays.map((play, i) => (
+                <Answer key={i} play={play} index={i} size={size} pick={view.black!.pick} focus={!result && view.focus === i} players={players} result={result} />
+              ))}
             </div>
           </div>
-        ) : null}
+        </div>
         {result ? (
-          <>
+          <div className={s.readFoot}>
+            <p className={s.hint}>{judgeName} taps Next on their phone</p>
             <ScoreRow order={view.players} scores={view.scores ?? {}} players={players} />
-            <p className={`${s.hint} ${s.hintLeft}`} style={{ bottom: 52, fontSize: 28 }}>
-              {judgeName} taps Next on their phone
-            </p>
-          </>
+          </div>
         ) : null}
       </>
     );
@@ -208,45 +211,53 @@ export function CahProjector({ view, players, engine, timer, receivedAt, sticker
 
 function Intro({ view, players, credit }: { view: CahProjectorView; players: PublicPlayer[]; credit: string | null }) {
   const judge = byId(players).get(view.judge);
+  // owner review 2026-12-12: two balanced columns (title + rules + first judge | example), centred
+  // vertically; the Begin instruction and the attribution are separate lines of the footer
   return (
     <>
-      <h1 className={`${s.title} ${s.introTitle}`}>
-        Cards Against
-        <br />
-        Humanity
-      </h1>
-      <ol className={s.introRules}>
-        <li>
-          The judge picks a <b>black card</b>.
-        </li>
-        <li>
-          Everyone else plays their funniest <b>white card</b> from their phone{view.settings.writeMode === 'slot' ? ' — or writes their own' : ''}.
-        </li>
-        <li>The cards land face down. The judge flips them one by one, reads them out and picks a winner.</li>
-        <li>
-          Round winner gets a point and judges next. <b>First to {view.settings.target} wins.</b>
-        </li>
-      </ol>
-      <div className={s.firstJudge}>
-        {judge ? <Avatar name={judge.name} color={judge.color} photoUrl={judge.photoUrl} size={90} outline={5} /> : null}
-        {judge?.name ?? 'Someone'} is the first judge
-      </div>
-      {view.settings.showExample ? (
-        <div className={s.example}>
-          <p className={`${s.label} ${s.exampleLabel}`}>Example round</p>
-          <div className={s.exampleRow}>
-            <BlackCard text="The best Christmas present is ___." pick={1} size="small" style={{ transform: 'rotate(-3deg)' }} />
-            <div className={s.exampleWhites}>
-              <WhiteCard size="small" text="Socks. Again." style={{ transform: 'rotate(4deg)' }} />
-              <WhiteCard size="small" text="A very long nap." style={{ transform: 'rotate(-2deg)' }} />
-              <CardBack size="small" style={{ transform: 'rotate(3deg)' }} />
-            </div>
+      <div className={s.introGrid} style={view.settings.showExample ? undefined : { gridTemplateColumns: 'minmax(0, 1100px)', justifyContent: 'center' }}>
+        <div className={s.introCol}>
+          <h1 className={`${s.title} ${s.introTitle}`}>
+            Cards Against
+            <br />
+            Humanity
+          </h1>
+          <ol className={s.introRules}>
+            <li>
+              The judge picks a <b>black card</b>.
+            </li>
+            <li>
+              Everyone else plays their funniest <b>white card</b> from their phone{view.settings.writeMode === 'slot' ? ' — or writes their own' : ''}.
+            </li>
+            <li>The cards land face down. The judge flips them one by one, reads them out and picks a winner.</li>
+            <li>
+              Round winner gets a point and judges next. <b>First to {view.settings.target} wins.</b>
+            </li>
+          </ol>
+          <div className={s.firstJudge}>
+            {judge ? <Avatar name={judge.name} color={judge.color} photoUrl={judge.photoUrl} size={90} outline={5} /> : null}
+            {judge?.name ?? 'Someone'} is the first judge
           </div>
-          <p className={s.exampleNote}>Cards land face down → the judge flips them → the funniest one wins the point. Nobody knows who played what until the winner is picked.</p>
         </div>
-      ) : null}
-      {credit ? <p className={s.credit}>{credit}</p> : null}
-      <p className={s.hint}>{judge?.name ?? 'The first judge'} taps Begin ▶ on their phone</p>
+        {view.settings.showExample ? (
+          <div className={s.example}>
+            <p className={`${s.label} ${s.exampleLabel}`}>Example round</p>
+            <div className={s.exampleRow}>
+              <BlackCard text="The best Christmas present is ___." pick={1} size="small" style={{ transform: 'rotate(-3deg)' }} />
+              <div className={s.exampleWhites}>
+                <WhiteCard size="small" text="Socks. Again." style={{ transform: 'rotate(4deg)' }} />
+                <WhiteCard size="small" text="A very long nap." style={{ transform: 'rotate(-2deg)' }} />
+                <CardBack size="small" style={{ transform: 'rotate(3deg)' }} />
+              </div>
+            </div>
+            <p className={s.exampleNote}>Cards land face down → the judge flips them → the funniest one wins the point. Nobody knows who played what until the winner is picked.</p>
+          </div>
+        ) : null}
+      </div>
+      <div className={s.introFoot}>
+        <p className={s.hint}>{judge?.name ?? 'The first judge'} taps Begin ▶ on their phone</p>
+        {credit ? <p className={s.credit}>{credit}</p> : null}
+      </div>
     </>
   );
 }

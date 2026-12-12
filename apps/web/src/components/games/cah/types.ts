@@ -23,6 +23,8 @@ export interface CahPartView {
   translationAr?: string | null;
 }
 export interface CahPlayView {
+  /** Judge-only opaque play id (server games/judge/plays.ts): flip / winner name the play by it. */
+  id?: string;
   flipped: boolean;
   parts?: CahPartView[];
   author?: string;

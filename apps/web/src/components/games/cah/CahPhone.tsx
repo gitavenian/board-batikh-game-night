@@ -161,23 +161,41 @@ function WriteBox({ value, onChange, players, blanks, max, placeholder }: { valu
     const at = el?.selectionStart ?? value.length;
     onChange(value.slice(0, at) + token + value.slice(el?.selectionEnd ?? at));
   };
+  // owner review 2026-12-12: counter under the field; the helpers grouped in one labelled panel
   return (
     <>
       <textarea ref={area} className={`${s.input} ${s.textarea}`} dir="auto" maxLength={max} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} aria-label={placeholder} />
-      <div className={s.helpers}>
-        {blanks ? (
-          <button type="button" className={s.chip} disabled={blankCount >= 2} onClick={() => insert(' ___ ')}>
-            Add blank ___
+      <div className={s.writeMeta}>
+        <span>{blanks ? `${blankCount} / 2 blanks` : slots.length ? `${new Set(slots).size} player${new Set(slots).size === 1 ? '' : 's'} named` : ' '}</span>
+        <span>
+          {value.length} / {max}
+        </span>
+      </div>
+      <div className={s.helperPanel}>
+        <p className={s.helperTitle}>Add to your text</p>
+        <div className={s.helpers}>
+          {blanks ? (
+            <button type="button" className={s.chip} disabled={blankCount >= 2} onClick={() => insert(' ___ ')}>
+              Add blank ___
+            </button>
+          ) : null}
+          <button type="button" className={s.chip} disabled={new Set(slots).size >= players.length} onClick={() => insert(`{${tag(nextSlot())}}`)}>
+            Add player
           </button>
-        ) : null}
-        <button type="button" className={s.chip} disabled={new Set(slots).size >= players.length} onClick={() => insert(`{${tag(nextSlot())}}`)}>
-          Add player
-        </button>
-        <input className={s.input} style={{ width: 86, minHeight: 40, fontSize: 14 }} placeholder="he-word" value={he} onChange={(e) => setHe(e.target.value.replace(/[{}|]/g, ''))} aria-label="he form" />
-        <input className={s.input} style={{ width: 86, minHeight: 40, fontSize: 14 }} placeholder="she-word" value={she} onChange={(e) => setShe(e.target.value.replace(/[{}|]/g, ''))} aria-label="she form" />
-        <button type="button" className={s.chip} disabled={!he.trim() || !she.trim() || !slots.length} onClick={() => insert(`{${tag(lastSlot)}:${he.trim()}|${she.trim()}}`)}>
-          he/she
-        </button>
+        </div>
+        <div className={s.genderRow}>
+          <label>
+            he-word
+            <input className={s.input} placeholder="his" value={he} onChange={(e) => setHe(e.target.value.replace(/[{}|]/g, ''))} aria-label="he form" />
+          </label>
+          <label>
+            she-word
+            <input className={s.input} placeholder="her" value={she} onChange={(e) => setShe(e.target.value.replace(/[{}|]/g, ''))} aria-label="she form" />
+          </label>
+          <button type="button" className={s.chip} disabled={!he.trim() || !she.trim() || !slots.length} onClick={() => insert(`{${tag(lastSlot)}:${he.trim()}|${she.trim()}}`)}>
+            he/she
+          </button>
+        </div>
       </div>
     </>
   );
@@ -294,14 +312,19 @@ function Hand({ g, engine, seq, send, paused, canAdd, players }: { g: CahPlayerV
 
   if (engine.submitted) {
     const mine = (engine.yourSubmission as { cards?: CahSelection[] } | undefined)?.cards ?? [];
+    // owner review 2026-12-12: calmer spacing; Pick 1 = one centred card, Pick 2 = two numbered cards in order
     return (
-      <>
+      <div className={s.submitted}>
         <h1 className={s.phoneBig}>Submitted ✓</h1>
         {g.black ? <BlackCard size="mini" text={g.black.text} pick={g.black.pick} dir={g.black.dir} /> : null}
-        <div className={s.handGrid}>
+        <div className={`${s.submittedGrid} ${mine.length > 1 ? s.submittedTwo : s.submittedOne}`}>
           {mine.map((x, i) => {
             const h = 'card' in x ? g.hand.find((c) => c.id === x.card) : null;
-            return <WhiteCard key={i} size="phone" text={h ? (h.text ?? '') : 'write' in x ? x.write : ''} dir={h?.dir} />;
+            return (
+              <WhiteCard key={i} size="phone" text={h ? (h.text ?? '') : 'write' in x ? x.write : ''} dir={h?.dir}>
+                {mine.length > 1 ? <span className={s.orderTag}>{i + 1}</span> : null}
+              </WhiteCard>
+            );
           })}
         </div>
         <p className={`${s.phoneSub} ${s.center}`}>The judge reads them after everyone plays</p>
@@ -312,7 +335,7 @@ function Hand({ g, engine, seq, send, paused, canAdd, players }: { g: CahPlayerV
             </button>
           </Dock>
         ) : null}
-      </>
+      </div>
     );
   }
 
@@ -321,6 +344,7 @@ function Hand({ g, engine, seq, send, paused, canAdd, players }: { g: CahPlayerV
       <>
         {g.black ? <BlackCard size="mini" text={g.black.text} pick={g.black.pick} dir={g.black.dir} /> : null}
         <h1 className={s.phoneTitle}>{writing.blank ? 'Your blank card' : 'Write your own answer'}</h1>
+        {pick === 2 ? <p className={s.slotNote}>This answer goes in blank {Math.min(valid.filter((y) => !('write' in y) || (writing.blank ? y.blank !== writing.blank : true)).length + 1, 2)} — tap your cards in order: 1 fills the first blank, 2 the second.</p> : null}
         <WriteBox value={writing.text} onChange={(t) => setWriting({ ...writing, text: t })} players={players} max={120} placeholder="Your answer…" />
         <p className={s.phoneSub}>Players are picked at random when the card is shown.</p>
         <Dock>
@@ -430,7 +454,10 @@ function JudgeWait({ g, engine, players }: { g: CahPlayerView; engine: PlayerEng
 
 /** Judge · reading: tap each face-down card to flip it (it flips on the projector too), then pick + confirm the winner. */
 function JudgeRead({ g, seq, send }: { g: CahPlayerView; seq: number; send: Send }) {
-  const [pickIdx, setPickIdx] = useState<number | null>(null);
+  // owner review 2026-12-12: the selection is the play's stable id, never its position — if that answer
+  // leaves the reading the selection clears instead of silently moving to the card that slid into its place
+  const [pickId, setPickId] = useState<string | null>(null);
+  const picked = pickId !== null && g.plays.some((p) => p.id === pickId) ? pickId : null;
   const { busy, mark } = useOnce(seq);
   const tr = useTranslate();
   const allFlipped = g.plays.length > 0 && g.plays.every((p) => p.flipped);
@@ -450,15 +477,15 @@ function JudgeRead({ g, seq, send }: { g: CahPlayerView; seq: number; send: Send
       <div className={s.list}>
         {g.plays.map((p, i) => (
           <button
-            key={i}
+            key={p.id ?? i}
             type="button"
-            className={`${s.flipRow} ${(allFlipped ? pickIdx === i : g.focus === i) ? s.flipRowOn : ''}`}
+            className={`${s.flipRow} ${(allFlipped ? picked !== null && p.id === picked : g.focus === i) ? s.flipRowOn : ''}`}
             disabled={busy && !p.flipped}
             onClick={() => {
-              if (allFlipped) setPickIdx(i);
+              if (allFlipped) setPickId(p.id ?? null);
               else {
                 mark();
-                send(GAME_EVENTS.gameAction, { action: { type: 'flip', index: i } });
+                send(GAME_EVENTS.gameAction, { action: { type: 'flip', playId: p.id } });
               }
             }}
           >
@@ -483,7 +510,7 @@ function JudgeRead({ g, seq, send }: { g: CahPlayerView; seq: number; send: Send
       </div>
       {allFlipped ? (
         <Dock>
-          <button type="button" className={s.btnWhite} disabled={pickIdx === null || busy} onClick={() => (mark(), send(GAME_EVENTS.gameAction, { action: { type: 'winner', index: pickIdx } }))}>
+          <button type="button" className={s.btnWhite} disabled={picked === null || busy} onClick={() => (mark(), send(GAME_EVENTS.gameAction, { action: { type: 'winner', playId: picked } }))}>
             Confirm winner ✓
           </button>
         </Dock>

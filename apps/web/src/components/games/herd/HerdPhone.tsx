@@ -54,7 +54,7 @@ export function HerdPhone({ view, receivedAt, emit }: { view: GameScreenView<Pla
             <TimerChip timer={view.timer} receivedAt={receivedAt} />
           </div>
         ) : null}
-        <div key={`${g.stage}:${g.round}`} className="bb-phone-enter" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div key={`${g.stage}:${g.round}`} className={`bb-phone-enter ${s.phoneBody}`}>
           {body}
         </div>
       </div>
@@ -95,12 +95,12 @@ function Intro({ g, players, canNext, onBegin, seq }: { g: HerdPlayerView; playe
   );
 }
 
-function TranslatedCard({ q, label, size = 'phone', wave = 'mint' }: { q: { text: string; dir: 'ltr' | 'rtl'; translationAr?: string | null; language?: string | null }; label?: string; size?: 'phone' | 'small'; wave?: 'mint' | 'pink' }) {
+function TranslatedCard({ q, size = 'phone', wave = 'mint' }: { q: { text: string; dir: 'ltr' | 'rtl'; translationAr?: string | null; language?: string | null }; size?: 'phone' | 'small'; wave?: 'mint' | 'pink' }) {
   const [ar, setAr] = useState(false);
   const canTranslate = !!q.translationAr && q.language === 'en';
   return (
     <>
-      <QuestionCard label={label} size={size} wave={wave} text={ar && canTranslate ? q.translationAr! : q.text} dir={ar && canTranslate ? 'rtl' : q.dir} />
+      <QuestionCard size={size} wave={wave} text={ar && canTranslate ? q.translationAr! : q.text} dir={ar && canTranslate ? 'rtl' : q.dir} />
       {canTranslate ? (
         <button type="button" className={s.translate} onClick={() => setAr(!ar)} aria-pressed={ar}>
           {ar ? 'English' : 'عربي'}
@@ -231,7 +231,7 @@ function Answer({ g, engine, seq, send, paused, timerCanAdd, players }: { g: Her
           </span>
         </div>
       ) : null}
-      {q ? <TranslatedCard q={q} label={`Question ${g.round}`} /> : null}
+      {q ? <TranslatedCard q={q} /> : null}
       {engine.submitted ? (
         <div className={s.result}>
           <div className={s.title} style={{ fontSize: 22 }}>

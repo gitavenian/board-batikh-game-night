@@ -126,7 +126,7 @@ export function HerdProjector({ view, players, engine, timer, receivedAt, sticke
         <TimerPill timer={timer} receivedAt={receivedAt} />
         <div className={s.tag}>Reader: {reader}</div>
         <div className={s.center} style={{ top: 520 }}>
-          <QuestionCard label={`Question ${view.round}`} text={view.question?.text ?? ''} dir={view.question?.dir} style={{ width: cardW }} />
+          <QuestionCard text={view.question?.text ?? ''} dir={view.question?.dir} style={{ width: cardW }} />
         </div>
         {inGame.map((p, i) => (
           <Seat key={p.id} p={p} pos={pos[i]!} submitted={engine.submitted.includes(p.id)} editing={engine.editing.includes(p.id)} cow={view.cow === p.id} />
@@ -204,22 +204,33 @@ function Intro({ view, players }: { view: HerdProjectorView; players: PublicPlay
       {st.showExample ? (
         <div className={s.example}>
           <div className={s.exampleLabel}>EXAMPLE</div>
-          <div style={{ display: 'flex', justifyContent: 'center', margin: '12px 0' }}>
-            <QuestionCard size="small" text="Name something you find in a kitchen." />
+          {/* owner HM-01 2026-12-12: a projector-sized example card (36 px text), badge above the box like the real reveal */}
+          <div style={{ display: 'flex', justifyContent: 'center', margin: '14px 0 10px' }}>
+            <QuestionCard size="small" className={s.exampleCard} text="Name something you find in a kitchen." />
           </div>
-          <div style={{ display: 'flex', gap: 14, alignItems: 'flex-end', justifyContent: 'center', flexWrap: 'wrap' }}>
-            <span className={s.groupBox} style={{ fontSize: 22 }}>Spoon ×1</span>
-            <span className={s.groupBox} style={{ fontSize: 22 }}>Fridge ×2</span>
-            <span className={`${s.groupBox} ${s.groupHerd}`} style={{ fontSize: 28 }}>
-              Oven ×4
-              <span className={s.groupPoints} style={{ fontSize: 18 }}>
-                HERD!
+          <div className={s.exampleGroups}>
+            {[
+              ['Spoon ×1', false],
+              ['Fridge ×2', false],
+              ['Oven ×4', true],
+            ].map(([label, herd]) => (
+              <span key={label as string} className={s.exampleGroup}>
+                <span className={s.groupBadgeRow} style={{ height: 38, marginBottom: 6 }}>
+                  {herd ? (
+                    <span className={s.groupPoints} style={{ fontSize: 22 }}>
+                      HERD! +{st.scoring === 'classic' ? 1 : 2}
+                    </span>
+                  ) : null}
+                </span>
+                <span className={`${s.groupBox} ${herd ? s.groupHerd : ''}`} style={{ fontSize: herd ? 26 : 22, padding: '10px 20px' }}>
+                  {label}
+                </span>
               </span>
-            </span>
+            ))}
           </div>
           {st.pinkCow ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'center', marginTop: 16, fontWeight: 900, fontSize: 22 }}>
-              <PinkCow width={90} /> the one alone (Spoon) takes the pink cow
+            <div className={s.exampleNote}>
+              <PinkCow width={96} /> the one alone (Spoon) takes the pink cow
             </div>
           ) : null}
         </div>
@@ -234,41 +245,60 @@ function Reveal({ view, players }: { view: HerdProjectorView; players: PublicPla
   const r = view.result!;
   const groups = r.groups;
   const cowTo = r.cowTo ? nameOf(players, r.cowTo) : null;
+  const n = groups.length;
+  // owner HM-05 2026-12-12: one vertically balanced composition (card · pink-cow notice · groups) — the
+  // card shrinks as the groups need a second row, so nine players / nine groups still fit above the pill
+  const cardW = n > 6 ? 420 : n > 4 ? 500 : 580;
+  const qtext = n > 6 ? '36px' : n > 4 ? '42px' : '46px';
+  const anyPoints = groups.some((g) => g.points);
+  const showCow = view.settings.pinkCow && (cowTo || view.cow);
   return (
     <>
-      <div className={s.center} style={{ top: 250 }}>
-        <QuestionCard text={view.question?.text ?? ''} dir={view.question?.dir} size="projector" />
-      </div>
-      {view.settings.pinkCow && (cowTo || view.cow) ? (
-        <div className={s.cowMove} style={{ animationDelay: `${groups.length * 500}ms` }}>
-          <PinkCow width={170} className={cowTo ? s.cowRun : undefined} style={cowTo ? { animationDelay: `${groups.length * 500 + 300}ms` } : undefined} />
-          <span className={s.cowChip}>{cowTo ? `→ ${cowTo} (only one alone)` : `stays with ${nameOf(players, view.cow)}`}</span>
-        </div>
-      ) : null}
-      <div className={s.reveal} style={{ top: groups.length > 6 ? 470 : 520 }}>
-        {groups.map((g, i) => (
-          <div key={g.id} className={s.group} style={{ animationDelay: `${i * 500}ms` } as CSSProperties}>
-            <div className={`${s.groupBox} ${g.herd ? s.groupHerd : ''}`} dir="auto">
-              {g.answers[0]}
-              {g.answers.length > 1 ? <span className={s.groupAlt}>also: {g.answers.slice(1).join(' · ')}</span> : null}
-              {g.points ? (
-                <span className={s.groupPoints} style={{ animationDelay: `${groups.length * 500}ms` }}>
-                  {g.herd ? 'HERD! ' : ''}+{g.points}
-                </span>
-              ) : null}
-            </div>
-            <div className={s.groupAvatars}>
-              {g.members.map((m) => {
-                const p = map.get(m);
-                return p ? <Avatar key={m} name={p.name} color={p.color} photoUrl={p.photoUrl} size={g.members.length > 4 ? 52 : 60} outline={4} /> : null;
-              })}
-            </div>
-            <span className={s.groupCount}>×{g.members.length}</span>
+      <div className={s.revealStage}>
+        <div className={s.revealInner} style={{ ['--rgap' as string]: n > 4 ? '40px' : '52px', ['--rowgap' as string]: n > 6 ? '26px' : '36px' }}>
+          <div className={s.revealTop}>
+            <span />
+            <QuestionCard text={view.question?.text ?? ''} dir={view.question?.dir} size="projector" style={{ width: cardW, ['--qtext' as string]: qtext }} />
+            {showCow ? (
+              <div className={s.cowMove} style={{ animationDelay: `${n * 500}ms` }}>
+                <PinkCow width={n > 6 ? 140 : 170} className={cowTo ? s.cowRun : undefined} style={cowTo ? { animationDelay: `${n * 500 + 300}ms` } : undefined} />
+                <span className={s.cowChip}>{cowTo ? `→ ${cowTo} (only one alone)` : `stays with ${nameOf(players, view.cow)}`}</span>
+              </div>
+            ) : (
+              <span />
+            )}
           </div>
-        ))}
+          <div className={s.reveal}>
+            {groups.map((g, i) => (
+              <div key={g.id} className={s.group} style={{ animationDelay: `${i * 500}ms` } as CSSProperties}>
+                {/* owner HM-08 2026-12-12: the badge has its own row (reserved for every group when any scores) — never over the answer */}
+                {anyPoints ? (
+                  <div className={s.groupBadgeRow}>
+                    {g.points ? (
+                      <span className={s.groupPoints} style={{ animationDelay: `${n * 500}ms` }}>
+                        {g.herd ? 'HERD! ' : ''}+{g.points}
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
+                <div className={`${s.groupBox} ${g.herd ? s.groupHerd : ''}`} dir="auto">
+                  {g.answers[0]}
+                  {g.answers.length > 1 ? <span className={s.groupAlt}>also: {g.answers.slice(1).join(' · ')}</span> : null}
+                </div>
+                <div className={s.groupAvatars}>
+                  {g.members.map((m) => {
+                    const p = map.get(m);
+                    return p ? <Avatar key={m} name={p.name} color={p.color} photoUrl={p.photoUrl} size={g.members.length > 4 || n > 6 ? 52 : 60} outline={4} /> : null;
+                  })}
+                </div>
+                <span className={s.groupCount}>×{g.members.length}</span>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
-      {!groups.some((g) => g.points) && groups.length ? (
-        <div className={`${s.pill} ${s.hint}`} style={{ animationDelay: `${groups.length * 500}ms` }}>
+      {!anyPoints && groups.length ? (
+        <div className={`${s.pill} ${s.hint}`} style={{ animationDelay: `${n * 500}ms` }}>
           {groups.length > 1 && groups[groups.length - 1]!.members.length === groups[groups.length - 2]!.members.length ? 'Tie for the biggest herd — nobody scores' : 'All different — nobody scores'}
           {view.noAnswer.length ? ` · ${view.noAnswer.length} no answer` : ''}
         </div>

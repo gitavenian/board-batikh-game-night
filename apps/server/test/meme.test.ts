@@ -46,7 +46,7 @@ describe('What Do You Meme module in the shared engine', () => {
     return tick(live, 3100, c);
   };
   const flipAll = (live: LiveGame<MemeState>) => {
-    for (let i = 0; i < live.state.plays.length; i += 1) live = run(live, pl(live.state.judge), { type: 'gameAction', action: { type: 'flip', index: i } });
+    for (let i = 0; i < live.state.plays.length; i += 1) live = run(live, pl(live.state.judge), { type: 'gameAction', action: { type: 'flip', playId: live.state.plays[i]!.id } });
     return live;
   };
   const TEMP = 'TempUploadRef_0123456789abcdef';
@@ -78,10 +78,10 @@ describe('What Do You Meme module in the shared engine', () => {
     const pv = JSON.stringify(views(live).projector);
     expect(pv).not.toMatch(/"author"/);
     expect(gameOf(live, 'p2').captions).toEqual([]); // non-judges: only counts + their own caption
-    expect(code(live, pl('p1'), { type: 'gameAction', action: { type: 'winner', index: 0 } })).toBe('wrongPhase'); // flip all first
+    expect(code(live, pl('p1'), { type: 'gameAction', action: { type: 'winner', playId: live.state.plays[0]!.id } })).toBe('wrongPhase'); // flip all first
     live = flipAll(live);
     const winner = live.state.plays[1]!.author;
-    live = run(live, pl('p1'), { type: 'gameAction', action: { type: 'winner', index: 1 } });
+    live = run(live, pl('p1'), { type: 'gameAction', action: { type: 'winner', playId: live.state.plays[1]!.id } });
     expect(live.state.stage).toBe('result');
     expect(live.scores[winner]).toBe(1);
     expect(views(live).projector.game!.game).toMatchObject({ roundWinner: winner, nextJudge: winner });
@@ -119,7 +119,7 @@ describe('What Do You Meme module in the shared engine', () => {
     // the win of an uploaded round never keeps the photo
     live = flipAll(playAll(live));
     const w = live.state.plays[0]!.author;
-    live = run(live, pl('p1'), { type: 'gameAction', action: { type: 'winner', index: 0 } });
+    live = run(live, pl('p1'), { type: 'gameAction', action: { type: 'winner', playId: live.state.plays[0]!.id } });
     // owner 2026-12-10: the winning upload keeps its in-memory reference for the recap
     expect(live.state.wins[w]![0]).toMatchObject({ photo: null, temp: TEMP, uploaded: true });
     live = run(run(live, pl('p1'), { type: 'next' }), pl('p1'), { type: 'next' });
@@ -185,7 +185,7 @@ describe('What Do You Meme module in the shared engine', () => {
     expect(Object.values(live.scores).every((v) => v === 0)).toBe(true);
     live = flipAll(playAll(toPlaying(live)));
     const w = live.state.plays[0]!.author;
-    live = run(live, pl('p1'), { type: 'gameAction', action: { type: 'winner', index: 0 } });
+    live = run(live, pl('p1'), { type: 'gameAction', action: { type: 'winner', playId: live.state.plays[0]!.id } });
     live = run(live, HOST, { type: 'skipRound' });
     expect(live.state.stage).toBe('choosing');
     expect(live.state.judge).toBe(w);

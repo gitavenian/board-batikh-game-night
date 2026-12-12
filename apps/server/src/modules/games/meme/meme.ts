@@ -6,6 +6,7 @@ import { acceptCombination, countDrawable, drawCards, newDeckState, pickDraw, re
 import type { DisplayPart } from '../../selection/names';
 import type { DeckState } from '../../selection/types';
 import { cahWinner, detect } from '../cah/cah-rules';
+import { playIdOf, resolvePlay, withPlayIds } from '../judge/plays';
 import {
   canPlay,
   entriesIssue,
@@ -55,6 +56,8 @@ export interface MemeCaption {
 }
 
 export interface MemePlay {
+  /** Random opaque id (games/judge/plays.ts) — the judge names the winner by it, never by position. */
+  id?: string;
   author: string;
   caption: MemeCaption;
 }
@@ -323,7 +326,7 @@ export const memeGame: GameModule<MemeState> = {
       }
       if (!plays.length) return { ok: true, state: { ...next, exhausted: true } };
       // anonymous: shuffled on the server, never in arrival order (design.md Topic 5)
-      return { ok: true, state: { ...next, stage: 'reading', plays: shuffle(plays, ctx.rng), flipped: [], focus: null } };
+      return { ok: true, state: { ...next, stage: 'reading', plays: withPlayIds(shuffle(plays, ctx.rng), ctx.rng), flipped: [], focus: null } };
     }
     return { ok: false, code: 'wrongPhase' };
   },
@@ -336,7 +339,7 @@ export const memeGame: GameModule<MemeState> = {
   },
 
   handleAction(s, playerId, action, ctx) {
-    const a = (action ?? {}) as { type?: string; drawId?: unknown; index?: unknown; temp?: unknown };
+    const a = (action ?? {}) as { type?: string; drawId?: unknown; index?: unknown; playId?: unknown; temp?: unknown };
     if (a.type === 'swap') return swapHand(s, playerId, ctx, CAPTION_TYPES, ['choosing', 'uploading', 'playing'].includes(s.stage));
     // Sent by the SERVER's upload endpoint only (phones' gameActions with a "server:" type are refused by
     // the realtime bridge): the processed upload is in memory under this opaque reference.
@@ -377,8 +380,11 @@ export const memeGame: GameModule<MemeState> = {
     if (s.stage === 'reading') {
       if (playerId !== s.judge) return { ok: false, code: 'notYourTurn' };
       if (s.photoLost) return { ok: false, code: 'wrongPhase' }; // the photo must be back first
-      const index = typeof a.index === 'number' && Number.isInteger(a.index) ? a.index : -1;
-      if (index < 0 || index >= s.plays.length) return { ok: false, code: 'invalidPayload' };
+      if (a.type !== 'flip' && a.type !== 'winner') return { ok: false, code: 'invalidPayload' };
+      // by stable play id (same fix as CAH): a caption that left the reading is refused, never re-mapped by position
+      const ref = resolvePlay(s.plays, a);
+      if (!ref.ok) return { ok: false, code: ref.code };
+      const index = ref.index;
       if (a.type === 'flip') {
         const flipped = s.flipped.includes(index) ? s.flipped : [...s.flipped, index];
         return { ok: true, state: { ...s, flipped, focus: index } };
@@ -528,7 +534,7 @@ export const memeGame: GameModule<MemeState> = {
       swapsLeft: s.swapHand ? Math.max(0, s.swaps - (s.swapsUsed[me] ?? 0)) : 0,
       captions:
         s.stage === 'reading' && isJudge
-          ? s.plays.map((p, i) => (s.flipped.includes(i) ? { flipped: true, text: p.caption.text, dir: p.caption.dir, translationAr: p.caption.translationAr } : { flipped: false }))
+          ? s.plays.map((p, i) => (s.flipped.includes(i) ? { id: playIdOf(p, i), flipped: true, text: p.caption.text, dir: p.caption.dir, translationAr: p.caption.translationAr } : { id: playIdOf(p, i), flipped: false }))
           : s.stage === 'result'
             ? s.plays.map((p, i) => ({ flipped: true, text: p.caption.text, dir: p.caption.dir, author: p.author, winner: i === s.winnerIdx }))
             : [],

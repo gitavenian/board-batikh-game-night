@@ -467,7 +467,10 @@ function JudgeWait({ g, engine, players }: { g: MemePlayerView; engine: PlayerEn
 
 /** Judge · reading (no photo on the phone): tap each caption to flip it (projector previews it on the photo), then pick + confirm. */
 function JudgeRead({ g, seq, send }: { g: MemePlayerView; seq: number; send: Send }) {
-  const [pickIdx, setPickIdx] = useState<number | null>(null);
+  // owner review 2026-12-12: the selection is the play's stable id, never its position — if that answer
+  // leaves the reading the selection clears instead of silently moving to the card that slid into its place
+  const [pickId, setPickId] = useState<string | null>(null);
+  const picked = pickId !== null && g.captions.some((p) => p.id === pickId) ? pickId : null;
   const { busy, mark } = useOnce(seq);
   const tr = useTranslate();
   const allFlipped = g.captions.length > 0 && g.captions.every((c) => c.flipped);
@@ -486,15 +489,15 @@ function JudgeRead({ g, seq, send }: { g: MemePlayerView; seq: number; send: Sen
       <div className={s.list}>
         {g.captions.map((c, i) => (
           <button
-            key={i}
+            key={c.id ?? i}
             type="button"
-            className={`${s.flipRow} ${(allFlipped ? pickIdx === i : g.focus === i) ? s.flipRowOn : ''}`}
+            className={`${s.flipRow} ${(allFlipped ? picked !== null && c.id === picked : g.focus === i) ? s.flipRowOn : ''}`}
             disabled={busy && !c.flipped}
             onClick={() => {
-              if (allFlipped) setPickIdx(i);
+              if (allFlipped) setPickId(c.id ?? null);
               else {
                 mark();
-                send(GAME_EVENTS.gameAction, { action: { type: 'flip', index: i } });
+                send(GAME_EVENTS.gameAction, { action: { type: 'flip', playId: c.id } });
               }
             }}
           >
@@ -514,7 +517,7 @@ function JudgeRead({ g, seq, send }: { g: MemePlayerView; seq: number; send: Sen
       </div>
       {allFlipped ? (
         <Dock>
-          <button type="button" className={s.btnPink} disabled={pickIdx === null || busy} onClick={() => (mark(), send(GAME_EVENTS.gameAction, { action: { type: 'winner', index: pickIdx } }))}>
+          <button type="button" className={s.btnPink} disabled={picked === null || busy} onClick={() => (mark(), send(GAME_EVENTS.gameAction, { action: { type: 'winner', playId: picked } }))}>
             Confirm winner ✓
           </button>
         </Dock>

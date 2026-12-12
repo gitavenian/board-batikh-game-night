@@ -112,8 +112,8 @@ export function PinkCow({ width = 190, className, style }: { width?: number; cla
   );
 }
 
-/** White question card with a mint (or pink) wave and the peeking cow. */
-export function QuestionCard({ label, text, dir = 'ltr', wave = 'mint', size = 'projector', children, selected, onClick, className, style }: { label?: string; text: ReactNode; dir?: 'ltr' | 'rtl'; wave?: 'mint' | 'pink'; size?: 'projector' | 'phone' | 'small'; children?: ReactNode; selected?: boolean; onClick?: () => void; className?: string; style?: CSSProperties }) {
+/** White question card with a mint (or pink) wave and the peeking cow (owner HM-04 2026-12-12: no "Question n" label on any card). */
+export function QuestionCard({ text, dir = 'ltr', wave = 'mint', size = 'projector', children, selected, onClick, className, style }: { text: ReactNode; dir?: 'ltr' | 'rtl'; wave?: 'mint' | 'pink'; size?: 'projector' | 'phone' | 'small'; children?: ReactNode; selected?: boolean; onClick?: () => void; className?: string; style?: CSSProperties }) {
   const Tag = onClick ? 'button' : 'div';
   return (
     <Tag type={onClick ? 'button' : undefined} className={`${s.card} ${s[`card_${size}`]} ${selected ? s.cardSelected : ''} ${className ?? ''}`} style={style} onClick={onClick} aria-pressed={onClick ? !!selected : undefined}>
@@ -123,7 +123,6 @@ export function QuestionCard({ label, text, dir = 'ltr', wave = 'mint', size = '
       <span className={s.cardCow}>
         <CowFace size={size === 'projector' ? 108 : 64} />
       </span>
-      {label ? <span className={s.cardLabel}>{label}</span> : null}
       <span className={s.cardText} dir={dir} lang={dir === 'rtl' ? 'ar' : undefined}>
         {text}
       </span>

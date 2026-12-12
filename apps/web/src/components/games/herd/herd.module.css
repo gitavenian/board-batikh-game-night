@@ -129,7 +129,8 @@
   border: 0;
   border-radius: 22px;
   background: #fff;
-  box-shadow: 0 14px 30px rgba(21, 21, 21, 0.18), 0 0 0 1.5px rgba(21, 21, 21, 0.06);
+  /* owner HM-06 2026-12-12: thin external border kept + soft shadow; the wave stays inside the rounded card (overflow hidden) */
+  box-shadow: 0 0 0 2px #e4e4df, 0 10px 22px rgba(21, 21, 21, 0.16);
   color: var(--h-ink);
   font: inherit;
   text-align: center;
@@ -157,7 +158,7 @@ button.card:active {
   transform: scale(0.985);
 }
 .cardSelected {
-  box-shadow: 0 0 0 4px var(--h-ink), 0 10px 20px rgba(21, 21, 21, 0.18);
+  box-shadow: 0 0 0 4px var(--h-ink), 0 10px 22px rgba(21, 21, 21, 0.2);
 }
 .wave {
   position: absolute;
@@ -176,15 +177,6 @@ button.card:active {
   right: 20px;
   bottom: 40px;
 }
-.cardLabel {
-  position: relative;
-  align-self: flex-start;
-  font-size: 18px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: #aaa;
-}
 .cardText {
   position: relative;
   z-index: 1;
@@ -195,7 +187,7 @@ button.card:active {
   overflow-wrap: anywhere;
 }
 .card_projector .cardText {
-  font-size: 46px;
+  font-size: var(--qtext, 46px);
 }
 .card_phone .cardText {
   font-size: 21px;
@@ -405,30 +397,69 @@ button.card:active {
 }
 .example {
   position: absolute;
-  left: 1080px;
-  top: 250px;
-  width: 660px;
-  padding: 24px;
+  left: 1060px;
+  top: 240px;
+  width: 700px;
+  padding: 22px 24px 24px;
   border: 3px dashed var(--h-ink);
   border-radius: 22px;
   background: rgba(255, 255, 255, 0.85);
 }
 .exampleLabel {
   font-family: var(--font-herd), 'Archivo Black', sans-serif;
-  font-size: 22px;
+  font-size: 24px;
   letter-spacing: 0.08em;
+}
+/* owner HM-01 2026-12-12: the example question reads from the back of the room */
+.exampleCard {
+  width: 460px;
+  min-height: 250px;
+  padding: 30px 32px 0;
+}
+.exampleCard .cardText {
+  font-size: 36px;
+  line-height: 1.18;
+}
+.exampleGroups {
+  display: flex;
+  gap: 18px;
+  align-items: flex-end;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.exampleGroup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.exampleNote {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: center;
+  margin-top: 16px;
+  font-weight: 900;
+  font-size: 24px;
+  white-space: nowrap;
 }
 
 /* choosing */
 .choosing {
   position: absolute;
   left: 50%;
-  top: 130px;
-  transform: translateX(-50%);
+  top: 50%;
+  transform: translate(-50%, -50%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 50px;
+  gap: 100px;
+}
+/* owner HM-07 2026-12-12: the fanned cards overhang the pile box by ~58 px down and ~66 px left —
+   compensate so the VISIBLE gap is the 100 px reference and the stack sits on the centre line */
+.choosing .pile {
+  left: 33px;
+  margin-bottom: 58px;
 }
 .choosingLine {
   display: flex;
@@ -448,22 +479,41 @@ button.card:active {
   font-size: 40px;
   white-space: nowrap;
 }
-.reveal {
+/* owner HM-05 2026-12-12: card + pink-cow notice + groups form ONE composition, centred vertically in
+   the space above the hint pill for any number of groups (margin:auto keeps a too-tall one top-aligned) */
+.revealStage {
   position: absolute;
-  left: 120px;
-  right: 120px;
-  top: 500px;
+  left: 96px;
+  right: 96px;
+  top: 40px;
+  bottom: 124px;
+  display: flex;
+  flex-direction: column;
+}
+.revealInner {
+  margin: auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--rgap, 52px);
+}
+.revealTop {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  column-gap: 56px;
+}
+.reveal {
   display: flex;
   justify-content: center;
   align-items: flex-start;
-  gap: 40px;
+  gap: var(--rowgap, 36px) 48px;
   flex-wrap: wrap;
 }
 .group {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   max-width: 420px;
   animation: h-pop 500ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
@@ -500,15 +550,27 @@ button.card:active {
     box-shadow: 0 8px 0 var(--h-ink), 0 0 0 24px rgba(94, 211, 194, 0.15);
   }
 }
+/* owner HM-08 2026-12-12: the points badge never covers the answer — it sits in its own row above the
+   box (reserved for every group so the boxes stay aligned), on one line, painted above the herd glow */
+.groupBadgeRow {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 46px;
+  margin-bottom: 8px;
+}
 .groupPoints {
-  position: absolute;
-  right: -26px;
-  top: -30px;
-  padding: 6px 16px;
+  display: inline-block;
+  padding: 6px 18px;
   border-radius: 999px;
   background: var(--h-ink);
   color: #fff;
+  font-family: var(--font-herd), 'Archivo Black', sans-serif;
   font-size: 26px;
+  line-height: 1.2;
+  white-space: nowrap;
   animation: h-boom 800ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 @keyframes h-boom {
@@ -528,13 +590,18 @@ button.card:active {
   font-size: 28px;
 }
 .cowMove {
-  position: absolute;
-  right: 160px;
-  top: 90px;
+  justify-self: start;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 10px;
+  animation: h-fade 400ms ease both;
+}
+@keyframes h-fade {
+  from {
+    opacity: 0;
+  }
 }
 .cowRun {
   animation: h-cow-run 1200ms cubic-bezier(0.45, 0, 0.2, 1) both;
@@ -560,7 +627,8 @@ button.card:active {
   background: var(--h-pink);
   font-family: var(--font-herd), 'Archivo Black', sans-serif;
   font-size: 28px;
-  white-space: nowrap;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 
 /* scoreboard */
@@ -851,8 +919,14 @@ button.card:active {
 /* owner 2026-12-09: fits real phones — no negative margins / clipping; the page scrolls, the fixed dock keeps clear of the home bar */
 .phone {
   position: relative;
-  padding: 4px 0 calc(130px + env(safe-area-inset-bottom));
-  overflow-x: clip;
+  padding: 6px 0 calc(140px + env(safe-area-inset-bottom));
+}
+/* owner HM-02/03 2026-12-12: card outlines, input borders and the 4 px gold focus ring (offset 6 px)
+   must stay fully visible — the column keeps 20 px side padding and NOTHING here clips horizontally */
+.phoneBody {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
 }
 .phoneInner {
   position: relative;
@@ -883,6 +957,8 @@ button.card:active {
   font-size: 30px;
 }
 .input {
+  /* keyboard open: the focused field (+ its focus ring) scrolls clear of the fixed dock */
+  scroll-margin: 24px 0 calc(150px + env(safe-area-inset-bottom));
   width: 100%;
   min-height: 56px;
   padding: 12px 16px;
@@ -1130,6 +1206,7 @@ button.card:active {
   .groupHerd,
   .groupPoints,
   .cowRun,
+  .cowMove,
   .row,
   .seatCow,
   .pileTop,

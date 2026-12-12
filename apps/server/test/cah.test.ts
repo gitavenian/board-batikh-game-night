@@ -75,7 +75,7 @@ describe('CAH module in the shared engine', () => {
     return tick(live, 3100, c); // the shared 3…2…1 after everyone submitted
   };
   const flipAll = (live: LiveGame<CahState>) => {
-    for (let i = 0; i < live.state.plays.length; i += 1) live = run(live, pl(live.state.judge), { type: 'gameAction', action: { type: 'flip', index: i } });
+    for (let i = 0; i < live.state.plays.length; i += 1) live = run(live, pl(live.state.judge), { type: 'gameAction', action: { type: 'flip', playId: live.state.plays[i]!.id } });
     return live;
   };
 
@@ -109,9 +109,9 @@ describe('CAH module in the shared engine', () => {
     let v = buildViews(cahGame, live, { now, players: P.map((id) => ({ id }) as never) });
     expect(JSON.stringify(v.projector.game)).not.toMatch(/"author"/);
     expect((v.projector.game as { game: { plays: { flipped: boolean }[] } }).game.plays.every((p) => !p.flipped)).toBe(true);
-    expect(code(live, pl('p1'), { type: 'gameAction', action: { type: 'winner', index: 0 } })).toBe('wrongPhase'); // flip all first
-    expect(code(live, pl('p2'), { type: 'gameAction', action: { type: 'flip', index: 0 } })).toBe('notYourTurn');
-    live = run(live, pl('p1'), { type: 'gameAction', action: { type: 'flip', index: 1 } });
+    expect(code(live, pl('p1'), { type: 'gameAction', action: { type: 'winner', playId: live.state.plays[0]!.id } })).toBe('wrongPhase'); // flip all first
+    expect(code(live, pl('p2'), { type: 'gameAction', action: { type: 'flip', playId: live.state.plays[0]!.id } })).toBe('notYourTurn');
+    live = run(live, pl('p1'), { type: 'gameAction', action: { type: 'flip', playId: live.state.plays[1]!.id } });
     v = buildViews(cahGame, live, { now, players: P.map((id) => ({ id }) as never) });
     const pv = (v.projector.game as { game: { plays: { flipped: boolean; parts?: { text: string }[] }[]; focus: number } }).game;
     expect(pv.plays[1]!.flipped).toBe(true);
@@ -120,7 +120,7 @@ describe('CAH module in the shared engine', () => {
     expect(JSON.stringify(v.players.p2!.game)).not.toMatch(/"author"/);
     live = flipAll(live);
     const winnerAuthor = live.state.plays[2]!.author;
-    live = run(live, pl('p1'), { type: 'gameAction', action: { type: 'winner', index: 2 } });
+    live = run(live, pl('p1'), { type: 'gameAction', action: { type: 'winner', playId: live.state.plays[2]!.id } });
     expect(live.state.stage).toBe('result');
     expect(live.scores[winnerAuthor]).toBe(1);
     expect(live.state.wins[winnerAuthor]![0]!.segments.some((s) => s.kind === 'answer')).toBe(true);
@@ -263,8 +263,8 @@ describe('CAH module in the shared engine', () => {
     live = flipAll(playAll(toPlaying(live)));
     const w = live.state.plays[0]!.author;
     const phase = live.phaseId;
-    live = run(live, pl('p1'), { type: 'gameAction', action: { type: 'winner', index: 0 }, phaseId: phase });
-    expect(code(live, pl('p1'), { type: 'gameAction', action: { type: 'winner', index: 0 }, phaseId: phase })).toBe('stalePhase');
+    live = run(live, pl('p1'), { type: 'gameAction', action: { type: 'winner', playId: live.state.plays[0]!.id }, phaseId: phase });
+    expect(code(live, pl('p1'), { type: 'gameAction', action: { type: 'winner', playId: live.state.plays[0]!.id }, phaseId: phase })).toBe('stalePhase');
     live = run(live, HOST, { type: 'skipRound' });
     expect(live.state.judge).toBe(w);
     expect(live.scores[w]).toBe(1);
@@ -272,9 +272,10 @@ describe('CAH module in the shared engine', () => {
   });
 
   it('pause and restart: the saved game resumes paused mid-reading with the same cards, flips and hands', () => {
-    let live = run(playAll(toPlaying(start())), pl('p1'), { type: 'gameAction', action: { type: 'flip', index: 0 } });
+    let live = playAll(toPlaying(start()));
+    live = run(live, pl('p1'), { type: 'gameAction', action: { type: 'flip', playId: live.state.plays[0]!.id } });
     live = run(live, HOST, { type: 'pause' });
-    expect(code(live, pl('p1'), { type: 'gameAction', action: { type: 'flip', index: 1 } })).toBe('paused');
+    expect(code(live, pl('p1'), { type: 'gameAction', action: { type: 'flip', playId: live.state.plays[1]!.id } })).toBe('paused');
     const saved = JSON.parse(JSON.stringify(live)) as LiveGame<CahState>;
     const back = restoreAfterCrash(saved);
     expect(back.paused).toEqual({ reason: 'crashRecovery' });
@@ -295,7 +296,7 @@ describe('CAH module in the shared engine', () => {
   it('first to the target wins; nine players get distinct hands', () => {
     let live = start({ target: 1 });
     live = flipAll(playAll(toPlaying(live)));
-    live = run(live, pl('p1'), { type: 'gameAction', action: { type: 'winner', index: 1 } });
+    live = run(live, pl('p1'), { type: 'gameAction', action: { type: 'winner', playId: live.state.plays[1]!.id } });
     expect(live.finished?.winners).toEqual([live.state.plays[1]!.author]);
     const nine = Array.from({ length: 9 }, (_, i) => `n${i}`);
     const c9 = snap([...pick1, ...Array.from({ length: 80 }, (_, i) => white(i))], EMPTY_RESTRICTIONS, nine);

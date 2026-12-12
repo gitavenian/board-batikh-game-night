@@ -15,6 +15,8 @@ export interface MemePhotoView {
   photoUrl: string | null;
 }
 export interface MemeCaptionView {
+  /** Judge-only opaque play id (server games/judge/plays.ts): flip / winner name the caption by it. */
+  id?: string;
   flipped: boolean;
   text?: string;
   dir?: 'ltr' | 'rtl';

@@ -264,24 +264,31 @@ button.white {
   font-size: 17px;
   font-weight: 900;
 }
+/* owner review 2026-12-12: logo + wordmark centred as one block on every card-back variant */
 .back {
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 0.45em;
+  text-align: center;
 }
 .white.back {
   color: #111;
 }
 .backLogo {
-  width: 42%;
-  max-width: 120px;
-  align-self: center;
+  display: block;
+  width: 46%;
+  max-width: 130px;
+  aspect-ratio: 1;
   object-fit: contain;
 }
 .backWord {
+  display: block;
+  width: 100%;
   font-weight: 900;
-  font-size: 0.9em;
-  line-height: 1;
+  font-size: 0.82em;
+  line-height: 1.05;
+  text-align: center;
+  white-space: nowrap;
 }
 .playerChip,
 .genderChip {
@@ -398,22 +405,33 @@ button.white {
   letter-spacing: 0.06em;
 }
 
-.introTitle {
+/* owner review 2026-12-12: two columns with a wide gutter, vertically centred above the footer */
+.introGrid {
   position: absolute;
   left: 120px;
-  top: 90px;
-  font-size: 128px;
+  right: 110px;
+  top: 54px;
+  bottom: 190px;
+  display: grid;
+  grid-template-columns: minmax(0, 760px) minmax(0, 820px);
+  justify-content: space-between;
+  align-items: center;
+  column-gap: 120px;
+}
+.introCol {
+  display: flex;
+  flex-direction: column;
+}
+.introTitle {
+  margin: 0 0 40px;
+  font-size: 112px;
 }
 .introRules {
-  position: absolute;
-  left: 120px;
-  top: 360px;
-  width: 760px;
   margin: 0;
   padding-left: 40px;
-  font-size: 32px;
+  font-size: 31px;
   font-weight: 700;
-  line-height: 1.45;
+  line-height: 1.42;
 }
 .introRules li {
   margin-bottom: 8px;
@@ -422,9 +440,7 @@ button.white {
   font-weight: 900;
 }
 .firstJudge {
-  position: absolute;
-  left: 120px;
-  top: 700px;
+  margin-top: 30px;
   display: flex;
   align-items: center;
   gap: 22px;
@@ -432,14 +448,10 @@ button.white {
   font-weight: 900;
 }
 .example {
-  position: absolute;
-  left: 960px;
-  top: 120px;
-  width: 850px;
-  height: 570px;
+  position: relative;
   border: 3px dashed rgba(255, 255, 255, 0.35);
   border-radius: 26px;
-  padding: 70px 40px 30px;
+  padding: 64px 34px 34px;
   box-sizing: border-box;
 }
 .exampleLabel {
@@ -453,6 +465,7 @@ button.white {
   display: flex;
   gap: 28px;
   align-items: flex-start;
+  justify-content: center;
 }
 .exampleWhites {
   display: flex;
@@ -464,14 +477,26 @@ button.white {
   font-weight: 800;
   color: #cfcfcf;
 }
-.credit {
+/* the Begin instruction and the attribution are separate lines of a centred footer */
+.introFoot {
   position: absolute;
   left: 120px;
-  bottom: 96px;
-  margin: 0;
-  font-size: 26px;
+  right: 120px;
+  bottom: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+}
+.introFoot .hint {
+  position: static;
+}
+.credit {
+  margin: 0 0 10px;
+  font-size: 22px;
   font-weight: 700;
-  color: #9a9a9a;
+  color: #8f8f8f;
+  text-align: center;
 }
 
 .pile {
@@ -617,17 +642,32 @@ button.white {
   }
 }
 
+/* owner review 2026-12-12: big black card on the left (reference top 75 / left 100 / -2°); the reader or
+   winner announcement + the white cards form one column on the right, centred in the space above the
+   footer (Next instruction left, scoreboard right) */
 .readBlack {
   position: absolute;
   left: 100px;
-  top: 100px;
+  top: 75px;
   transform: rotate(-2deg);
   transition: transform 500ms var(--ease-inout, ease);
 }
-.readHead {
+.readPanel {
   position: absolute;
-  left: 810px;
-  top: 64px;
+  left: 780px;
+  right: 96px;
+  top: 54px;
+  bottom: 150px;
+  display: flex;
+  flex-direction: column;
+}
+.readPanelInner {
+  margin: auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+}
+.readHead {
   display: flex;
   align-items: center;
   gap: 18px;
@@ -635,13 +675,30 @@ button.white {
   font-weight: 900;
 }
 .readGrid {
-  position: absolute;
-  left: 800px;
-  top: 140px;
-  width: 1040px;
   display: grid;
-  gap: 26px 22px;
+  gap: 26px 24px;
   justify-content: start;
+  align-items: start;
+}
+.readFoot {
+  position: absolute;
+  left: 110px;
+  right: 96px;
+  bottom: 50px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 48px;
+}
+.readFoot .hint {
+  position: static;
+  text-align: left;
+  font-size: 28px;
+}
+.readFoot .scoreRow {
+  position: static;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 .flipCard {
   perspective: 1200px;
@@ -700,9 +757,6 @@ button.white {
   animation: c-enter 320ms var(--ease-out, ease) both;
 }
 .resultLine {
-  position: absolute;
-  left: 110px;
-  top: 860px;
   display: flex;
   align-items: center;
   gap: 22px;
@@ -804,8 +858,9 @@ button.white {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding-bottom: calc(120px + env(safe-area-inset-bottom));
+  gap: 16px;
+  /* the fixed dock (~84 px + home bar) never hides the last cards: extra scrolling room */
+  padding-bottom: calc(150px + env(safe-area-inset-bottom));
 }
 .phoneHead {
   display: flex;
@@ -835,12 +890,79 @@ button.white {
 .center {
   text-align: center;
 }
+/* owner review 2026-12-12: two columns kept; selected outlines (5 px + 3 px offset) never touch
+   (gaps > 2 × 8 px); numbered badges sit INSIDE the card in reserved space, never over text */
 .handGrid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px 20px;
+  padding: 10px 2px;
+}
+.handGrid .white_phone,
+.handGrid .writeCard {
+  min-height: 160px;
+}
+.white_phone.selected,
+.writeCard.selected {
+  outline-width: 5px;
+  outline-offset: 3px;
+  transform: none;
+}
+.white_phone {
+  padding-bottom: 48px;
+}
+.white_phone .check,
+.handGrid .check {
+  top: auto;
+  right: 10px;
+  bottom: 10px;
+  width: 30px;
+  height: 30px;
+  border-width: 2px;
+  font-size: 15px;
+}
+[dir='rtl'].white_phone .check,
+[dir='rtl'] .handGrid .check {
+  right: auto;
+  left: 10px;
+}
+.submitted {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.submittedGrid {
+  display: grid;
+  gap: 20px;
+  padding: 4px 2px;
+}
+.submittedOne {
+  grid-template-columns: minmax(0, 230px);
+  justify-content: center;
+}
+.submittedTwo {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.orderTag {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #111;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 900;
+}
+[dir='rtl'] > .orderTag {
+  right: auto;
+  left: 10px;
 }
 .writeCard {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -867,6 +989,7 @@ button.white {
   border-color: #999;
 }
 .input {
+  scroll-margin: 24px 0 calc(150px + env(safe-area-inset-bottom));
   width: 100%;
   box-sizing: border-box;
   min-height: 52px;
@@ -880,8 +1003,62 @@ button.white {
   font-weight: 800;
 }
 .textarea {
-  min-height: 110px;
+  min-height: 124px;
+  line-height: 1.35;
   resize: vertical;
+}
+.writeMeta {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: -6px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--c-muted);
+}
+.helperPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.helperTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--c-muted);
+}
+.genderRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+}
+.genderRow label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--c-muted);
+}
+.genderRow .input {
+  min-height: 44px;
+  padding: 8px 10px;
+  font-size: 15px;
+}
+.slotNote {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 14px;
+  font-weight: 800;
 }
 .helpers {
   display: flex;

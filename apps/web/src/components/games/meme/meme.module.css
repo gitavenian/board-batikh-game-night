@@ -1004,8 +1004,8 @@ button.caption {
   z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding-bottom: calc(120px + env(safe-area-inset-bottom));
+  gap: 16px;
+  padding-bottom: calc(150px + env(safe-area-inset-bottom));
 }
 .phoneHead {
   display: flex;
@@ -1231,10 +1231,20 @@ button.caption {
   color: var(--m-navy);
   font-weight: 700;
 }
+/* shared owner-review fix 2026-12-12 (from CAH): gaps wider than two selection outlines, badge inside */
 .handGrid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px 20px;
+  padding: 10px 2px;
+}
+.handGrid .caption_phone {
+  padding-bottom: 46px;
+}
+.handGrid .check {
+  top: auto;
+  right: 10px;
+  bottom: 10px;
 }
 .writeCard {
   position: relative;
@@ -1357,6 +1367,7 @@ button.caption {
   color: var(--m-purple);
 }
 .input {
+  scroll-margin: 24px 0 calc(150px + env(safe-area-inset-bottom));
   width: 100%;
   min-height: 48px;
   padding: 10px 12px;
