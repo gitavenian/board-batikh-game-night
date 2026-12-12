@@ -14,6 +14,8 @@ import type { CahProjectorView } from '@/components/games/cah/types';
 import { MemeProjector } from '@/components/games/meme/MemeProjector';
 import { FishyProjector } from '@/components/games/fishy/FishyProjector';
 import type { FishyProjectorView } from '@/components/games/fishy/types';
+import { EayProjector } from '@/components/games/eay/EayProjector';
+import type { EayProjectorView } from '@/components/games/eay/types';
 import type { MemeProjectorView } from '@/components/games/meme/types';
 import { TimerChip, useTimerLeft } from './Timer';
 import type { GameScreenView, OverlayPlayer, ProjectorEngine } from './types';
@@ -204,6 +206,7 @@ export function ProjectorGame({ view, receivedAt, joinUrl, onSettings }: { view:
   const cah = gameKey === 'cah' && view.game?.game ? (view.game.game as CahProjectorView) : null;
   const meme = gameKey === 'meme' && view.game?.game ? (view.game.game as MemeProjectorView) : null;
   const fishy = gameKey === 'fishy' && view.game?.game ? (view.game.game as FishyProjectorView) : null;
+  const eay = gameKey === 'eay' && view.game?.game ? (view.game.game as EayProjectorView) : null;
   const engineInfo = { submitted: view.game?.engine?.submitted ?? [], editing: view.game?.engine?.editing ?? [], finished: view.game?.engine?.finished ?? null };
   const extra = view.game as { stickerUrl?: string | null; introCredit?: string | null } | undefined;
   return (
@@ -216,6 +219,8 @@ export function ProjectorGame({ view, receivedAt, joinUrl, onSettings }: { view:
         <MemeProjector view={meme} players={view.players} engine={engineInfo} timer={view.timer} receivedAt={receivedAt} stickerUrl={extra?.stickerUrl ?? null} />
       ) : fishy ? (
         <FishyProjector view={fishy} players={view.players} engine={engineInfo} timer={view.timer} receivedAt={receivedAt} stickerUrl={extra?.stickerUrl ?? null} />
+      ) : eay ? (
+        <EayProjector view={eay} players={view.players} engine={engineInfo} timer={view.timer} receivedAt={receivedAt} stickerUrl={extra?.stickerUrl ?? null} />
       ) : winner ? (
         <Winner view={view} />
       ) : (

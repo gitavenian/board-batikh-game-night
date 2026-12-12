@@ -21,6 +21,7 @@ import { themedGame } from '@/components/games/themes';
 import { CahSetupPhone } from '@/components/games/cah/CahPhone';
 import { MemeSetupPhone } from '@/components/games/meme/MemePhone';
 import { FishySetupPhone } from '@/components/games/fishy/FishyPhone';
+import { EaySetupPhone } from '@/components/games/eay/EayPhone';
 import type { HerdSetupView } from '@/components/games/herd/types';
 import { PhoneScoreboard } from './PhoneScoreboard';
 import { RenameSheet, SettingsSheet, type MyNames } from './PhoneSettings';
@@ -281,6 +282,8 @@ export function PlayApp() {
           <MemeSetupPhone setup={s as unknown as HerdSetupView} isOwner={s.owner === active} ownerName={owner} players={players} canStartNow={!!(view.game as { canStartNow?: boolean }).canStartNow} emit={emit} />
         ) : s.game === 'fishy' ? (
           <FishySetupPhone setup={s as unknown as HerdSetupView} isOwner={s.owner === active} ownerName={owner} players={players} canStartNow={!!(view.game as { canStartNow?: boolean }).canStartNow} emit={emit} />
+        ) : s.game === 'eay' ? (
+          <EaySetupPhone setup={s as unknown as HerdSetupView} isOwner={s.owner === active} ownerName={owner} players={players} canStartNow={!!(view.game as { canStartNow?: boolean }).canStartNow} emit={emit} />
         ) : s.owner === active && (view.game?.lobby?.testGames ?? []).includes(s.game) ? (
           <TestSetup settings={(s as unknown as { settings: Record<string, unknown> }).settings ?? {}} allowEdits={!!(s as unknown as { allowEdits?: boolean }).allowEdits} canStartNow={!!(view.game as { canStartNow?: boolean }).canStartNow} emit={emit} />
         ) : s.owner === active ? (

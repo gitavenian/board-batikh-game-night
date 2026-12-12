@@ -7,6 +7,7 @@ import { CahBackdrop } from './cah/CahArt';
 import { HerdBackdrop } from './herd/HerdArt';
 import { MemeBackdrop } from './meme/MemeArt';
 import { FishyBackdrop } from './fishy/FishyArt';
+import { EayBackdrop } from './eay/EayArt';
 import t from './themes.module.css';
 
 /**
@@ -32,6 +33,7 @@ export const GAME_THEMES: Partial<Record<GameKey, GameTheme>> = {
   cah: { Backdrop: ({ variant }) => <CahBackdrop variant={variant} />, phoneClass: t.cahPhone! },
   meme: { Backdrop: ({ variant }) => <MemeBackdrop variant={variant} />, phoneClass: t.memePhone! },
   fishy: { Backdrop: ({ variant }) => <FishyBackdrop variant={variant} />, phoneClass: t.fishyPhone! },
+  eay: { Backdrop: ({ variant }) => <EayBackdrop variant={variant} />, phoneClass: t.eayPhone! },
 };
 
 interface ViewLike {

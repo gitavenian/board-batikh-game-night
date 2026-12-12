@@ -7,6 +7,9 @@ import localFont from 'next/font/local';
  */
 
 export const alfaSlabOne = localFont({ src: [{ path: './games/alfa-slab-one-latin-400-normal.woff2', weight: '400', style: 'normal' }], variable: '--font-eay', display: 'swap' });
+/** Enough About You: typewriter (typed case-file text) + marker (polaroid names, sticky notes) — Apache-2.0. */
+export const specialElite = localFont({ src: [{ path: './games/special-elite-latin-400-normal.woff2', weight: '400', style: 'normal' }], variable: '--font-typewriter', display: 'swap' });
+export const permanentMarker = localFont({ src: [{ path: './games/permanent-marker-latin-400-normal.woff2', weight: '400', style: 'normal' }], variable: '--font-marker', display: 'swap' });
 export const anton = localFont({ src: [{ path: './games/anton-latin-400-normal.woff2', weight: '400', style: 'normal' }], variable: '--font-anton', display: 'swap' });
 export const archivoBlack = localFont({ src: [{ path: './games/archivo-black-latin-400-normal.woff2', weight: '400', style: 'normal' }], variable: '--font-herd', display: 'swap' });
 export const bowlbyOne = localFont({ src: [{ path: './games/bowlby-one-latin-400-normal.woff2', weight: '400', style: 'normal' }], variable: '--font-fishy', display: 'swap' });
@@ -26,4 +29,4 @@ export const interTight = localFont({
 });
 
 
-export const gameFontVariables = [alfaSlabOne, anton, archivoBlack, bowlbyOne, righteous, rubik, interTight, vt323].map((f) => f.variable).join(' ');
+export const gameFontVariables = [alfaSlabOne, specialElite, permanentMarker, anton, archivoBlack, bowlbyOne, righteous, rubik, interTight, vt323].map((f) => f.variable).join(' ');

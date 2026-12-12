@@ -31,3 +31,12 @@
 .fishyPhone [data-part='brand-name'] {
   color: #24324f;
 }
+
+/* Enough About You: cork board — light text on the shared header / brand line over the dark frame */
+.eayPhone {
+  background: #5b3a22;
+  color: #fff8e6;
+}
+.eayPhone [data-part='brand-name'] {
+  color: #fff8e6;
+}
