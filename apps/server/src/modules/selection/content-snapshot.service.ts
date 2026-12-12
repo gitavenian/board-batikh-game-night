@@ -81,7 +81,8 @@ export class ContentSnapshotService {
     const withSlots = cards.filter((c) => c.slots.length).map((c) => c.id);
     const seenBy: Record<string, string[]> = {};
     const askedAbout: Record<string, string[]> = {};
-    if (input.game === 'fishy') {
+    // Sounds Fishy Seen (strict, everyone) · Quiplash owner-only Test Night Seen (only the admin can have records)
+    if (input.game === 'fishy' || input.game === 'quiplash') {
       for (const s of await this.seen.find({ player: { $in: input.players.map(oid) } }, { player: 1, card: 1 }).lean()) (seenBy[String(s.player)] ??= []).push(String(s.card));
     }
     if (input.game === 'eay') {

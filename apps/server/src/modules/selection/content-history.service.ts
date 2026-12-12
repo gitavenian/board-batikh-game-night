@@ -46,6 +46,12 @@ export class ContentHistoryService {
     return new Set(admins.length === 1 ? [String(admins[0]!._id)] : []);
   }
 
+  /** Quiplash Seen: the admin player only, and only when the playthrough's night is (or was) a Test Night. */
+  private async quiplashSeenAllowed(playthrough: string): Promise<Set<string>> {
+    const allowed = await this.seenAllowed(playthrough);
+    return allowed ?? new Set(); // null = a real night → nobody
+  }
+
   /** The id may be pre-allocated (the snapshot is built before the playthrough is recorded). */
   async startPlaythrough(input: { game: GameKey; night: string; players: string[]; id?: string }): Promise<string> {
     const doc = await this.playthroughs.create({ ...(input.id ? { _id: oid(input.id) } : {}), game: input.game, night: oid(input.night), players: input.players.map(oid) });
@@ -98,7 +104,9 @@ export class ContentHistoryService {
       await this.names.updateOne({ card: oid(card) }, { $set: { combos } }, { upsert: true });
     }
     if (deck.seenAdded.length) {
-      const allowed = await this.seenAllowed(input.playthrough);
+      // Quiplash (owner-approved category): Seen ONLY for the designated admin player and ONLY in Test Nights —
+      // never in a Real Night, never for anyone else. Sounds Fishy: everyone in real nights, admin-only in test nights.
+      const allowed = input.game === 'quiplash' ? await this.quiplashSeenAllowed(input.playthrough) : await this.seenAllowed(input.playthrough);
       for (const s of deck.seenAdded) await this.tracking.markSeen(s.card, allowed ? s.players.filter((p) => allowed.has(String(p))) : s.players);
     }
     for (const a of deck.askedAdded) await this.tracking.markAsked(a.card, a.subject);
