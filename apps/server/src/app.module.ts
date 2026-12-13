@@ -12,9 +12,10 @@ import { SelectionModule } from './modules/selection/selection.module';
 import { GameplayModule } from './modules/gameplay/gameplay.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { PrecheckModule } from './modules/precheck/precheck.module';
+import { LanModule } from './modules/lan/lan.module';
 
 @Module({
-  imports: [AppConfigModule, PhotosModule, DatabaseModule, ModelsModule, ContentModule, AuthModule, NightModule, SelectionModule, GameplayModule, RealtimeModule, AdminModule, PrecheckModule],
+  imports: [AppConfigModule, PhotosModule, DatabaseModule, ModelsModule, ContentModule, AuthModule, NightModule, SelectionModule, GameplayModule, RealtimeModule, AdminModule, PrecheckModule, LanModule],
   controllers: [HealthController],
 })
 export class AppModule {}

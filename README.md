@@ -53,16 +53,21 @@ pnpm start:real        # built server + web, REAL data — laptop only (127.0.0.
 ### Game night (phones on the home Wi-Fi)
 Phones can only connect through the LAN launcher; `pnpm start` / `start:real` listen on the laptop only.
 ```
+pnpm check:lan --ssid "<approved Wi-Fi name>" --ip <laptop-wifi-ip>                              # read-only diagnostic, changes nothing
 pnpm start:lan --ip <laptop-wifi-ip> --ssid "<approved Wi-Fi name>" --data real --real-approved   # PRODUCTION
 pnpm dev:lan   --ip <laptop-wifi-ip> --ssid "<approved Wi-Fi name>" --data synthetic                # development, for testing
 pnpm start:lan --ip <ip> --ssid "<name>" --data synthetic --print-plan                                   # show what it would run, start nothing
+pnpm test:lan                                                                                            # unit tests of the launcher
 ```
-- `start:lan` builds everything first (about 1–3 minutes). The web app goes into its own folder `apps/web/.next-lan`, so phones find the server at the laptop's Wi-Fi address. A normal `pnpm build` uses the localhost address from `apps/web/.env.local` and would not work on phones.
-- Both refuse unless the laptop is connected right now to exactly that Wi-Fi name with exactly that private address. A watchdog stops everything if either changes.
+- `start:lan` builds everything first (about 1–3 minutes) into `apps/web/.next-lan`, so phones find the server at the laptop's Wi-Fi address. A normal `pnpm build` uses the localhost address from `apps/web/.env.local` and would not work on phones.
+- Nothing listens on 0.0.0.0: the web app and server bind to 127.0.0.1; phones reach them through two gates on the approved address (web gate in the launcher, server gate inside the server so the server still sees the phone's real address).
+- Both commands refuse unless the laptop is connected right now to exactly that Wi-Fi name, on one adapter, with exactly that private address (`--adapter "<name>"` to choose the adapter).
+- Network doubt → the gates close at once and the game pauses. The same Wi-Fi + adapter + address back within `--grace` seconds (default 15; `0` = stop at once; `dev:lan` always 0) → the gates reopen and the game **stays paused until someone taps Resume on a phone**. Otherwise everything stops (exit code 3) and the restart command is printed.
 - Real data needs `--real-approved`.
-- Firewall (admin PowerShell): `scripts/lan-firewall.ps1 -Ip <ip>` before, and `scripts/lan-firewall.ps1 -Remove` after.
+- Firewall (admin PowerShell): `scripts/lan-firewall.ps1 -Ip <ip>` (adapter detected from the address; `-InterfaceAlias` to choose) before, and `scripts/lan-firewall.ps1 -Remove` after.
 - Phones open `http://<ip>:3000/play` (or scan the QR on the projector). The laptop opens `http://localhost:3000/host`. `/host` and `/admin` answer 404 from phones.
 - Stop with Ctrl + C. After a restart, sign in again on the laptop; a running game comes back paused.
+- Full night procedure: `docs/GAME_NIGHT_GUIDE.md` (private docs folder).
 
 ## Local URLs
 | URL | What it is |
@@ -84,5 +89,6 @@ pnpm check              # lint + typecheck + test + build
 pnpm db:check           # is MongoDB reachable? (synthetic database)
 pnpm db:indexes         # create missing required indexes in board_batikh_dev (never deletes)
 pnpm db:indexes:real    # same for board_batikh, run before the first real start in production mode
+pnpm db:restore <backup>/<db> --target board_batikh_restore_<name>   # verify a backup by restoring into a NEW empty database (never the real one)
 pnpm seed:synthetic     # load made-up test data into board_batikh_dev (refuses real data)
 ```

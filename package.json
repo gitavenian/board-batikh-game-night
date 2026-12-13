@@ -12,6 +12,8 @@
     "dev:real": "node scripts/run-with-data-set.mjs real pnpm dev",
     "dev:lan": "node scripts/run-lan.mjs",
     "start:lan": "node scripts/run-lan.mjs --prod",
+    "check:lan": "node scripts/check-lan.mjs",
+    "test:lan": "node --test scripts/lan/test/*.test.mjs",
     "dev:server": "pnpm build:shared && pnpm --filter @board-batikh/server dev",
     "dev:web": "pnpm build:shared && pnpm --filter @board-batikh/web dev",
     "build": "pnpm -r build",
