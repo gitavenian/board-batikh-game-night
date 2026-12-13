@@ -111,7 +111,10 @@ export interface QuiplashState {
   rounds: number;
   /** Safety Quip reservations: prompt drawId → player → quip index (server-side; restart-safe) */
   quipRes: Record<string, Record<string, number>>;
+  /** votes each player gives in the final (frozen when the final starts; see finalVoteCount) */
   finalVotes: number;
+  /** the setup choice (2 or 3) for 5+ players; absent in states saved before 2026-12-13 */
+  finalSetting?: number;
   bonus: boolean;
   showExample: boolean;
   writeTimer: number | 'noLimit';
@@ -142,7 +145,8 @@ export const QUIPLASH_SETTINGS = {
   rounds: { kind: 'int', default: 2, min: 1, max: 3 },
   writeSeconds: { kind: 'seconds', default: 90, min: 30, max: 240, allowNoLimit: true },
   voteSeconds: { kind: 'seconds', default: 15, min: 5, max: 60, allowNoLimit: true },
-  finalVotes: { kind: 'int', default: 3, min: 1, max: 5 },
+  // owner 2026-12-13 (clarification B): 5+ players → 2 or 3 votes each (default 3); exactly 4 → always 2
+  finalVotes: { kind: 'int', default: 3, min: 2, max: 3 },
   resultSeconds: { kind: 'int', default: 7, min: 4, max: 20 },
   bonus: { kind: 'bool', default: true },
   showExample: { kind: 'bool', default: true },
@@ -337,11 +341,21 @@ function afterScoreboard(s: QuiplashState, ctx: GameContext): QuiplashState {
   return startFinal(s, ctx);
 }
 
+/** Owner 2026-12-13 (clarification B): exactly 4 players (or fewer, after departures) → 2 votes; 5+ → the setting. */
+export function finalVoteCount(players: number, setting: number): number {
+  return players <= 4 ? 2 : clampVotes(setting);
+}
+
+function clampVotes(v: unknown): number {
+  const n = Number(v ?? 3);
+  return n === 2 ? 2 : 3;
+}
+
 function startFinal(s: QuiplashState, ctx: GameContext): QuiplashState {
   const d = drawPrompt(s.deck ?? newDeckState(), s.players, ctx);
-  const base: QuiplashState = { ...s, round: s.rounds + 1, matchups: [], mIndex: 0, roundStart: { ...(ctx.scores ?? {}) } };
+  const base: QuiplashState = { ...s, finalVotes: finalVoteCount(s.players.length, s.finalSetting ?? s.finalVotes), round: s.rounds + 1, matchups: [], mIndex: 0, roundStart: { ...(ctx.scores ?? {}) } };
   if (!d) return { ...base, stage: 'finalWrite', exhausted: true };
-  return { ...base, stage: 'finalWrite', deck: d.deck, exhausted: false, final: { prompt: d.prompt, answers: [], votes: {}, points: null } };
+  return { ...base, stage: 'finalWrite', finalVotes: finalVoteCount(s.players.length, s.finalSetting ?? s.finalVotes), deck: d.deck, exhausted: false, final: { prompt: d.prompt, answers: [], votes: {}, points: null } };
 }
 
 /** After the final: one leader wins; a tie → tiebreaker. Scores include ⚙️ edits. */
@@ -451,7 +465,8 @@ export const quiplashGame: GameModule<QuiplashState> = {
       round: 0,
       rounds: Number(ctx.settings.rounds ?? 2),
       quipRes: {},
-      finalVotes: Number(ctx.settings.finalVotes ?? 3),
+      finalSetting: clampVotes(ctx.settings.finalVotes),
+      finalVotes: finalVoteCount(ctx.players.length, clampVotes(ctx.settings.finalVotes)),
       bonus: ctx.settings.bonus !== false,
       showExample: ctx.settings.showExample !== false,
       writeTimer: secondsToTimer(ctx.settings.writeSeconds ?? 90),
@@ -733,7 +748,7 @@ export const quiplashGame: GameModule<QuiplashState> = {
                 id: a.id,
                 text: a.text,
                 dir: a.dir,
-                ...(matchupReveal ? { author: a.author, safety: a.safety, voters: Object.keys(m.votes).filter((v) => m.votes[v] === a.id), pct: pct![a.id] ?? 0, points: m.points?.[a.author] ?? 0 } : {}),
+                ...(matchupReveal ? { author: a.author, voters: Object.keys(m.votes).filter((v) => m.votes[v] === a.id), pct: pct![a.id] ?? 0, points: m.points?.[a.author] ?? 0 } : {}),
               })),
               quiplash: matchupReveal ? m.quiplash : null,
               skipped: m.skipped,

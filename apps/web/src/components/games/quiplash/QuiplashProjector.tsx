@@ -307,7 +307,6 @@ function Matchup({ view, players, engine, timer, receivedAt }: { view: QuipProje
                 <Avatar name={map.get(ans.author ?? '')?.name ?? '?'} color={map.get(ans.author ?? '')?.color ?? '#888'} photoUrl={map.get(ans.author ?? '')?.photoUrl} size={44} outline={2} />
                 {map.get(ans.author ?? '')?.name ?? 'Someone'}
               </span>
-              {ans.safety ? <span className={s.safety}>Safety Quip</span> : null}
             </>
           ) : null}
         </div>
@@ -521,7 +520,7 @@ export function QuiplashSetupProjector({ setup, players }: { setup: HerdSetupVie
     ['Prompts per player', '2 (always)', []],
     ['Writing time', sec(st.writeSeconds), ['writeSeconds']],
     ['Voting time', sec(st.voteSeconds), ['voteSeconds']],
-    ['Final round votes', String(st.finalVotes), ['finalVotes']],
+    ['Final round votes', players.length === 4 ? '2 (4 players)' : String(st.finalVotes), ['finalVotes']],
     ['Results on screen', `${st.resultSeconds}s`, ['resultSeconds']],
     ['QUIPLASH! bonus', st.bonus ? 'On' : 'Off', ['bonus']],
     ['Show example', st.showExample ? 'On' : 'Off', ['showExample']],

@@ -183,7 +183,10 @@ function play(o: Opts) {
   for (const p of inGame) {
     const visible = (g(live, p)!.final.answers as { id: string }[]).map((a) => a.id);
     const votes: Record<string, number> = {};
-    for (let k = 0; k < 3; k++) {
+    // owner 2026-12-13 (clarification B): exactly 4 players → 2 votes each; 5+ → the setting (3 here)
+    const each = (g(live, p)!.settings as { finalVotes: number }).finalVotes;
+    expect(each).toBe(inGame.size <= 4 ? 2 : 3);
+    for (let k = 0; k < each; k++) {
       const id = visible[rand(visible.length)]!;
       votes[id] = (votes[id] ?? 0) + 1;
     }

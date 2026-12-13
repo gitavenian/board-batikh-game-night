@@ -157,7 +157,7 @@ describe('Quiplash module in the shared engine', () => {
     expect(Object.values(live.scores).every((v) => v === 0)).toBe(true);
   });
 
-  it('full game: 2 rounds (×2) → final (3 stackable votes, never own) → single winner; recaps', () => {
+  it('full game: 2 rounds (×2) → final (4 players: 2 stackable votes, never own) → single winner; recaps', () => {
     const P = ['p1', 'p2', 'p3', 'p4'];
     const h = mk(P);
     let live = h.run(h.live, pl('p3'), { type: 'next' });
@@ -180,14 +180,15 @@ describe('Quiplash module in the shared engine', () => {
     expect(live.state.stage).toBe('finalVote');
     const f = live.state.final!;
     const mine = (p: string) => f.answers.find((a) => a.author === p)!.id;
-    expect(h.code(live, pl('p1'), { type: 'submit', payload: { votes: { [mine('p1')]: 3 } } })).toBe('notAllowed');
-    expect(h.code(live, pl('p1'), { type: 'submit', payload: { votes: { [mine('p2')]: 2 } } })).toBe('invalidPayload'); // must give all 3
+    expect(h.code(live, pl('p1'), { type: 'submit', payload: { votes: { [mine('p1')]: 2 } } })).toBe('notAllowed');
+    expect(h.code(live, pl('p1'), { type: 'submit', payload: { votes: { [mine('p2')]: 1 } } })).toBe('invalidPayload'); // must give both
+    expect(h.code(live, pl('p1'), { type: 'submit', payload: { votes: { [mine('p2')]: 3 } } })).toBe('invalidPayload'); // 4 players → exactly 2
     const before = { ...live.scores };
-    for (const p of P) live = h.run(live, pl(p), { type: 'submit', payload: { votes: p === 'p1' ? { [mine('p4')]: 3 } : { [mine('p1')]: 3 } } });
+    for (const p of P) live = h.run(live, pl(p), { type: 'submit', payload: { votes: p === 'p1' ? { [mine('p4')]: 2 } : { [mine('p1')]: 2 } } });
     live = h.tick(live, 3500);
     expect(live.state.stage).toBe('finalReveal');
-    expect(live.scores.p1! - before.p1!).toBe(9 * 300);
-    expect(live.scores.p4! - before.p4!).toBe(3 * 300);
+    expect(live.scores.p1! - before.p1!).toBe(6 * 300);
+    expect(live.scores.p4! - before.p4!).toBe(2 * 300);
     const order = (h.proj(live).final as { answers: { votes: number }[] }).answers.map((a) => a.votes);
     expect(order).toEqual([...order].sort((a, b) => a - b)); // fewest → most
     live = h.tick(live, 7000 + 900 * 4 + 100);

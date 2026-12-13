@@ -133,3 +133,69 @@ describe('QL-UI-12 — every winning line reaches the winner’s phone', () => {
     expect(new Set(lines.map((w) => w.text)).size).toBe(lines.length);
   });
 });
+
+describe('Owner 2026-12-13 — final votes (clarification B) and hidden Safety Quips (QL-17)', () => {
+  for (const n of [4, 5, 6, 7, 8, 9])
+    for (const setting of [2, 3])
+      it(`${n} players · setting ${setting} → ${n === 4 ? 2 : setting} votes each; all must be used; never your own`, () => {
+        const h = harness(n, undefined, { finalVotes: setting });
+        let l = h.toFinal(h.live);
+        expect(l.state.stage).toBe('finalWrite');
+        for (const p of h.players) l = h.run(l, pl(p), { type: 'submit', payload: { text: `FIN-${p}` } });
+        l = h.tick(l, 3500);
+        expect(l.state.stage).toBe('finalVote');
+        const want = n === 4 ? 2 : setting;
+        for (const p of h.players) {
+          const v = h.g(l, p);
+          expect(v.settings.finalVotes).toBe(want);
+          const ids = (v.final.answers as { id: string }[]).map((a) => a.id);
+          expect(ids).toHaveLength(n - 1); // all other players' answers, never my own
+          const own = l.state.final!.answers.find((a) => a.author === p)!.id;
+          expect(h.res(l, pl(p), { type: 'submit', payload: { votes: { [own]: want } } }).ok).toBe(false);
+          expect(h.res(l, pl(p), { type: 'submit', payload: { votes: { [ids[0]!]: want + 1 } } }).ok).toBe(false);
+          if (want > 1) expect(h.res(l, pl(p), { type: 'submit', payload: { votes: { [ids[0]!]: want - 1 } } }).ok).toBe(false);
+          l = h.run(l, pl(p), { type: 'submit', payload: { votes: { [ids[0]!]: want } } }); // stacked on one answer
+        }
+      });
+
+  it('the setting only offers 2 or 3 (default 3); anything else falls back to 3', () => {
+    expect(quiplashGame.settingsSpec.finalVotes).toMatchObject({ default: 3, min: 2, max: 3 });
+    expect(harness(5, undefined, { finalVotes: 5 }).live.state.finalVotes).toBe(3);
+  });
+
+  it('the count is set from the players at the final: 5 start, one leaves before the final → 2; a departure DURING the final vote keeps it', () => {
+    const h = harness(5, undefined, { finalVotes: 3 });
+    let l = h.run(h.live, { kind: 'host' }, { type: 'kick', playerId: 'p5', scope: 'game' } as EngineCommand);
+    l = h.run(l, pl('p1'), { type: 'next' });
+    for (const p of ['p1', 'p2', 'p3', 'p4']) l = h.run(l, pl(p), { type: 'submit', payload: { answers: Object.fromEntries((h.g(l, p).prompts as { id: string }[]).map((x) => [x.id, { text: `A-${p}-${x.id}` }])) } });
+    l = h.tick(l, 3500);
+    while (l.state.stage === 'vote' || l.state.stage === 'reveal') l = l.state.stage === 'vote' ? h.tick(l, 15_100) : h.tick(l, 9_200);
+    l = h.tick(l, 7_100);
+    expect(l.state.stage).toBe('finalWrite');
+    expect(l.state.finalVotes).toBe(2);
+    const h2 = harness(6, undefined, { finalVotes: 3 });
+    let l2 = h2.toFinal(h2.live);
+    for (const p of h2.players) l2 = h2.run(l2, pl(p), { type: 'submit', payload: { text: `FIN-${p}` } });
+    l2 = h2.tick(l2, 3500);
+    l2 = h2.run(l2, { kind: 'host' }, { type: 'kick', playerId: 'p6', scope: 'game' } as EngineCommand);
+    expect(l2.state.finalVotes).toBe(3); // frozen while voting (5 players left anyway)
+  });
+
+  it('QL-17: no view (projector or phones) ever marks an answer as a Safety Quip; quips in one matchup are always distinct', () => {
+    const h = harness(4);
+    let l = h.run(h.live, pl('p1'), { type: 'next' });
+    l = h.tick(l, 90_100 + 3500); // nobody writes → every answer is a stored Safety Quip
+    const seen: string[] = [];
+    while (l.state.stage === 'vote' || l.state.stage === 'reveal') {
+      const m = l.state.matchups[l.state.mIndex]!;
+      expect(m.answers[0]!.text.toLowerCase()).not.toBe(m.answers[1]!.text.toLowerCase());
+      const views = buildViews(quiplashGame, l, { now: 0, players: l.players.map((id) => ({ id }) as never) });
+      seen.push(JSON.stringify(views.projector.game), ...Object.values(views.players).map((v) => JSON.stringify(v.game)));
+      l = l.state.stage === 'vote' ? h.tick(l, 15_100) : h.tick(l, 9_200);
+    }
+    for (const s of seen) {
+      expect(s).not.toMatch(/"safety"\s*:/);
+      expect(s).not.toMatch(/Safety Quip/i);
+    }
+  });
+});

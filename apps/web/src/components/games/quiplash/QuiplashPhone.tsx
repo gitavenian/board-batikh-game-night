@@ -618,7 +618,8 @@ export function QuiplashSetupPhone({ setup, isOwner, ownerName, canStartNow, pla
       <div className={s.panel}>
         <p className={s.label}>Rules</p>
         {stepper('rounds', 'Rounds (+ final)', 1, 3)}
-        {stepper('finalVotes', 'Final round votes', 1, 5)}
+        {stepper('finalVotes', 'Final round votes (5+ players)', 2, 3)}
+        <p className={s.small}>Exactly 4 players: always 2 votes each</p>
         {sw('bonus', 'QUIPLASH! bonus', !!st.bonus)}
         {sw('showExample', 'Show example', !!st.showExample)}
         {sw('allowEdits', 'Allow edits after submit', !!setup.allowEdits)}

@@ -143,6 +143,11 @@ export function SettingsDrawer({
   const leaderScore = live ? Math.max(0, ...live.scores.map((r) => r.score)) : 0;
   const leaderText = leaders.length === 0 ? 'Nobody has scored yet — Leader wins is not possible.' : `${leaders.map(nameOf).join(' & ')} ${leaders.length > 1 ? 'lead' : 'leads'} with ${leaderScore} point${leaderScore === 1 ? '' : 's'}.`;
   const scoreOf = (playerId: string) => live?.scores.find((r) => r.members.includes(playerId));
+  // Owner 2026-12-13 (QL-15): Quiplash scores are in the hundreds, so its score edit offers steps 1 · 10 · 100 · 1,000
+  // (default 100). Every other game keeps ±1.
+  const stepped = live?.gameKey === 'quiplash';
+  const [stepPick, setStepPick] = useState(100);
+  const step = stepped ? stepPick : 1;
   // The drawer only opens in the browser, so this laptop's saved choices can be read right away.
   const [sound, setSound] = useState<SoundPrefs>(() => (typeof window === 'undefined' ? SOUND_DEFAULTS : loadSoundPrefs()));
   const updateSound = (next: SoundPrefs) => {
@@ -203,6 +208,16 @@ export function SettingsDrawer({
                   </button>
                 </div>
               ))}
+              {stepped ? (
+                <div className={styles.stepRow} role="group" aria-label="Score step">
+                  <span>Score step</span>
+                  {[1, 10, 100, 1000].map((n) => (
+                    <button key={n} type="button" className={`${styles.stepChip} ${stepPick === n ? styles.stepOn : ''}`} aria-pressed={stepPick === n} onClick={() => setStepPick(n)}>
+                      {n.toLocaleString('en-US')}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
               <ul className={styles.playerList}>
                 {players.map((p) => (
                   <li key={p.id} className={styles.playerRow}>
@@ -212,11 +227,11 @@ export function SettingsDrawer({
                       <span className={p.connected ? styles.online : styles.offline}>{p.connected ? 'Connected' : 'Offline'}</span>
                     </span>
                     <span className={styles.score} aria-label={`${p.name}'s score`}>
-                      <button type="button" disabled={!scoreOf(p.id)} aria-label={`Lower ${p.name}'s score`} onClick={() => scoreOf(p.id) && onEditScore(scoreOf(p.id)!.scoreKey, -1)}>
+                      <button type="button" disabled={!scoreOf(p.id)} aria-label={`Lower ${p.name}'s score`} onClick={() => scoreOf(p.id) && onEditScore(scoreOf(p.id)!.scoreKey, -step)}>
                         −
                       </button>
                       <span>{scoreOf(p.id)?.score ?? '—'}</span>
-                      <button type="button" disabled={!scoreOf(p.id)} aria-label={`Raise ${p.name}'s score`} onClick={() => scoreOf(p.id) && onEditScore(scoreOf(p.id)!.scoreKey, 1)}>
+                      <button type="button" disabled={!scoreOf(p.id)} aria-label={`Raise ${p.name}'s score`} onClick={() => scoreOf(p.id) && onEditScore(scoreOf(p.id)!.scoreKey, step)}>
                         +
                       </button>
                     </span>
