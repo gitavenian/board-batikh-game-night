@@ -74,6 +74,9 @@ export const HOST_EVENTS = {
   kick: 'kick',
   editScore: 'editScore',
   endGame: 'endGame',
+  /** Live timer editing from the laptop ⚙️ (2026-12-14). */
+  setTimer: 'setTimer',
+  hostAddTime: 'hostAddTime',
   nightSettings: 'nightSettings',
   endNight: 'endNight',
   /** "Back to Start night" at the end of the end-of-night show: the laptop stops showing that summary. */
@@ -100,6 +103,13 @@ export const GAME_EVENTS = {
   next: 'next',
   backToMenu: 'backToMenu',
   gameAction: 'gameAction',
+  /** Owner 2026-12-14 — any player in the game: pause from the phone ⚙️. */
+  pauseGame: 'pauseGame',
+  /** Owner 2026-12-14 — designated admin phone only (server-verified): skip / finish (leaders win) / cancel / timers. */
+  manageSkip: 'manageSkip',
+  manageEnd: 'manageEnd',
+  manageTimer: 'manageTimer',
+  manageAddTime: 'manageAddTime',
 } as const;
 
 /** Diagnostics (connection check screen). */

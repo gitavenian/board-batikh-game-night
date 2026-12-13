@@ -235,6 +235,18 @@ export class HostGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     if (cmd) await this.gameCommand(socket, 'pause', cmd);
   }
 
+  @SubscribeMessage(HOST_EVENTS.setTimer)
+  async setTimer(@ConnectedSocket() socket: HostSocket, @MessageBody() body: unknown): Promise<void> {
+    const cmd = this.parse(socket, 'setTimer', HOST_SCHEMAS.setTimer, body);
+    if (cmd) await this.gameCommand(socket, 'setTimer', cmd);
+  }
+
+  @SubscribeMessage(HOST_EVENTS.hostAddTime)
+  async hostAddTime(@ConnectedSocket() socket: HostSocket, @MessageBody() body: unknown): Promise<void> {
+    const cmd = this.parse(socket, 'hostAddTime', HOST_SCHEMAS.hostAddTime, body);
+    if (cmd) await this.gameCommand(socket, 'hostAddTime', cmd);
+  }
+
   @SubscribeMessage(HOST_EVENTS.skipRound)
   async skipRound(@ConnectedSocket() socket: HostSocket, @MessageBody() body: unknown): Promise<void> {
     const cmd = this.parse(socket, 'skipRound', HOST_SCHEMAS.skipRound, body);

@@ -143,8 +143,8 @@ export const QUIPLASH_SETTINGS = {
   // decisions.md §6 + owner 2026-12-13: 2 rounds + final · exactly 2 prompts per player (fixed) · 90 s write · 15 s vote · QUIPLASH! bonus.
   // Ranges, final votes, result time and the bonus default are not written → owner-review defaults.
   rounds: { kind: 'int', default: 2, min: 1, max: 3 },
-  writeSeconds: { kind: 'seconds', default: 90, min: 30, max: 240, allowNoLimit: true },
-  voteSeconds: { kind: 'seconds', default: 15, min: 5, max: 60, allowNoLimit: true },
+  writeSeconds: { kind: 'seconds', default: 90, min: 30, max: 240, allowNoLimit: true, label: 'Writing time', step: 15 },
+  voteSeconds: { kind: 'seconds', default: 15, min: 5, max: 60, allowNoLimit: true, label: 'Voting time', step: 5 },
   // owner 2026-12-13 (clarification B): 5+ players → 2 or 3 votes each (default 3); exactly 4 → always 2
   finalVotes: { kind: 'int', default: 3, min: 2, max: 3 },
   resultSeconds: { kind: 'int', default: 7, min: 4, max: 20 },
@@ -456,6 +456,8 @@ function writingIssue(s: QuiplashState, playerId: string, payload: unknown): str
 
 export const quiplashGame: GameModule<QuiplashState> = {
   key: 'quiplash',
+  /** Live timer editing (2026-12-14): setting → the state field the phases read (applies from the next phase). */
+  timerFields: { writeSeconds: 'writeTimer', voteSeconds: 'voteTimer' },
   settingsSpec: QUIPLASH_SETTINGS,
   minPlayers: QUIPLASH_MIN_PLAYERS,
 

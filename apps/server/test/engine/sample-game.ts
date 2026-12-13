@@ -24,6 +24,7 @@ export interface SampleState {
 
 export const sampleGame: GameModule<SampleState> = {
   key: 'cah', // any key; the engine does not care
+  timerFields: { writeSeconds: 'writeTimer' },
   settingsSpec: {
     writeSeconds: { kind: 'seconds', default: 60, min: 10, max: 300, allowNoLimit: true },
     target: { kind: 'int', default: 3, min: 1, max: 10 },

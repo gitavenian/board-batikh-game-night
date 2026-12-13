@@ -208,6 +208,20 @@ describe.skipIf(!mongoUp)('gameplay over Socket.IO (e2e)', () => {
     expect(await refusal(S[writers[1]!]!, 'submit', { payload: 'x' })).toBe('paused');
     expect(await refusal(S[writers[1]!]!, 'resume', {})).toBeNull();
     await until(host, (v) => v.overlay.kind === 'none' && v.timer.kind === 'running');
+    // owner 2026-12-14: any player in the game pauses from the phone ⚙️; a never-joined phone cannot
+    expect(await refusal(spy, 'pauseGame', {})).toBe('notAllowed');
+    expect(await refusal(S[writers[0]!]!, 'pauseGame', {})).toBeNull();
+    await until(host, (v) => v.overlay.kind === 'paused' && v.timer.kind === 'paused');
+    expect(await refusal(S[writers[1]!]!, 'resume', {})).toBeNull();
+    await until(host, (v) => v.overlay.kind === 'none' && v.timer.kind === 'running');
+    // the admin phone (database flag) changes a timer for the next phases: the running countdown is untouched
+    const endsBefore = (await until(host, (v) => v.timer.kind === 'running')).timer.endsAt;
+    expect(await refusal(S.a!, 'manageTimer', { key: 'writeSeconds', value: 30 })).toBeNull();
+    const am = await until(S.a!, (v) => v.game?.engine?.manage?.timers?.[0]?.value === 30);
+    expect(am.timer.endsAt).toBe(endsBefore);
+    expect(await refusal(S.a!, 'manageTimer', { key: 'writeSeconds', value: 9999 })).toBe('invalidPayload');
+    expect(await refusal(S.a!, 'manageTimer', { key: 'target', value: 5 })).toBe('invalidPayload');
+    expect(await refusal(S.b!, 'manageTimer', { key: 'writeSeconds', value: 40 })).toBe('notAllowed');
     // timer deadline: the last writer never submits → the server closes the phase (2 s)
     const result = await until(host, (v) => v.game?.game?.stage === 'result', 6000);
     expect(result.game.game.answers).toHaveLength(1);
@@ -295,8 +309,28 @@ describe.skipIf(!mongoUp)('gameplay over Socket.IO (e2e)', () => {
     expect(stuck).toBeTruthy();
     expect((await until(S[fishKey]!, (v) => v.overlay.reason === 'contentExhausted')).game.engine.canResume).toBe(false);
     expect(await refusal(S[fishKey]!, 'resume', {})).toBe('contentExhausted');
-    host.emit('endGame', { mode: 'cancel' });
-    await until(host, (v) => v.screen === 'winner');
+    // ⚙️ game management (owner 2026-12-14): only the DATABASE admin player (a) — never a client flag
+    const regularKey = ['b', 'c', 'd'].find((k) => k !== guesserKey)!;
+    const rv = await until(S[regularKey]!, (v) => v.screen === 'game');
+    expect(rv.game.engine.manage).toBeUndefined();
+    const phaseNow = rv.game.engine.phaseId as string;
+    for (const [event, body] of [
+      ['manageSkip', { phaseId: phaseNow }],
+      ['manageEnd', { mode: 'cancel', phaseId: phaseNow }],
+      ['manageTimer', { key: 'thinkSeconds', value: 30 }],
+      ['manageAddTime', { requestId: 'r'.repeat(16), phaseId: phaseNow }],
+    ] as const) expect(await refusal(S[regularKey]!, event, body)).toBe('notAllowed');
+    expect(await refusal(S[regularKey]!, 'manageTimer', { key: 'thinkSeconds', value: 30, isAdmin: true })).toBe('invalidPayload');
+    expect(await refusal(spy, 'manageEnd', { mode: 'cancel', phaseId: phaseNow })).toBe('notAllowed');
+    const av = await until(S.a!, (v) => v.screen === 'game' && v.game?.engine?.manage !== undefined);
+    // this synthetic game declares no live-editable timer: none offered, a change is refused
+    expect(av.game.engine.manage.timers).toEqual([]);
+    expect(await refusal(S.a!, 'manageTimer', { key: 'answerSeconds', value: 30 })).toBe('invalidPayload');
+    expect(await refusal(S.a!, 'manageEnd', { mode: 'cancel', phaseId: 'stale:phase' })).toBe('stalePhase');
+    // the admin phone cancels the game: nobody wins
+    expect(await refusal(S.a!, 'manageEnd', { mode: 'cancel', phaseId: av.game.engine.phaseId })).toBeNull();
+    const cancelled = await until(host, (v) => v.screen === 'winner');
+    expect(cancelled.game.engine.finished).toMatchObject({ cancelled: true, winners: [] });
     expect(await refusal(S[fishKey]!, 'backToMenu', {})).toBeNull();
     await until(host, (v) => v.screen === 'menu');
   });

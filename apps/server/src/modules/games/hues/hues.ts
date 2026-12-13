@@ -72,8 +72,8 @@ export const HUES_SETTINGS = {
   // decisions.md §12: colour pick 30 s · placement 20 s (both may be No limit) · skip second cue allowed.
   // Rotations: owner 2026-12-13 (3–6 players → 2, 7+ → 1; adaptive default, configurable).
   rotations: { kind: 'int', default: 1, min: 1, max: 3 },
-  pickSeconds: { kind: 'seconds', default: 30, min: 10, max: 120, allowNoLimit: true },
-  placeSeconds: { kind: 'seconds', default: 20, min: 5, max: 120, allowNoLimit: true },
+  pickSeconds: { kind: 'seconds', default: 30, min: 10, max: 120, allowNoLimit: true, label: 'Colour pick', step: 5 },
+  placeSeconds: { kind: 'seconds', default: 20, min: 5, max: 120, allowNoLimit: true, label: 'Placement (each)', step: 5 },
   allowSkip: { kind: 'bool', default: true },
   showExample: { kind: 'bool', default: true },
   ...scoreboardSettings('half', true),
@@ -214,6 +214,8 @@ const currentPlacer = (s: HuesState) => (s.stage === 'place1' || s.stage === 'pl
 
 export const huesGame: GameModule<HuesState> = {
   key: 'hues',
+  /** Live timer editing (2026-12-14): setting → the state field the phases read (applies from the next phase). */
+  timerFields: { pickSeconds: 'pickTimer', placeSeconds: 'placeTimer' },
   settingsSpec: HUES_SETTINGS,
   minPlayers: MIN_PLAYERS.hues,
   adaptiveDefaults: (n) => ({ rotations: huesRotationsFor(n) }),

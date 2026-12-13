@@ -1,6 +1,6 @@
 'use client';
 
-import { GAME_DISPLAY_NAMES, IDENTITY_EVENTS, LOBBY_EVENTS, SERVER_EVENTS, isGameKey, type PublicPlayer, type RejectedPayload } from '@board-batikh/shared';
+import { GAME_DISPLAY_NAMES, GAME_EVENTS, IDENTITY_EVENTS, LOBBY_EVENTS, SERVER_EVENTS, isGameKey, type PublicPlayer, type RejectedPayload } from '@board-batikh/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { acquireDeviceToken, rememberDeviceToken } from '@/lib/device-token';
@@ -27,7 +27,7 @@ import { HuesSetupPhone } from '@/components/games/hues/HuesPhone';
 import { WavelengthSetupPhone } from '@/components/games/wavelength/WavelengthPhone';
 import type { HerdSetupView } from '@/components/games/herd/types';
 import { PhoneScoreboard } from './PhoneScoreboard';
-import { RenameSheet, SettingsSheet, type MyNames } from './PhoneSettings';
+import { ConfirmManageSheet, RenameSheet, SettingsSheet, TimersSheet, type GameControls, type ManageAction, type ManageInfo, type MyNames } from './PhoneSettings';
 import { GameInProgress, JoinList, Moved, NewPlayer, NotOnList, Notice, PhoneLobby, Rejected, TakeOver, Waiting, type HiddenResult, type JoinPlayer, type Who } from './PhoneScreens';
 
 type Identity = { status: 'anonymous' } | { status: 'active' | 'returnOnly'; playerId: string };
@@ -43,7 +43,7 @@ interface PhoneView {
     lobby?: LobbyInfo;
     scoreboard?: ScoreboardView | null;
     setup?: SetupInfo | null;
-    engine?: { inGame: boolean };
+    engine?: { inGame: boolean; phaseId?: string; canPause?: boolean; canResume?: boolean; manage?: ManageInfo };
     test?: boolean;
     gameKey?: string;
   };
@@ -72,7 +72,7 @@ export function PlayApp() {
   const [flow, setFlow] = useState<Flow>({ kind: 'list' });
   const [hidden, setHidden] = useState<{ query: string | null; results: HiddenResult[] }>({ query: null, results: [] });
   const [takeoverRequest, setTakeoverRequest] = useState<{ id: string; expiresAt: number } | null>(null);
-  const [menu, setMenu] = useState<'closed' | 'open' | 'rename' | 'confirmLeave'>('closed');
+  const [menu, setMenu] = useState<'closed' | 'open' | 'rename' | 'confirmLeave' | 'skip' | 'finish' | 'cancel' | 'timers'>('closed');
   const [renameError, setRenameError] = useState<string | null>(null);
   const [receivedAt, setReceivedAt] = useState(0);
   const [lostSince, setLostSince] = useState<number | null>(null);
@@ -98,6 +98,26 @@ export function PlayApp() {
   const [welcome, setWelcome] = useState(false);
 
   const emit = useCallback((event: string, body: unknown) => socketRef.current?.emit(event, body), []);
+  // ⚙️ in-game controls (owner 2026-12-14): everyone may pause/resume; game management only when the
+  // server sent `manage` (designated admin, verified server-side). Opening the sheet never pauses.
+  const engineView = view?.screen === 'game' && view.game?.engine?.inGame ? view.game.engine : null;
+  const manage = engineView?.manage;
+  const lastManage = useLastDefined(manage ?? null);
+  const controls: GameControls | null = engineView ? { canPause: !!engineView.canPause, canResume: !!engineView.canResume, ...(manage ? { manage } : {}) } : null;
+  // the game ended / moved on: an open admin confirmation or timer sheet closes by itself (state adjusted during render)
+  if (!manage && (menu === 'skip' || menu === 'finish' || menu === 'cancel' || menu === 'timers')) setMenu('closed');
+  const onManage = (action: ManageAction) => {
+    const phaseId = engineView?.phaseId;
+    if (action === 'pause') emit(GAME_EVENTS.pauseGame, {});
+    else if (action === 'resume') emit(GAME_EVENTS.resume, {});
+    else if (action === 'addTime') {
+      if (phaseId) emit(GAME_EVENTS.manageAddTime, { requestId: newRequestId(), phaseId });
+    } else {
+      setMenu(action);
+      return;
+    }
+    setMenu('closed');
+  };
 
   /** Opens this page's /play socket with the tab's device token; returns the cleanup. */
   function wire(token: string): () => void {
@@ -510,6 +530,8 @@ export function PlayApp() {
           closing={sheet.closing}
           name={me?.name ?? 'Menu'}
           canRename={view?.screen === 'menu' || view?.screen === 'setup'}
+          controls={controls}
+          onAction={onManage}
           onRename={() => {
             setRenameError(null);
             setMenu('rename');
@@ -517,6 +539,24 @@ export function PlayApp() {
           onLeave={() => setMenu('confirmLeave')}
           onClose={() => setMenu('closed')}
         />
+      ) : null}
+      {(shownMenu === 'skip' || shownMenu === 'finish' || shownMenu === 'cancel') ? (
+        <ConfirmManageSheet
+          kind={shownMenu}
+          closing={sheet.closing}
+          onNo={() => setMenu('open')}
+          onYes={() => {
+            const phaseId = engineView?.phaseId;
+            if (phaseId && manage) {
+              if (shownMenu === 'skip') emit(GAME_EVENTS.manageSkip, { phaseId });
+              else emit(GAME_EVENTS.manageEnd, { mode: shownMenu === 'finish' ? 'leaderWins' : 'cancel', phaseId });
+            }
+            setMenu('closed');
+          }}
+        />
+      ) : null}
+      {shownMenu === 'timers' && lastManage ? (
+        <TimersSheet manage={manage ?? lastManage} closing={sheet.closing} onSet={(key, value) => emit(GAME_EVENTS.manageTimer, { key, value })} onBack={() => setMenu('open')} />
       ) : null}
       {shownMenu === 'rename' ? (
         <RenameSheet
@@ -566,3 +606,10 @@ function readinessText(missing: string[], notJoinedYet: number, allJoinedConnect
 const sheetText = { margin: 0, fontSize: 15, fontWeight: 700, lineHeight: 1.4, color: '#C9D4FF' } as const;
 const toastStyle = { pointerEvents: 'none', position: 'fixed', left: '50%', bottom: 24, transform: 'translateX(-50%)', background: '#0E0F24', color: '#FFF4D6', padding: '12px 18px', borderRadius: 12, fontSize: 15, fontWeight: 800, zIndex: 40, maxWidth: '90vw' } as const;
 const reconnectStyle = { position: 'fixed', left: 0, right: 0, top: 0, background: '#FFC94A', color: '#0E0F24', textAlign: 'center', padding: '8px 12px', fontSize: 15, fontWeight: 800, zIndex: 40 } as const;
+
+/** One id per tap (the server adds time once per id, even if the message is delivered twice). */
+function newRequestId(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}

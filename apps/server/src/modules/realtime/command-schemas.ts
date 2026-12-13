@@ -52,6 +52,11 @@ export const GAMEPLAY_SCHEMAS = {
   next: z.object({ phaseId: z.string().min(1).max(200) }).strict(),
   backToMenu: z.object({}).strict(),
   gameAction: z.object({ action: z.unknown(), phaseId }).strict(),
+  pauseGame: z.object({}).strict(),
+  manageSkip: z.object({ phaseId: z.string().min(1).max(200) }).strict(),
+  manageEnd: z.object({ mode: z.enum(END_GAME_MODES), phaseId: z.string().min(1).max(200) }).strict(),
+  manageTimer: z.object({ key: z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,39}$/), value: z.union([z.number().int().min(0).max(3600), z.literal('noLimit')]) }).strict(),
+  manageAddTime: z.object({ requestId, phaseId: z.string().min(1).max(200) }).strict(),
   pickGame: z.object({ game: z.enum(GAME_KEYS) }).strict(),
   changeSetting: z.object({ key: z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,39}$/), value: z.unknown() }).strict(),
   takeOverSetup: z.object({}).strict(),
@@ -85,4 +90,6 @@ export const HOST_SCHEMAS = {
   skipRound: z.object({}).strict(),
   editScore: z.object({ scoreKey: z.string().min(1).max(64), delta: z.number().int().min(-1000).max(1000) }).strict(),
   endGame: z.object({ mode: z.enum(END_GAME_MODES) }).strict(),
+  setTimer: z.object({ key: z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,39}$/), value: z.union([z.number().int().min(0).max(3600), z.literal('noLimit')]) }).strict(),
+  hostAddTime: z.object({ requestId, phaseId: z.string().min(1).max(200) }).strict(),
 };

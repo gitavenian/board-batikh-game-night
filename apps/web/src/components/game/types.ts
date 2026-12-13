@@ -36,6 +36,9 @@ export interface HostGameInfo {
   target: number | null;
   scores: { scoreKey: string; members: string[]; score: number }[];
   leaders: string[];
+  phaseId?: string;
+  /** Live timer editing (2026-12-14); null when the game is over. */
+  manage?: { canSkip: boolean; canEnd: boolean; canAddTime: boolean; addTimeSeconds: number; timers: { key: string; label: string; value: number | 'noLimit'; min: number; max: number; step: number; allowNoLimit: boolean }[] } | null;
 }
 export interface GameScreenView<E> {
   seq: number;

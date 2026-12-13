@@ -118,8 +118,8 @@ export const MEME_SETTINGS = {
   // Ranges not written for Meme are inherited from CAH (owner-review defaults, flagged in decisions.md).
   target: { kind: 'int', default: 4, min: 3, max: 10 },
   handSize: { kind: 'int', default: 7, min: 3, max: 7 },
-  pickSeconds: { kind: 'seconds', default: 60, min: 10, max: 120, allowNoLimit: true },
-  uploadSeconds: { kind: 'seconds', default: 60, min: 20, max: 180, allowNoLimit: true },
+  pickSeconds: { kind: 'seconds', default: 60, min: 10, max: 120, allowNoLimit: true, label: 'Pick timer', step: 10 },
+  uploadSeconds: { kind: 'seconds', default: 60, min: 20, max: 180, allowNoLimit: true, label: 'Upload timer', step: 10 },
   options: { kind: 'int', default: 4, min: 2, max: 6 },
   // "Same free setting as CAH" (§11): swap hand on/off + swaps; write-your-own caption mode.
   swapHand: { kind: 'bool', default: true },
@@ -230,6 +230,8 @@ function photoRef(p: MemePhoto | null): string | null {
 
 export const memeGame: GameModule<MemeState> = {
   key: 'meme',
+  /** Live timer editing (2026-12-14): setting → the state field the phases read (applies from the next phase). */
+  timerFields: { pickSeconds: 'pickTimer', uploadSeconds: 'uploadTimer' },
   settingsSpec: MEME_SETTINGS,
   minPlayers: MIN_PLAYERS.meme,
   adaptiveDefaults: (n) => ({ scoreboardEvery: scoreboardEveryFor(n), target: memeTargetFor(n) }),

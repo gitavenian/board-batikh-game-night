@@ -84,6 +84,11 @@ export type WinnerCheck = { kind: 'none' } | { kind: 'winners'; winners: string[
 export interface GameModule<S = unknown> {
   key: GameKey;
   settingsSpec: SettingsSpec;
+  /**
+   * Live timer editing (owner 2026-12-14): 'seconds' setting key → the state field holding that timer
+   * (number ms | 'noLimit'). Only these timers can be changed mid-game; a change applies from the next phase.
+   */
+  timerFields?: Readonly<Record<string, string>>;
   /** Minimum participants (owner 2026-12-13) — enforced by the runner at Start and shown in setup. */
   minPlayers?: number;
   /** Adaptive setup defaults for this many participants (applied to settings the owner has not changed). */

@@ -17,7 +17,7 @@ export interface PlayBridge {
   changed(): void;
 }
 
-export type HostGameEvent = 'pause' | 'skipRound' | 'editScore' | 'endGame' | 'kickGame';
+export type HostGameEvent = 'pause' | 'skipRound' | 'editScore' | 'endGame' | 'kickGame' | 'setTimer' | 'hostAddTime';
 
 /** What the /host gateway hands to the gameplay layer (authenticated laptop host only). */
 export interface HostBridge {

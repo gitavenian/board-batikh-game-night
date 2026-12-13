@@ -19,6 +19,29 @@ export interface ProjectorEngineView {
   finished: LiveGame['finished'];
 }
 
+/** Game management on the designated admin phone (and the same data for the laptop drawer). Never secrets. */
+export interface ManageView {
+  canSkip: boolean;
+  canEnd: boolean;
+  /** Add time to the current timed phase now. */
+  canAddTime: boolean;
+  addTimeSeconds: number;
+  /** 'seconds' settings of this game — a change applies from the next timed phase. */
+  timers: { key: string; label: string; value: number | 'noLimit'; min: number; max: number; step: number; allowNoLimit: boolean }[];
+}
+
+export function manageView<S>(module: GameModule<S>, live: LiveGame<S>, now: number): ManageView {
+  const open = !live.finished;
+  const timed = live.timer.kind === 'running' || live.timer.kind === 'paused';
+  const left = live.timer.kind === 'running' ? live.timer.endsAt - now : live.timer.kind === 'paused' ? live.timer.remainingMs : 0;
+  const timers = Object.entries(module.settingsSpec).flatMap(([key, s]) =>
+    s.kind === 'seconds' && module.timerFields?.[key]
+      ? [{ key, label: s.label ?? key, value: (live.settings[key] ?? s.default) as number | 'noLimit', min: s.min, max: s.max, step: s.step ?? 5, allowNoLimit: s.allowNoLimit }]
+      : [],
+  );
+  return { canSkip: open, canEnd: open, canAddTime: open && !live.countdown && timed && left > 0, addTimeSeconds: Math.round(live.engine.addTimeMs / 1000), timers };
+}
+
 export interface PlayerEngineView {
   phaseId: string;
   inGame: boolean;
@@ -33,6 +56,10 @@ export interface PlayerEngineView {
   canEdit: boolean;
   canNext: boolean;
   canResume: boolean;
+  /** Owner 2026-12-14: any player in the game may pause. */
+  canPause: boolean;
+  /** Designated admin player only (server-verified): game-management controls for the phone ⚙️. */
+  manage?: ManageView;
   canChooseDisconnect: boolean;
   finished: LiveGame['finished'];
 }
@@ -104,8 +131,10 @@ export function buildViews<S>(
       canNext: !live.paused && !live.countdown && (info.nextBy === 'anyone' ? isIn : info.nextBy === id),
       canResume: isIn && !!live.paused && live.disconnects.length === 0 && live.paused.reason !== 'contentExhausted',
       canChooseDisconnect: isIn && live.disconnects.length > 0 && !live.disconnects.some((d) => d.playerId === id),
+      canPause: isIn && !live.paused && !live.finished,
       finished: live.finished,
     };
+    if (isAdmin && !live.finished) engine.manage = manageView(module, live, now);
     if (submitted) engine.yourSubmission = live.submissions[id];
     if (id in live.drafts) engine.yourDraft = live.drafts[id];
 

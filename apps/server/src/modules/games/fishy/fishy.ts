@@ -125,8 +125,8 @@ export interface FishyState {
 export const FISHY_SETTINGS = {
   // decisions.md §9: thinking 15 s · personal writing 30 s · question options 2 · rounds = everyone guesses once.
   // Ranges are not written for Sounds Fishy → owner-review defaults (flagged in decisions.md).
-  thinkSeconds: { kind: 'seconds', default: 15, min: 5, max: 60, allowNoLimit: true },
-  writeSeconds: { kind: 'seconds', default: 30, min: 10, max: 120, allowNoLimit: true },
+  thinkSeconds: { kind: 'seconds', default: 15, min: 5, max: 60, allowNoLimit: true, label: 'Thinking time', step: 5 },
+  writeSeconds: { kind: 'seconds', default: 30, min: 10, max: 120, allowNoLimit: true, label: 'Personal writing time', step: 10 },
   options: { kind: 'int', default: 2, min: 1, max: 4 },
   showExample: { kind: 'bool', default: true },
   // Spoiler-safe practice: three fixed synthetic questions for every Guesser; refused in Real Nights (server).
@@ -379,6 +379,8 @@ function afterLastRound(s: FishyState, ctx: GameContext): FishyState {
 
 export const fishyGame: GameModule<FishyState> = {
   key: 'fishy',
+  /** Live timer editing (2026-12-14): setting → the state field the phases read (applies from the next phase). */
+  timerFields: { thinkSeconds: 'thinkTimer', writeSeconds: 'writeTimer' },
   settingsSpec: FISHY_SETTINGS,
   minPlayers: MIN_PLAYERS.fishy,
   adaptiveDefaults: (n) => ({ rotations: fishyRotationsFor(n) }),

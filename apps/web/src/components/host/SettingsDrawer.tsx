@@ -1,7 +1,8 @@
 'use client';
 
 import type { PublicPlayer } from '@board-batikh/shared';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { TimerSetting } from '@/components/game/TimerSetting';
 import { Avatar } from '@/components/shell/Avatar';
 import { StageOverlay } from '@/components/shell/StageOverlay';
 import { useModal } from '@/components/shell/useModal';
@@ -95,6 +96,8 @@ export function SettingsDrawer({
   onPause,
   onSkipRound,
   onEndGame,
+  onAddTime,
+  onSetTimer,
   onEditScore,
   onEndNight,
   onApprove,
@@ -118,6 +121,9 @@ export function SettingsDrawer({
   onPause: () => void;
   onSkipRound: () => void;
   onEndGame: (mode: 'leaderWins' | 'cancel') => void;
+  /** Live timer editing (owner 2026-12-14): add time to the current timed step / change a duration for the next steps. */
+  onAddTime: (phaseId: string) => void;
+  onSetTimer: (key: string, value: number | 'noLimit') => void;
   onEditScore: (scoreKey: string, delta: number) => void;
   onEndNight: () => void;
   /** Plays the slide-out to the right before it unmounts. */
@@ -137,6 +143,12 @@ export function SettingsDrawer({
   const [endGame, setEndGame] = useState(false);
   const endGamePresence = usePresence(endGame);
   const live = gameRunning && hostGame && !hostGame.finished ? hostGame : null;
+  // newest timer values including taps still on their way (rapid taps); cleared when the server answers
+  const pendingTimers = useRef<Record<string, number | 'noLimit'>>({});
+  const timerSignature = live?.manage?.timers.map((x) => `${x.key}=${x.value}`).join('|') ?? '';
+  useEffect(() => {
+    pendingTimers.current = {};
+  }, [timerSignature]);
   const gameName = live && isGameKey(live.gameKey) ? (live.test ? 'Test game' : GAME_DISPLAY_NAMES[live.gameKey]) : '';
   const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? 'Someone';
   const leaders = live?.leaders ?? [];
@@ -188,6 +200,30 @@ export function SettingsDrawer({
               />
               <ActionCard title="Skip round" line="Throw this round away · same role, fresh card" fill="#C9A13B" disabled={!live} onClick={onSkipRound} />
               <ActionCard title="End game" line="Leader wins or cancel" fill="#B3332F" ink="#FFFFFF" disabled={!live} onClick={() => setEndGame(true)} />
+              {live?.manage?.canAddTime ? <ActionCard title={`+${live.manage.addTimeSeconds}s now`} line="Adds time to this step only" fill="#38D17A" onClick={() => live.phaseId && onAddTime(live.phaseId)} /> : null}
+              {live?.manage && live.manage.timers.length > 0 ? (
+                <section className={styles.timers} aria-label="Timers">
+                  <p className={styles.timersTitle}>Timers · apply from the next step</p>
+                  {live.manage.timers.map((x) => (
+                    <TimerSetting
+                      key={x.key}
+                      label={x.label}
+                      value={x.value}
+                      min={x.min}
+                      max={x.max}
+                      step={x.step}
+                      fallback={Math.min(x.max, Math.max(x.min, 60))}
+                      latest={() => pendingTimers.current[x.key] ?? x.value}
+                      onSet={(v) => {
+                        if (v === 'noLimit' && !x.allowNoLimit) return;
+                        pendingTimers.current[x.key] = v;
+                        onSetTimer(x.key, v);
+                      }}
+                      theme={{ row: styles.timerRow, stepBtn: styles.timerStep, noLimit: styles.timerNoLimit, noLimitOn: styles.timerNoLimitOn }}
+                    />
+                  ))}
+                </section>
+              ) : null}
               <p className={styles.note}>{live ? `Now: ${gameName}${live.target ? ` · first to ${live.target}` : ''}` : 'No game is running. These work during a game.'}</p>
             </>
           ) : null}

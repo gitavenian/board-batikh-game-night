@@ -329,6 +329,8 @@ export function HostApp() {
               onPause={() => emit(HOST_EVENTS.pause, { reason: 'host' })}
               onSkipRound={() => emit(HOST_EVENTS.skipRound, {})}
               onEndGame={(mode) => emit(HOST_EVENTS.endGame, { mode })}
+              onAddTime={(phaseId) => emit(HOST_EVENTS.hostAddTime, { requestId: hostRequestId(), phaseId })}
+              onSetTimer={(key, value) => emit(HOST_EVENTS.setTimer, { key, value })}
               onEditScore={(scoreKey, delta) => emit(HOST_EVENTS.editScore, { scoreKey, delta })}
               onEndNight={() => {
                 setDrawer((d) => ({ ...d, open: false }));
@@ -370,4 +372,11 @@ export function HostApp() {
       {screen.kind === 'checking' || screen.kind === 'connecting' ? <HostStatus key="wait" kind="connecting" /> : null}
     </ProjectorStage>
   );
+}
+
+/** One id per tap (the server adds time once per id). */
+function hostRequestId(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }

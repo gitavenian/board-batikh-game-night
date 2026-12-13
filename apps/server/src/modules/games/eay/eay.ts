@@ -164,14 +164,14 @@ export interface EayState {
  * not written for Enough About You → owner-review defaults (flagged in decisions.md).
  */
 export const EAY_SETTINGS = {
-  writeSeconds: { kind: 'seconds', default: 60, min: 15, max: 180, allowNoLimit: true },
-  voteSeconds: { kind: 'seconds', default: 20, min: 5, max: 90, allowNoLimit: true },
-  finaleWriteSeconds: { kind: 'seconds', default: 'noLimit', min: 30, max: 600, allowNoLimit: true },
+  writeSeconds: { kind: 'seconds', default: 60, min: 15, max: 180, allowNoLimit: true, label: 'Writing time', step: 15 },
+  voteSeconds: { kind: 'seconds', default: 20, min: 5, max: 90, allowNoLimit: true, label: 'Voting time', step: 5 },
+  finaleWriteSeconds: { kind: 'seconds', default: 'noLimit', min: 30, max: 600, allowNoLimit: true, label: 'Finale writing', step: 30 },
   finaleStyle: { kind: 'enum', default: 'quick', options: ['quick', 'discussion', 'presenting'] },
-  finaleVoteSeconds: { kind: 'seconds', default: 10, min: 5, max: 60, allowNoLimit: true },
-  presentSeconds: { kind: 'seconds', default: 120, min: 30, max: 300, allowNoLimit: true },
+  finaleVoteSeconds: { kind: 'seconds', default: 10, min: 5, max: 60, allowNoLimit: true, label: 'Finale vote (per set)', step: 5 },
+  presentSeconds: { kind: 'seconds', default: 120, min: 30, max: 300, allowNoLimit: true, label: 'Presenting time', step: 30 },
   revealTiming: { kind: 'enum', default: 'afterEveryone', options: ['afterEach', 'afterEveryone'] },
-  tiebreakVoteSeconds: { kind: 'seconds', default: 10, min: 5, max: 60, allowNoLimit: true },
+  tiebreakVoteSeconds: { kind: 'seconds', default: 10, min: 5, max: 60, allowNoLimit: true, label: 'Tiebreak vote (per tied player)', step: 5 },
   showExample: { kind: 'bool', default: true },
   // Score Check + periodic scoreboard (owner 2026-12-13): working default halfway through the subject rotation
   ...scoreboardSettings('half', true),
@@ -394,6 +394,8 @@ function voteTimerFor(s: EayState): number | 'noLimit' {
 
 export const eayGame: GameModule<EayState> = {
   key: 'eay',
+  /** Live timer editing (2026-12-14): setting → the state field the phases read (applies from the next phase). */
+  timerFields: { writeSeconds: 'writeTimer', voteSeconds: 'voteTimer', finaleWriteSeconds: 'finaleWriteTimer', finaleVoteSeconds: 'finaleVoteTimer', presentSeconds: 'presentTimer', tiebreakVoteSeconds: 'tbVoteTimer' },
   settingsSpec: EAY_SETTINGS,
   minPlayers: MIN_PLAYERS.eay,
 

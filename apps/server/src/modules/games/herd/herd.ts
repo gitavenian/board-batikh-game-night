@@ -86,8 +86,8 @@ export interface HerdState {
 export const HERD_SETTINGS = {
   scoring: { kind: 'enum', default: 'classic', options: ['classic', 'ranked'] },
   target: { kind: 'int', default: 8, min: 3, max: 20 },
-  answerSeconds: { kind: 'seconds', default: 30, min: 10, max: 120, allowNoLimit: true },
-  writeSeconds: { kind: 'seconds', default: 60, min: 20, max: 180, allowNoLimit: true },
+  answerSeconds: { kind: 'seconds', default: 30, min: 10, max: 120, allowNoLimit: true, label: 'Answer timer', step: 5 },
+  writeSeconds: { kind: 'seconds', default: 60, min: 20, max: 180, allowNoLimit: true, label: 'Write timer', step: 10 },
   options: { kind: 'int', default: 4, min: 2, max: 6 },
   pinkCow: { kind: 'bool', default: true },
   showExample: { kind: 'bool', default: true },
@@ -197,6 +197,8 @@ function nextReader(s: HerdState, joinOrder: readonly string[]): string {
 
 export const herdGame: GameModule<HerdState> = {
   key: 'herd',
+  /** Live timer editing (2026-12-14): setting → the state field the phases read (applies from the next phase). */
+  timerFields: { answerSeconds: 'answerTimer', writeSeconds: 'writeTimer' },
   settingsSpec: HERD_SETTINGS,
   minPlayers: MIN_PLAYERS.herd,
   adaptiveDefaults: (n) => ({ scoreboardEvery: scoreboardEveryFor(n) }),

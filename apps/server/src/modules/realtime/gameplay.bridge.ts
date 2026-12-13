@@ -3,7 +3,8 @@ import { InjectModel } from '@nestjs/mongoose';
 import { REJECTION_CODES, type GameKey, type PublicPlayer, type RejectionCode, type ViewMessage } from '@board-batikh/shared';
 import type { Model } from 'mongoose';
 import type { GameModule } from '../engine/contract';
-import type { EngineCommand } from '../engine/engine';
+import { activePlayers, type EngineCommand } from '../engine/engine';
+import { manageView, type ManageView } from '../engine/views';
 import { checkSetting, defaultSettings, testOnlySettingsOn, type SettingsValues } from '../engine/settings';
 import { GameRunner, GameplayError } from '../gameplay/game-runner';
 import { GAME_MODULES } from '../gameplay/gameplay.module';
@@ -195,6 +196,21 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
         case 'backToMenu':
           await this.runner.backToMenu(player);
           return null;
+        case 'pauseGame':
+          return this.engine(player, { type: 'pause' });
+        case 'manageSkip':
+        case 'manageEnd':
+        case 'manageTimer':
+        case 'manageAddTime': {
+          // Owner 2026-12-14: game management from the DESIGNATED ADMIN phone. Verified here from the
+          // database (Player.isAdmin + a member of tonight's night) — never from anything the phone sends.
+          if (!(await this.isAdminMember(playerId))) return { code: 'notAllowed' };
+          const host = { kind: 'host' as const };
+          if (event === 'manageSkip') return this.engine(host, { type: 'skipRound', phaseId: cmd.phaseId as string });
+          if (event === 'manageEnd') return this.engine(host, { type: 'endGame', mode: cmd.mode as 'leaderWins' | 'cancel', phaseId: cmd.phaseId as string });
+          if (event === 'manageTimer') return this.engine(host, { type: 'setTimer', key: cmd.key as string, value: cmd.value as number | 'noLimit' });
+          return this.engine(host, { type: 'manageAddTime', requestId: `p:${cmd.requestId as string}`, phaseId: cmd.phaseId as string });
+        }
         default:
           return await this.lobby(playerId, event, cmd);
       }
@@ -202,6 +218,15 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
       if (error instanceof GameplayError) return refusal(error.code, error.code);
       throw error;
     }
+  }
+
+  /** The designated admin player (database flag), a member of tonight's open night AND a player in the running game. */
+  private async isAdminMember(playerId: string): Promise<boolean> {
+    const live = this.runner.live;
+    if (!live || !activePlayers(live).includes(playerId)) return false;
+    const night = await this.night.unfinishedNight();
+    if (!night || !night.players.some((p) => String(p) === playerId)) return false;
+    return !!(await this.players.exists({ _id: playerId, isAdmin: true }));
   }
 
   private async engine(actor: { kind: 'player'; playerId: string } | { kind: 'host' }, command: EngineCommand): Promise<Refusal> {
@@ -354,6 +379,10 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
         return this.engine(host, { type: 'endGame', mode: body.mode as 'leaderWins' | 'cancel' });
       case 'kickGame':
         return this.engine(host, { type: 'kick', playerId: body.playerId as string, scope: 'game' });
+      case 'setTimer':
+        return this.engine(host, { type: 'setTimer', key: body.key as string, value: body.value as number | 'noLimit' });
+      case 'hostAddTime':
+        return this.engine(host, { type: 'manageAddTime', requestId: `host:${body.requestId as string}`, phaseId: body.phaseId as string });
     }
   }
 
@@ -371,7 +400,7 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
    * Laptop-only live game facts for the ⚙️ drawer (Game + Players tabs): scores per score key with its
    * members, the target (when the game has one), the leaders, pause / finished state. Never secrets.
    */
-  hostGameInfo(): { gameKey: string; test: boolean; paused: string | null; disconnected: boolean; finished: boolean; target: number | null; scores: { scoreKey: string; members: string[]; score: number }[]; leaders: string[] } | null {
+  hostGameInfo(): { gameKey: string; test: boolean; paused: string | null; disconnected: boolean; finished: boolean; target: number | null; scores: { scoreKey: string; members: string[]; score: number }[]; leaders: string[]; phaseId: string; manage: ManageView | null } | null {
     const live = this.runner.live;
     if (!live) return null;
     const module = this.modules.get(live.gameKey);
@@ -388,6 +417,9 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
       target,
       scores,
       leaders: best > 0 ? scores.filter((r) => r.score === best).flatMap((r) => r.members) : [],
+      phaseId: live.phaseId,
+      // live timer editing on the laptop ⚙️ (2026-12-14): same data as the admin phone
+      manage: live.finished ? null : manageView(module, live, Date.now()),
     };
   }
 

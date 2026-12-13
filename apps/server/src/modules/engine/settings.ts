@@ -5,7 +5,7 @@
 export type SettingSpec =
   | { kind: 'int'; default: number; min: number; max: number; step?: number }
   /** Seconds, with optional "No limit" (design.md Topic 6). */
-  | { kind: 'seconds'; default: number | 'noLimit'; min: number; max: number; allowNoLimit: boolean }
+  | { kind: 'seconds'; default: number | 'noLimit'; min: number; max: number; allowNoLimit: boolean; /** Phone/laptop live timer controls (2026-12-14): same wording + step as the game's setup screen. */ label?: string; step?: number }
   /** testNightOnly: may be switched on only in a Test Night (server-enforced at setup and at start). */
   | { kind: 'bool'; default: boolean; testNightOnly?: boolean }
   | { kind: 'enum'; default: string; options: readonly string[] };

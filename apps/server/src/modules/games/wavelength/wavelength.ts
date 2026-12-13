@@ -148,11 +148,11 @@ export const WAVELENGTH_SETTINGS = {
   // decisions.md §10: target 10 · thinking 60 s · dial 90 s · write-your-own 60 s · warm-up 15 s · mirror clue 45 s ·
   // left/right bonus on · 4 spectrum options. Ranges are not written → shared conventions (WL-1, provisional).
   target: { kind: 'int', default: 10, min: 5, max: 20 },
-  thinkSeconds: { kind: 'seconds', default: 60, min: 15, max: 180, allowNoLimit: true },
-  dialSeconds: { kind: 'seconds', default: 90, min: 20, max: 240, allowNoLimit: true },
-  writeSeconds: { kind: 'seconds', default: 60, min: 20, max: 180, allowNoLimit: true },
-  warmupSeconds: { kind: 'seconds', default: 15, min: 5, max: 60, allowNoLimit: true },
-  mirrorClueSeconds: { kind: 'seconds', default: 45, min: 15, max: 180, allowNoLimit: true },
+  thinkSeconds: { kind: 'seconds', default: 60, min: 15, max: 180, allowNoLimit: true, label: 'Psychic thinking', step: 15 },
+  dialSeconds: { kind: 'seconds', default: 90, min: 20, max: 240, allowNoLimit: true, label: 'Dial', step: 10 },
+  writeSeconds: { kind: 'seconds', default: 60, min: 20, max: 180, allowNoLimit: true, label: 'Write your own', step: 10 },
+  warmupSeconds: { kind: 'seconds', default: 15, min: 5, max: 60, allowNoLimit: true, label: 'Warm-up', step: 5 },
+  mirrorClueSeconds: { kind: 'seconds', default: 45, min: 15, max: 180, allowNoLimit: true, label: 'Mirror-round clue', step: 15 },
   bonus: { kind: 'bool', default: true },
   options: { kind: 'int', default: 4, min: 2, max: 6 },
   showExample: { kind: 'bool', default: true },
@@ -406,6 +406,8 @@ function customEnds(raw: unknown, s: WaveState, ctx: GameContext): Spectrum | nu
 
 export const wavelengthGame: GameModule<WaveState> = {
   key: 'wavelength',
+  /** Live timer editing (2026-12-14): setting → the state field the phases read (applies from the next phase). */
+  timerFields: { thinkSeconds: 'thinkTimer', dialSeconds: 'dialTimer', writeSeconds: 'writeTimer', warmupSeconds: 'warmTimer', mirrorClueSeconds: 'mirrorTimer' },
   settingsSpec: WAVELENGTH_SETTINGS,
   minPlayers: MIN_PLAYERS.wavelength,
 

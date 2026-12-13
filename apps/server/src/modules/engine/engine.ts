@@ -2,7 +2,7 @@ import type { DisconnectChoice, EndGameMode, KickScope, RejectionCode } from '@b
 import type { ContentSnapshot } from '../selection/types';
 import type { GameContext, GameModule, PhaseInfo, SubmissionEntry } from './contract';
 import { shuffle, type Rng } from './random';
-import type { SettingsValues } from './settings';
+import { checkSetting, secondsToTimer, type SettingsValues } from './settings';
 import { addTime, isExpired, pauseTimer, remainingMs, resumeTimer, startTimer, type TimerState } from './timer';
 
 /**
@@ -74,6 +74,8 @@ export interface LiveGame<S = unknown> {
   drafts: Record<string, unknown>;
   editing: string[];
   addTimeUsed: boolean;
+  /** Recent request ids of live timer additions (2026-12-14): a repeated delivery of the same action never adds twice. */
+  recentRequests?: string[];
   scores: Record<string, number>;
   /** Skipped/kicked/left — out of this game. */
   excluded: string[];
@@ -104,8 +106,12 @@ export type EngineCommand =
   | { type: 'gameAction'; action: unknown; phaseId?: string }
   | { type: 'disconnectChoice'; choice: DisconnectChoice }
   | { type: 'editScore'; scoreKey: string; delta: number }
-  | { type: 'skipRound' }
-  | { type: 'endGame'; mode: EndGameMode }
+  | { type: 'skipRound'; phaseId?: string }
+  | { type: 'endGame'; mode: EndGameMode; phaseId?: string }
+  /** Live timer editing (owner 2026-12-14; laptop + designated admin phone): a 'seconds' setting for the NEXT phases. */
+  | { type: 'setTimer'; key: string; value: number | 'noLimit' }
+  /** Live timer editing: add the engine's add-time amount to the CURRENT timed phase (idempotent by requestId). */
+  | { type: 'manageAddTime'; requestId: string; phaseId?: string }
   | { type: 'kick'; playerId: string; scope: KickScope }
   | { type: 'leave' }
   /** Connection events (sent by the realtime layer, not by users). */
@@ -127,7 +133,11 @@ export type DispatchResult<S> =
   | { ok: true; live: LiveGame<S>; effects: EngineEffect[] }
   | { ok: false; code: RejectionCode; live: LiveGame<S> };
 
-const HOST_ONLY = new Set<EngineCommand['type']>(['pause', 'editScore', 'skipRound', 'endGame', 'kick']);
+// Owner 2026-12-14: Pause is also a phone command (any player in the game); skip / end / timer management
+// arrive as host actions — from the laptop, or from the designated admin phone after the realtime layer has
+// verified the admin player against the database (never a client flag).
+const HOST_ONLY = new Set<EngineCommand['type']>(['editScore', 'skipRound', 'endGame', 'kick', 'setTimer', 'manageAddTime']);
+const HOST_OR_PLAYER = new Set<EngineCommand['type']>(['pause']);
 const SYSTEM = new Set<EngineCommand['type']>(['disconnected', 'reconnected', 'tick']);
 
 // ============================================================================ creation
@@ -334,6 +344,9 @@ export function dispatch<S>(module: GameModule<S>, current: LiveGame<S>, actor: 
     if (actor.kind !== 'system') return reject('notAllowed'); // only the server itself
   } else if (HOST_ONLY.has(command.type)) {
     if (actor.kind !== 'host') return reject('notAllowed');
+  } else if (HOST_OR_PLAYER.has(command.type)) {
+    if (actor.kind === 'system') return reject('notAllowed');
+    if (actor.kind === 'player' && !inGame(current, actor.playerId)) return reject('notInGame');
   } else {
     if (actor.kind !== 'player') return reject('wrongDevice');
     if (!inGame(current, actor.playerId)) return reject('notInGame');
@@ -376,7 +389,33 @@ export function dispatch<S>(module: GameModule<S>, current: LiveGame<S>, actor: 
     }
 
     case 'pause': {
-      if (!live.paused) pause(live, command.reason ?? 'host', now);
+      // already paused → harmless no-op (double taps, two phones, the laptop drawer)
+      if (!live.paused) pause(live, actor.kind === 'player' ? 'host' : command.reason ?? 'host', now);
+      break;
+    }
+
+    case 'setTimer': {
+      // Future phases only: the running countdown is never restarted; a phase without a timer never gets one.
+      const spec = module.settingsSpec[command.key];
+      if (!spec || spec.kind !== 'seconds') return reject('invalidPayload');
+      const checked = checkSetting(module.settingsSpec, command.key, command.value);
+      if (!checked.ok) return reject('invalidPayload');
+      const field = module.timerFields?.[command.key];
+      if (!field) return reject('invalidPayload'); // this game cannot change that timer live
+      if (live.settings[command.key] === checked.value) return reject('alreadyTaken');
+      live.settings = { ...live.settings, [command.key]: checked.value };
+      live.state = { ...(live.state as object), [field]: secondsToTimer(checked.value) } as S;
+      break;
+    }
+
+    case 'manageAddTime': {
+      const seen = live.recentRequests ?? [];
+      if (seen.includes(command.requestId)) return reject('alreadyTaken');
+      if (live.countdown) return reject('addTimeNotAvailable');
+      if (live.timer.kind !== 'running' && live.timer.kind !== 'paused') return reject('addTimeNotAvailable');
+      if (timeUp) return reject('timeUp'); // never reopen an expired phase
+      live.timer = addTime(live.timer, live.engine.addTimeMs);
+      live.recentRequests = [...seen, command.requestId].slice(-20);
       break;
     }
 

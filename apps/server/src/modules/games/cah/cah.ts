@@ -116,8 +116,8 @@ export const CAH_SETTINGS = {
   target: { kind: 'int', default: 5, min: 3, max: 10 },
   handSize: { kind: 'int', default: 7, min: 3, max: 7 },
   // Timer / option ranges: owner-review defaults (the owner's approved Herd ranges), every timer with No limit.
-  pickSeconds: { kind: 'seconds', default: 60, min: 10, max: 120, allowNoLimit: true },
-  writeSeconds: { kind: 'seconds', default: 60, min: 20, max: 180, allowNoLimit: true },
+  pickSeconds: { kind: 'seconds', default: 60, min: 10, max: 120, allowNoLimit: true, label: 'Pick timer', step: 10 },
+  writeSeconds: { kind: 'seconds', default: 60, min: 20, max: 180, allowNoLimit: true, label: 'Judge writing timer', step: 10 },
   options: { kind: 'int', default: 4, min: 2, max: 6 },
   // Swap hand (on/off + number of swaps) and Write your own (2 modes) — decisions.md §7; defaults from the
   // approved setup board (On · 2 swaps · Always-on slot); counts are owner-review defaults.
@@ -260,6 +260,8 @@ function entriesIssueFor(s: CahState, player: string, entries: Entry[], pick: nu
 
 export const cahGame: GameModule<CahState> = {
   key: 'cah',
+  /** Live timer editing (2026-12-14): setting → the state field the phases read (applies from the next phase). */
+  timerFields: { pickSeconds: 'pickTimer', writeSeconds: 'writeTimer' },
   settingsSpec: CAH_SETTINGS,
   minPlayers: MIN_PLAYERS.cah,
   adaptiveDefaults: (n) => ({ scoreboardEvery: scoreboardEveryFor(n) }),
