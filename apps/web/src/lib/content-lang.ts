@@ -4,7 +4,7 @@
  * decides: Arabic letters in a right-to-left (or Arabic-majority) element → 'ar'; Armenian-majority → 'hy'
  * (Western Armenian, classical orthography — the same Unicode letters). Anything else stays English.
  */
-const ARABIC = /[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]/gu;
+const ARABIC = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/gu;
 const ARMENIAN = /[Ա-֏ﬓ-ﬗ]/gu;
 const LATIN = /[A-Za-zÀ-ɏ]/gu;
 

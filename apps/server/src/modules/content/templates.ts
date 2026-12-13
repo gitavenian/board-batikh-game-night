@@ -128,7 +128,7 @@ export function fillTemplate(text: string, players: Record<number, TemplatePlaye
  */
 const FSI = '⁨';
 const PDI = '⁩';
-const ARABIC_LETTER = /[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]/;
+const ARABIC_LETTER = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
 export function isolateName(name: string, language: Language): string {
   return language === 'ar' && !ARABIC_LETTER.test(name) ? `${FSI}${name}${PDI}` : name;
 }

@@ -66,7 +66,7 @@ describe('game management stays host-level (the admin phone reaches it only thro
     ] as EngineCommand[]) expect(code(live, ph('p1'), cmd)).toBe('notAllowed');
   });
   it('finish: tied leaders share the win; cancel: no winner', () => {
-    let live = toWrite();
+    const live = toWrite();
     live.scores = { p1: 2, p2: 2, p3: 1, p4: 0 };
     const fin = run(live, HOST, { type: 'endGame', mode: 'leaderWins' }).live;
     expect(fin.finished?.reason).toBe('leaderWins');
