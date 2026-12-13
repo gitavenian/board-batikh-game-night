@@ -7,11 +7,11 @@ import { Avatar, Counts, errText, SafeOperation } from './ui';
 import s from './admin.module.css';
 
 interface HistoryOverview {
-  totals: { fishyQuestions: number; eayQuestions: number; quiplashPrompts?: number };
+  totals: { fishyQuestions: number; eayQuestions: number; quiplashPrompts?: number; wavelengthWarmups?: number };
   nightOpen: boolean;
   protectedPlayer: string | null;
   protectedProblem: string | null;
-  players: { id: string; name: string; color: string; photoUrl: string | null; isAdmin: boolean; active: boolean; seen: number; seenQuiplash?: number; asked: number }[];
+  players: { id: string; name: string; color: string; photoUrl: string | null; isAdmin: boolean; active: boolean; seen: number; seenQuiplash?: number; seenWavelength?: number; asked: number }[];
 }
 type Op = { kind: 'player'; id: string; name: string; what: 'seen' | 'asked' } | { kind: 'others' } | { kind: 'markKnown' } | { kind: 'full' } | null;
 
@@ -25,7 +25,7 @@ const HISTORY_CATEGORIES: { key: string; name: string; protects: string; active:
   { key: 'fishySeen', name: 'Sounds Fishy · Seen', protects: 'Questions each player has seen (strict; the admin player’s Seen is kept in test nights)', active: true },
   { key: 'eayAsked', name: 'Enough About You · Asked', protects: 'Questions already asked about each player (strict)', active: true },
   { key: 'quiplashOwner', name: 'Quiplash · owner prompts', protects: 'Prompts assigned to the admin player in a test night (owner-only Seen; never assigned to the admin again)', active: true },
-  { key: 'wavelengthOwner', name: 'Wavelength · warm-ups', protects: 'Warm-up cards whose fixed target is revealed while the admin player plays (owner-only Seen)', active: false, pending: 'Arrives with the Wavelength milestone · not tracked yet' },
+  { key: 'wavelengthOwner', name: 'Wavelength · warm-ups', protects: 'Warm-up cards whose fixed target was revealed while the admin player played a test night (owner-only Seen; never the admin’s opener again)', active: true },
 ];
 
 function Bar({ value, max, color }: { value: number; max: number; color: string }) {
@@ -150,6 +150,12 @@ export function HistoryPage({ overview }: { overview: Overview | null }) {
                     <span className={s.muted}>
                       {' '}
                       · {adminRow.name}: {adminRow.seenQuiplash ?? 0} of {data?.totals.quiplashPrompts ?? 0} prompts
+                    </span>
+                  ) : null}
+                  {c.key === 'wavelengthOwner' && adminRow ? (
+                    <span className={s.muted}>
+                      {' '}
+                      · {adminRow.name}: {adminRow.seenWavelength ?? 0} of {data?.totals.wavelengthWarmups ?? 0} warm-ups
                     </span>
                   ) : null}
                 </td>

@@ -37,7 +37,7 @@ function referenceCheck(playerField: 'player' | 'subject', kinds: { game: string
     if (!(await db.collection('players').countDocuments({ _id: this.get(playerField) as Types.ObjectId }, { limit: 1 }))) this.invalidate(playerField, 'Player does not exist');
   };
 }
-SeenSchema.pre('validate', referenceCheck('player', [{ game: 'fishy', cardType: 'question' }, { game: 'quiplash', cardType: 'prompt' }], 'Sounds Fishy question or Quiplash prompt'));
+SeenSchema.pre('validate', referenceCheck('player', [{ game: 'fishy', cardType: 'question' }, { game: 'quiplash', cardType: 'prompt' }, { game: 'wavelength', cardType: 'warmup' }], 'Sounds Fishy question, Quiplash prompt or Wavelength warm-up'));
 AskedSchema.pre('validate', referenceCheck('subject', [{ game: 'eay', cardType: 'question' }], 'Enough About You question'));
 
 export type SeenDoc = InferSchemaType<typeof SeenSchema>;

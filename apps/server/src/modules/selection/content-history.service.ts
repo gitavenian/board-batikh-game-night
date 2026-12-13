@@ -106,7 +106,8 @@ export class ContentHistoryService {
     if (deck.seenAdded.length) {
       // Quiplash (owner-approved category): Seen ONLY for the designated admin player and ONLY in Test Nights —
       // never in a Real Night, never for anyone else. Sounds Fishy: everyone in real nights, admin-only in test nights.
-      const allowed = input.game === 'quiplash' ? await this.quiplashSeenAllowed(input.playthrough) : await this.seenAllowed(input.playthrough);
+      // Wavelength warm-ups (owner-approved category): same as Quiplash — admin only, Test Nights only.
+      const allowed = input.game === 'quiplash' || input.game === 'wavelength' ? await this.quiplashSeenAllowed(input.playthrough) : await this.seenAllowed(input.playthrough);
       for (const s of deck.seenAdded) await this.tracking.markSeen(s.card, allowed ? s.players.filter((p) => allowed.has(String(p))) : s.players);
     }
     for (const a of deck.askedAdded) await this.tracking.markAsked(a.card, a.subject);

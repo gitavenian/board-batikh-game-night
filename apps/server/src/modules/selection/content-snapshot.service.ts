@@ -82,7 +82,7 @@ export class ContentSnapshotService {
     const seenBy: Record<string, string[]> = {};
     const askedAbout: Record<string, string[]> = {};
     // Sounds Fishy Seen (strict, everyone) · Quiplash owner-only Test Night Seen (only the admin can have records)
-    if (input.game === 'fishy' || input.game === 'quiplash') {
+    if (input.game === 'fishy' || input.game === 'quiplash' || input.game === 'wavelength') {
       for (const s of await this.seen.find({ player: { $in: input.players.map(oid) } }, { player: 1, card: 1 }).lean()) (seenBy[String(s.player)] ??= []).push(String(s.card));
     }
     if (input.game === 'eay') {

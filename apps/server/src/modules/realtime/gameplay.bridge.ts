@@ -17,6 +17,8 @@ import { PLAYER_MODEL, type PlayerDoc } from '../players/schemas/player.schema';
 import { CARD_MODEL } from '../content/schemas/card.schema';
 import { PACK_MODEL } from '../content/schemas/pack.schema';
 import type { PackSelection } from '../selection/eligibility';
+import { cryptoRng } from '../engine/random';
+import { randomTeams, reconcileTeams, teamsIssue } from '../games/wavelength/wavelength';
 import type { HostBridge, HostGameEvent, PlayBridge, Refusal } from './bridge';
 import { GAMEPLAY_SCHEMAS, PACKS_SETTING } from './command-schemas';
 import { HostGateway } from './host.gateway';
@@ -48,6 +50,8 @@ interface SetupState {
   justChanged: string | null;
   /** Settings the owner changed on purpose (adaptive defaults leave them alone). */
   touched?: string[];
+  /** Wavelength: the two teams made on the setup phone (names typed by the owner; members kept in line with the lobby). */
+  teams?: { name: string; members: string[] }[];
 }
 
 interface PackOption {
@@ -190,7 +194,28 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
         if (this.setup.owner !== playerId) return { code: 'notYourTurn' };
         const module = this.modules.get(this.setup.game)!;
         const key = cmd.key as string;
-        if (key === 'packs') {
+        if (key === 'teamName' || key === 'teamMove' || key === 'teamShuffle') {
+          // Wavelength team setup (decisions.md §10, changed 2026-12-05): names typed by the owner, tap-to-move, Shuffle
+          if (this.setup.game !== 'wavelength') return { code: 'notAllowed' };
+          const teams = (this.setup.teams ?? [{ name: '', members: [] }, { name: '', members: [] }]).map((x) => ({ name: x.name, members: [...x.members] }));
+          const v = cmd.value as { index?: unknown; name?: unknown; player?: unknown } | undefined;
+          if (key === 'teamName') {
+            if (!v || (v.index !== 0 && v.index !== 1) || typeof v.name !== 'string' || v.name.length > 24) return { code: 'invalidPayload' };
+            teams[v.index as 0 | 1]!.name = v.name.replace(/\p{Extended_Pictographic}/gu, '');
+          } else if (key === 'teamMove') {
+            const p = typeof v?.player === 'string' ? v.player : null;
+            const from = teams.findIndex((x) => p !== null && x.members.includes(p));
+            if (p === null || from < 0) return { code: 'invalidPayload' };
+            teams[from]!.members = teams[from]!.members.filter((x) => x !== p);
+            teams[1 - from]!.members.push(p);
+          } else {
+            const all = teams.flatMap((x) => x.members);
+            const fresh = randomTeams(all, [teams[0]!.name, teams[1]!.name], cryptoRng);
+            teams[0]!.members = fresh[0]!.members;
+            teams[1]!.members = fresh[1]!.members;
+          }
+          this.setup.teams = teams;
+        } else if (key === 'packs') {
           const packs = PACKS_SETTING.safeParse(cmd.value);
           if (!packs.success) return { code: 'invalidPayload' };
           this.setup.packs = packs.data;
@@ -239,6 +264,7 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
           ...(s.packs ? { packs: s.packs } : {}),
           startNow: event === 'startNow',
           touched: s.touched ?? [],
+          ...(s.teams ? { teams: s.teams } : {}),
         });
         if (this.setup === s) this.setup = null;
         this.scoreboard = null;
@@ -528,11 +554,16 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
     if (this.setup && setupModule?.adaptiveDefaults) {
       for (const [k, v] of Object.entries(setupModule.adaptiveDefaults(participants))) if (!(this.setup.touched ?? []).includes(k) && k in setupModule.settingsSpec) this.setup.settings = { ...this.setup.settings, [k]: v };
     }
+    if (this.setup?.game === 'wavelength') this.setup.teams = reconcileTeams(this.setup.teams, status.present, cryptoRng);
+    const teamIssue = this.setup?.game === 'wavelength' ? teamsIssue(this.setup.teams, status.present) : null;
     const setup = this.setup
       ? {
           participants,
+          teams: this.setup.teams ?? null,
+          teamIssue,
           minPlayers: setupModule?.minPlayers ?? 1,
           tooFew: participants < (setupModule?.minPlayers ?? 1),
+          canStartTeams: !teamIssue,
           autoKeys: Object.keys(setupModule?.adaptiveDefaults?.(participants) ?? {}).filter((k) => !(this.setup!.touched ?? []).includes(k)),
           game: this.setup.game,
           owner: this.setup.owner,

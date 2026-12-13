@@ -16,6 +16,7 @@ import type { ContentSnapshotService } from '../selection/content-snapshot.servi
 import type { PackSelection } from '../selection/eligibility';
 import type { ContentSnapshot } from '../selection/types';
 import { lobbyStatus, playersForStart, type LobbyStatus } from './lobby';
+import { reconcileTeams } from '../games/wavelength/wavelength';
 import type { PresenceChange, PresenceService } from './presence.service';
 
 /**
@@ -82,6 +83,8 @@ export interface StartInput {
   adminPlayers?: string[];
   /** Settings the setup owner changed on purpose — adaptive defaults never overwrite them. */
   touched?: string[];
+  /** Team games (Wavelength): the setup's teams (re-checked here against the real starting players). */
+  teams?: { name: string; members: string[] }[];
 }
 
 type Listener = () => void;
@@ -187,7 +190,9 @@ export class GameRunner {
       }
       const now = this.deps.clock.now();
       const joinOrder = night.players.map(String);
-      const setupCode = module.checkSetup?.({ now, rng: this.deps.rng, settings, players, joinOrder, starter: null, isTest: !!night.isTest, ...(input.adminPlayers ? { adminPlayers: input.adminPlayers } : {}), ...(content ? { content } : {}) });
+      // team games: departed players drop out, newcomers join the smaller team — then validated by checkSetup
+      const teams = input.teams ? reconcileTeams(input.teams, players, this.deps.rng) : undefined;
+      const setupCode = module.checkSetup?.({ now, rng: this.deps.rng, settings, players, joinOrder, starter: null, isTest: !!night.isTest, ...(teams ? { teams } : {}), ...(input.adminPlayers ? { adminPlayers: input.adminPlayers } : {}), ...(content ? { content } : {}) });
       if (setupCode) throw new GameplayError(setupCode, 'Not enough eligible content for these settings');
 
       // Only now (everything valid) advance the rotation and record the playthrough.
@@ -195,7 +200,7 @@ export class GameRunner {
       await this.deps.history.startPlaythrough({ id: playthrough, game: input.game, night: input.night, players });
       const live = createLiveGame(
         module,
-        { players, joinOrder, starter, settings, isTest: !!night.isTest, ...(input.adminPlayers ? { adminPlayers: input.adminPlayers } : {}), ...(input.engine ? { engine: input.engine } : {}), meta: { night: input.night, playthrough, ...(input.packs ? { packs: input.packs } : {}) } },
+        { players, joinOrder, starter, settings, isTest: !!night.isTest, ...(teams ? { teams } : {}), ...(input.adminPlayers ? { adminPlayers: input.adminPlayers } : {}), ...(input.engine ? { engine: input.engine } : {}), meta: { night: input.night, playthrough, ...(input.packs ? { packs: input.packs } : {}) } },
         { now, rng: this.deps.rng, ...(content ? { content } : {}) },
       );
       const store = this.storeFor(input.night);

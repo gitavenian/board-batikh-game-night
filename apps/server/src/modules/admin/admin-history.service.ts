@@ -54,17 +54,18 @@ export class AdminHistoryService {
     const seenBy = (game: string) => new Map(seenRows.filter((r) => r._id.g === game).map((r) => [String(r._id.p), r.n]));
     const seen = seenBy('fishy');
     const seenQuiplash = seenBy('quiplash');
+    const seenWavelength = seenBy('wavelength');
     const asked = await group(this.asked, 'subject');
     const identity = await this.seenAdmin.protectedIdentity();
     const players = await this.players.find({}, { names: 1, color: 1, photo: 1, isAdmin: 1, active: 1 }).sort({ createdAt: 1, _id: 1 }).lean<PlayerDoc[]>();
     return {
-      totals: { fishyQuestions: await this.cards.countDocuments({ game: 'fishy', cardType: 'question' }), eayQuestions: await this.cards.countDocuments({ game: 'eay', cardType: 'question' }), quiplashPrompts: await this.cards.countDocuments({ game: 'quiplash', cardType: 'prompt' }) },
+      totals: { fishyQuestions: await this.cards.countDocuments({ game: 'fishy', cardType: 'question' }), eayQuestions: await this.cards.countDocuments({ game: 'eay', cardType: 'question' }), quiplashPrompts: await this.cards.countDocuments({ game: 'quiplash', cardType: 'prompt' }), wavelengthWarmups: await this.cards.countDocuments({ game: 'wavelength', cardType: 'warmup' }) },
       nightOpen: await this.openNight(),
       protectedPlayer: 'id' in identity ? identity.id : null,
       protectedProblem: 'blocker' in identity ? identity.blocker : null,
       database: this.backups.database,
       backupLocation: this.backups.location,
-      players: players.map((p) => ({ id: String(p._id), name: p.names.en, color: p.color, photoUrl: p.photo ? this.signer.url(String(p.photo)) : null, isAdmin: p.isAdmin === true, active: p.active !== false, seen: seen.get(String(p._id)) ?? 0, seenQuiplash: seenQuiplash.get(String(p._id)) ?? 0, asked: asked.get(String(p._id)) ?? 0 })),
+      players: players.map((p) => ({ id: String(p._id), name: p.names.en, color: p.color, photoUrl: p.photo ? this.signer.url(String(p.photo)) : null, isAdmin: p.isAdmin === true, active: p.active !== false, seen: seen.get(String(p._id)) ?? 0, seenQuiplash: seenQuiplash.get(String(p._id)) ?? 0, seenWavelength: seenWavelength.get(String(p._id)) ?? 0, asked: asked.get(String(p._id)) ?? 0 })),
     };
   }
 

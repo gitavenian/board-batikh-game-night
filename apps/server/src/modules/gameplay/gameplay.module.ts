@@ -21,6 +21,7 @@ import { fishyGame } from '../games/fishy/fishy';
 import { eayGame } from '../games/eay/eay';
 import { quiplashGame } from '../games/quiplash/quiplash';
 import { huesGame } from '../games/hues/hues';
+import { wavelengthGame } from '../games/wavelength/wavelength';
 import type { GameModule } from '../engine/contract';
 
 /**
@@ -32,7 +33,7 @@ export const GAME_MODULES = Symbol('GAME_MODULES');
 
 export function registeredModules(synthetic: boolean): GameModule<unknown>[] {
   // the synthetic shared-controls test game borrows the hues slot only with BB_SYNTHETIC_GAMES=1 (Hues and Cues otherwise)
-  const modules = [herdGame, cahGame, memeGame, fishyGame, eayGame, quiplashGame, synthetic ? syntheticTestGame : huesGame] as GameModule<unknown>[];
+  const modules = [herdGame, cahGame, memeGame, fishyGame, eayGame, quiplashGame, synthetic ? syntheticTestGame : huesGame, wavelengthGame] as GameModule<unknown>[];
   const keys = modules.map((m) => m.key);
   const dup = keys.find((k, i) => keys.indexOf(k) !== i);
   if (dup) throw new Error(`Two game modules use the key "${dup}"`);

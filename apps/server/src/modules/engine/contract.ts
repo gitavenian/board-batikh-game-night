@@ -37,6 +37,8 @@ export interface SetupContext extends GameContext {
   adminPlayers?: readonly string[];
   /** The night is a Test Night (practice-only options). */
   isTest?: boolean;
+  /** Team games (Wavelength): the teams made in setup (names + members), already validated by the runner. */
+  teams?: { name: string; members: string[] }[];
 }
 
 /** What the engine needs to know about the current phase. */

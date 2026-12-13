@@ -129,10 +129,10 @@ describe.skipIf(!mongoUp)('menu & management (e2e)', () => {
     // shared menu: one phone opens it → every phone's view says so
     pa.s.emit('openMenu', {});
     await until(pb.s, (v) => v.game?.lobby?.menuOpen === true);
-    // a game without its module yet → refused, nothing opens
+    // all eight games are built (2026-12-13): an unknown game key → refused, nothing opens
     const refused = once<{ code: string; message?: string }>(pa.s, 'rejected');
-    pa.s.emit('pickGame', { game: 'wavelength' });
-    expect(await refused).toMatchObject({ code: 'notAllowed', message: 'gameNotAvailable' });
+    pa.s.emit('pickGame', { game: 'no-such-game' });
+    expect(await refused).toMatchObject({ code: 'invalidPayload' }); // not a game key → refused by the payload schema
     // scoreboard: tonight ranks + stickers + no wins
     pa.s.emit('showScoreboard', { tab: 'tonight' });
     const sb = (await until(pb.s, (v) => v.game?.scoreboard?.tab === 'tonight')).game.scoreboard;
