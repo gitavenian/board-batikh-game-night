@@ -857,24 +857,28 @@
 }
 
 /* ---------- shared setup chip choice (owner 2026-12-13) ---------- */
-.choiceRow {
+.setChoiceRow {
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 10px;
   padding: 8px 0;
 }
-.choiceLabel {
+.setChoiceLabel {
   flex: 1 1 100%;
   font-weight: 700;
 }
-.choiceChips {
+.setChoiceChips {
+  flex: 1 1 100%;
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
   padding: 6px 4px;
 }
-.choiceChip {
+.setChoiceChip {
   min-height: 40px;
   padding: 6px 14px;
   border: 2px solid currentColor;
@@ -886,12 +890,12 @@
   font-weight: 700;
   cursor: pointer;
 }
-.choiceOn {
+.setChoiceOn {
   background: var(--sc-accent, #ffd23f);
   border-color: var(--sc-accent, #ffd23f);
   color: var(--sc-panel, #16155e);
 }
-.choiceHint {
+.setChoiceHint {
   flex: 1 1 100%;
   font-size: 13px;
   opacity: 0.8;

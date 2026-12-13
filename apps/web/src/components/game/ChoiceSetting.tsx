@@ -9,19 +9,19 @@ import styles from './game.module.css';
  */
 export function ChoiceSetting({ label, value, options, onSet, hint, className }: { label: string; value: unknown; options: readonly (readonly [string | number, string])[]; onSet: (v: string | number) => void; hint?: string; className?: string }) {
   return (
-    <div className={`${styles.choiceRow} ${className ?? ''}`}>
-      <span className={styles.choiceLabel}>{label}</span>
-      <span className={styles.choiceChips} role="radiogroup" aria-label={label}>
+    <div className={`${styles.setChoiceRow} ${className ?? ''}`}>
+      <span className={styles.setChoiceLabel}>{label}</span>
+      <span className={styles.setChoiceChips} role="radiogroup" aria-label={label}>
         {options.map(([v, text]) => {
           const on = String(value) === String(v);
           return (
-            <button key={String(v)} type="button" role="radio" aria-checked={on} className={`${styles.choiceChip} ${on ? styles.choiceOn : ''}`} onClick={() => onSet(v)}>
+            <button key={String(v)} type="button" role="radio" aria-checked={on} className={`${styles.setChoiceChip} ${on ? styles.setChoiceOn : ''}`} onClick={() => onSet(v)}>
               {text}
             </button>
           );
         })}
       </span>
-      {hint ? <span className={styles.choiceHint}>{hint}</span> : null}
+      {hint ? <span className={styles.setChoiceHint}>{hint}</span> : null}
     </div>
   );
 }

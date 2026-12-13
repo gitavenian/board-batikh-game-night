@@ -43,8 +43,9 @@ export function Balanced({ children, className, style, top = 70, bottom = 40, ga
         // layout box + any absolutely positioned descendants that stick out (e.g. pinned polaroids, badges)
         let t = k.offsetTop;
         let b = k.offsetTop + k.offsetHeight;
-        for (const d of k.querySelectorAll<HTMLElement>('*')) {
-          if (d.offsetHeight === 0) continue;
+        for (const d of k.querySelectorAll('*')) {
+          // HTML boxes only (SVG children have no offset box; their HTML container already covers them)
+          if (!(d instanceof HTMLElement) || d.offsetHeight === 0) continue;
           // layout offset of d inside the balanced root (ignores transforms → in-flight animations don't count)
           let y = 0;
           let n: HTMLElement | null = d;
@@ -69,6 +70,7 @@ export function Balanced({ children, className, style, top = 70, bottom = 40, ga
       const band = bandBottom - top;
       const targetTop = height >= band ? top : top + (band - height) / 2;
       const dy = Math.round(targetTop - minY);
+      if (!Number.isFinite(dy)) return;
       for (const k of main) k.style.translate = dy ? `0 ${dy}px` : '';
       root.dataset.balanceDy = String(dy);
     };
