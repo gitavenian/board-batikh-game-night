@@ -6,6 +6,7 @@ import { acceptCombination, countDrawable, drawCards, newDeckState, pickDraw, re
 import type { DisplayPart } from '../../selection/names';
 import type { DeckState, NameAssignment } from '../../selection/types';
 import { checkpointDue, scoreboardSettings, scoreCheckAction, standings } from '../shared/score-check';
+import { MIN_PLAYERS, scoreboardEveryFor } from '../shared/adaptive';
 import { playIdOf, resolvePlay, withPlayIds } from '../judge/plays';
 import { cahWinner, customBlackIssue, detect, fillBlack, pickOf, type FilledSegment } from './cah-rules';
 import {
@@ -260,6 +261,8 @@ function entriesIssueFor(s: CahState, player: string, entries: Entry[], pick: nu
 export const cahGame: GameModule<CahState> = {
   key: 'cah',
   settingsSpec: CAH_SETTINGS,
+  minPlayers: MIN_PLAYERS.cah,
+  adaptiveDefaults: (n) => ({ scoreboardEvery: scoreboardEveryFor(n) }),
 
   setup(ctx) {
     const players = [...ctx.players];

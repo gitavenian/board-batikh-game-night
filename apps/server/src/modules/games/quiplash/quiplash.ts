@@ -443,6 +443,7 @@ function writingIssue(s: QuiplashState, playerId: string, payload: unknown): str
 export const quiplashGame: GameModule<QuiplashState> = {
   key: 'quiplash',
   settingsSpec: QUIPLASH_SETTINGS,
+  minPlayers: QUIPLASH_MIN_PLAYERS,
 
   setup(ctx) {
     return {

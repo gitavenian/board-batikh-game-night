@@ -80,6 +80,8 @@ export interface StartInput {
   startNow?: boolean;
   /** Designated admin player(s) among tonight's members (Herd merge check). */
   adminPlayers?: string[];
+  /** Settings the setup owner changed on purpose — adaptive defaults never overwrite them. */
+  touched?: string[];
 }
 
 type Listener = () => void;
@@ -165,12 +167,16 @@ export class GameRunner {
       const night = await this.openNight(input.night);
       const module = this.modules.get(input.game);
       if (!module) throw new GameplayError('unknownGame', `No game module for "${input.game}"`);
-      const settings = this.validSettings(module, input.settings);
+      const settings0 = this.validSettings(module, input.settings);
       // Test-night-only options (e.g. Sounds Fishy practice) are refused in a Real Night — whatever the client sends
-      if (!night.isTest && testOnlySettingsOn(module.settingsSpec, settings).length) throw new GameplayError('notAllowed', 'This option is only available in a Test Night');
+      if (!night.isTest && testOnlySettingsOn(module.settingsSpec, settings0).length) throw new GameplayError('notAllowed', 'This option is only available in a Test Night');
       const chosen = playersForStart(lobbyStatus(this.members(night), this.deps.presence.online()), !!input.startNow);
       if (!chosen.ok) throw new GameplayError(chosen.code, chosen.code === 'waitingForPlayers' ? 'Waiting for every lobby player to connect' : 'Nobody is connected');
       const players = chosen.players;
+      if (module.minPlayers && players.length < module.minPlayers) throw new GameplayError('notAllowed', `This game needs at least ${module.minPlayers} players`);
+      // adaptive defaults from the REAL starting players (owner 2026-12-13); deliberate choices are kept
+      const settings = { ...settings0 };
+      for (const [k, v] of Object.entries(module.adaptiveDefaults?.(players.length) ?? {})) if (!(input.touched ?? []).includes(k) && k in module.settingsSpec) settings[k] = v;
       const playthrough = String(new Types.ObjectId());
 
       let content: ContentSnapshot | undefined;

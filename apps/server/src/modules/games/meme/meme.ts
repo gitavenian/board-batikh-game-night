@@ -7,6 +7,7 @@ import type { DisplayPart } from '../../selection/names';
 import type { ContentSnapshot, DeckState } from '../../selection/types';
 import { cahWinner, detect } from '../cah/cah-rules';
 import { checkpointDue, scoreboardSettings, scoreCheckAction, standings } from '../shared/score-check';
+import { MIN_PLAYERS, memeTargetFor, scoreboardEveryFor } from '../shared/adaptive';
 import { playIdOf, resolvePlay, withPlayIds } from '../judge/plays';
 import {
   canPlay,
@@ -230,6 +231,8 @@ function photoRef(p: MemePhoto | null): string | null {
 export const memeGame: GameModule<MemeState> = {
   key: 'meme',
   settingsSpec: MEME_SETTINGS,
+  minPlayers: MIN_PLAYERS.meme,
+  adaptiveDefaults: (n) => ({ scoreboardEvery: scoreboardEveryFor(n), target: memeTargetFor(n) }),
 
   setup(ctx) {
     const players = [...ctx.players];

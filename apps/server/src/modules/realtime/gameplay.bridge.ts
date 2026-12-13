@@ -46,6 +46,8 @@ interface SetupState {
   packOptions?: PackOption[];
   allowEdits?: boolean;
   justChanged: string | null;
+  /** Settings the owner changed on purpose (adaptive defaults leave them alone). */
+  touched?: string[];
 }
 
 interface PackOption {
@@ -205,6 +207,7 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
           this.setup.settings = { ...this.setup.settings, [key]: check.value };
         }
         this.setup.justChanged = key;
+        this.setup.touched = [...new Set([...(this.setup.touched ?? []), key])];
         break;
       }
       case 'takeOverSetup': {
@@ -235,6 +238,7 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
           engine: { allowEdits: s.allowEdits ?? this.nightAllowEdits },
           ...(s.packs ? { packs: s.packs } : {}),
           startNow: event === 'startNow',
+          touched: s.touched ?? [],
         });
         if (this.setup === s) this.setup = null;
         this.scoreboard = null;
@@ -518,8 +522,18 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
 
     // Menu / setup (no game running): public lobby state only — never secrets.
     const status = lobbyStatus(members, online);
+    // adaptive defaults (owner 2026-12-13) from the players who would take part now; untouched settings only
+    const setupModule = this.setup ? this.modules.get(this.setup.game) : undefined;
+    const participants = status.present.length;
+    if (this.setup && setupModule?.adaptiveDefaults) {
+      for (const [k, v] of Object.entries(setupModule.adaptiveDefaults(participants))) if (!(this.setup.touched ?? []).includes(k) && k in setupModule.settingsSpec) this.setup.settings = { ...this.setup.settings, [k]: v };
+    }
     const setup = this.setup
       ? {
+          participants,
+          minPlayers: setupModule?.minPlayers ?? 1,
+          tooFew: participants < (setupModule?.minPlayers ?? 1),
+          autoKeys: Object.keys(setupModule?.adaptiveDefaults?.(participants) ?? {}).filter((k) => !(this.setup!.touched ?? []).includes(k)),
           game: this.setup.game,
           owner: this.setup.owner,
           ownerConnected: online.has(this.setup.owner),

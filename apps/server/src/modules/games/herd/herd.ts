@@ -5,6 +5,7 @@ import { fillTemplate, parseTemplate } from '../../content/templates';
 import { countDrawable, drawCards, newDeckState, pickDraw, releaseDraw } from '../../selection/deck';
 import type { ContentSnapshot, DeckState } from '../../selection/types';
 import { checkpointDue, scoreboardSettings, scoreCheckAction, standings } from '../shared/score-check';
+import { MIN_PLAYERS, scoreboardEveryFor } from '../shared/adaptive';
 import { groupAnswers, herdWinner, scoreRound, type AnswerEntry, type AnswerGroup, type RoundResult, type ScoringMode } from './herd-rules';
 
 /**
@@ -197,6 +198,8 @@ function nextReader(s: HerdState, joinOrder: readonly string[]): string {
 export const herdGame: GameModule<HerdState> = {
   key: 'herd',
   settingsSpec: HERD_SETTINGS,
+  minPlayers: MIN_PLAYERS.herd,
+  adaptiveDefaults: (n) => ({ scoreboardEvery: scoreboardEveryFor(n) }),
 
   setup(ctx) {
     const players = [...ctx.players];
@@ -238,7 +241,7 @@ export const herdGame: GameModule<HerdState> = {
   },
 
   checkSetup(ctx) {
-    if (ctx.players.length < 2) return 'notAllowed';
+    if (ctx.players.length < MIN_PLAYERS.herd) return 'notAllowed'; // owner 2026-12-13: minimum 3
     if (ctx.content && countDrawable(ctx.content, { cardTypes: ['question'] }) < 1) return 'contentExhausted';
     return null;
   },

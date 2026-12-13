@@ -1,7 +1,7 @@
 import type { DisconnectChoice, GameKey, RejectionCode } from '@board-batikh/shared';
 import type { ContentSnapshot, DeckState } from '../selection/types';
 import type { Rng } from './random';
-import type { SettingsSpec, SettingsValues } from './settings';
+import type { SettingsSpec, SettingsValues, SettingValue } from './settings';
 import type { TimerSetting } from './timer';
 
 /**
@@ -82,6 +82,10 @@ export type WinnerCheck = { kind: 'none' } | { kind: 'winners'; winners: string[
 export interface GameModule<S = unknown> {
   key: GameKey;
   settingsSpec: SettingsSpec;
+  /** Minimum participants (owner 2026-12-13) — enforced by the runner at Start and shown in setup. */
+  minPlayers?: number;
+  /** Adaptive setup defaults for this many participants (applied to settings the owner has not changed). */
+  adaptiveDefaults?(players: number): Record<string, SettingValue>;
   setup(ctx: SetupContext): S;
   phase(state: S): PhaseInfo;
   /**

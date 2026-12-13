@@ -6,6 +6,7 @@ import type { DeckState } from '../../selection/types';
 import { detect } from '../cah/cah-rules';
 import { withPlayIds } from '../judge/plays';
 import { checkpointDue, scoreboardSettings, scoreCheckAction, standings } from '../shared/score-check';
+import { MIN_PLAYERS } from '../shared/adaptive';
 
 /**
  * ENOUGH ABOUT YOU (decisions.md §13; design.md Topics 5–6; ux-ui.md "Enough About You"; motion.md).
@@ -394,6 +395,7 @@ function voteTimerFor(s: EayState): number | 'noLimit' {
 export const eayGame: GameModule<EayState> = {
   key: 'eay',
   settingsSpec: EAY_SETTINGS,
+  minPlayers: MIN_PLAYERS.eay,
 
   setup(ctx) {
     const players = [...ctx.players];

@@ -5,6 +5,7 @@ import { drawCards, markSeen, newDeckState, pickDraw, releaseDraw } from '../../
 import type { DeckState } from '../../selection/types';
 import { detect } from '../cah/cah-rules';
 import { checkpointDue, scoreboardSettings, scoreCheckAction, standings } from '../shared/score-check';
+import { fishyRotationsFor, MIN_PLAYERS } from '../shared/adaptive';
 
 /**
  * SOUNDS FISHY (decisions.md §9 — full original scoring; design.md Topics 5–6; ux-ui.md "Sounds Fishy";
@@ -326,6 +327,8 @@ function afterLastRound(s: FishyState, ctx: GameContext): FishyState {
 export const fishyGame: GameModule<FishyState> = {
   key: 'fishy',
   settingsSpec: FISHY_SETTINGS,
+  minPlayers: MIN_PLAYERS.fishy,
+  adaptiveDefaults: (n) => ({ rotations: fishyRotationsFor(n) }),
 
   setup(ctx) {
     const players = [...ctx.players];
@@ -374,7 +377,7 @@ export const fishyGame: GameModule<FishyState> = {
   checkSetup(ctx) {
     // a Guesser + a Kipper + at least one Red Herring (owner-review default: minimum 3 players)
     // (no content check: the Personal option is always available, so a round can always be played)
-    if (ctx.players.length < 3) return 'notAllowed';
+    if (ctx.players.length < MIN_PLAYERS.fishy) return 'notAllowed'; // owner 2026-12-13: minimum 4
     return null;
   },
 
