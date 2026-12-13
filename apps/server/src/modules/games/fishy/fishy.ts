@@ -74,8 +74,15 @@ export interface FishyState {
   turn: number;
   /** Rotations chosen at setup (1 = everyone guesses once, 2 = twice). Optional for older saves (1). */
   rotations?: number;
-  /** Everyone was tied after the last round → one extra full rotation was added (proposed rule, owner review). */
+  /** Legacy (before 2026-12-13 corrections): one extra rotation flag; read as extraRotations = 1. */
   extraRotation?: boolean;
+  /** Extra complete rotations added (owner 2026-12-13): everyone still tied → another one (repeated); target mode → until reached. */
+  extraRotations?: number;
+  /** Game length mode (owner 2026-12-13, SF-4): 'rotations' (default) or 'target' (first full rotation end with someone ≥ target). */
+  lengthMode?: 'rotations' | 'target';
+  target?: number;
+  /** SF-3 special tiebreak round in progress: the tied players competing (the one non-tied player is the Guesser). */
+  special?: string[] | null;
   /** Periodic scoreboard + Score Check overlay (owner 2026-12-13). */
   scoreEvery?: string;
   scoreMs?: number;
@@ -126,6 +133,9 @@ export const FISHY_SETTINGS = {
   practice: { kind: 'bool', default: false, testNightOnly: true },
   // Game length (owner 2026-12-13): everyone guesses once (default) or twice — equal turns for everybody
   rotations: { kind: 'int', default: 1, min: 1, max: 2 },
+  // Owner 2026-12-13 (SF-4): alternative target-score mode — checked only when a full rotation ends
+  lengthMode: { kind: 'enum', default: 'rotations', options: ['rotations', 'target'] },
+  targetScore: { kind: 'int', default: 10, min: 6, max: 20 },
   // Score Check + periodic scoreboard (owner 2026-12-13): working default halfway through the rotation(s)
   ...scoreboardSettings('half', true),
 } as const;
@@ -194,7 +204,7 @@ function questionFromDraw(deck: DeckState, drawId: string): FishyQuestion | null
 }
 
 function cleanRound(s: FishyState): FishyState {
-  return { ...s, offers: [], writer: null, question: null, roles: {}, fish: [], spoken: [], speaker: null, removed: [], outcome: null, roundPoints: null, picks: {} };
+  return { ...s, special: null, offers: [], writer: null, question: null, roles: {}, fish: [], spoken: [], speaker: null, removed: [], outcome: null, roundPoints: null, picks: {} };
 }
 
 /** Private options for the Guesser(s): N random questions unseen by every current Guesser; fewer when fewer remain. */
@@ -211,13 +221,38 @@ function drawOptions(s: FishyState, ctx: GameContext, count: number): { deck: De
   return { deck, offers: [] };
 }
 
-/** Planned regular turns: everyone × rotations (+ one more rotation when everyone was tied). */
+const extraOf = (s: FishyState) => s.extraRotations ?? (s.extraRotation ? 1 : 0);
+const targetMode = (s: FishyState) => s.lengthMode === 'target';
+
+/** Planned regular turns: everyone × (scheduled rotations + extra rotations). Target mode schedules one rotation at a time. */
 function totalTurns(s: FishyState): number {
-  return s.order.length * ((s.rotations ?? 1) + (s.extraRotation ? 1 : 0));
+  return s.order.length * ((targetMode(s) ? 1 : (s.rotations ?? 1)) + extraOf(s));
+}
+
+/** SF-3 special round: the one non-tied player guesses; every other player (= the tied players) is a fish. */
+function startSpecialRound(s: FishyState, guesser: string, tied: readonly string[], ctx: GameContext, skips = 0): FishyState {
+  const base: FishyState = { ...cleanRound(s), stage: 'choosing', guessers: [guesser], special: [...tied], tiebreak: false, round: totalTurns(s) + 1, skips, scoreCheck: false };
+  const { deck, offers } = drawOptions(base, ctx, base.optionCount);
+  return { ...base, deck, offers };
+}
+
+/** SF-3 winners: the tied players still here with the most points earned in the special round (equal → shared). */
+function specialWinners(s: FishyState): string[] {
+  const here = (s.special ?? []).filter((p) => s.players.includes(p));
+  const pts = (p: string) => s.roundPoints?.[p] ?? 0;
+  const best = Math.max(...here.map(pts));
+  return here.filter((p) => pts(p) === best);
 }
 
 function guesserAt(s: FishyState, turn: number): string {
   return s.order[turn % s.order.length]!;
+}
+
+/** Periodic standings: 'half' = after floor(total / 2) rounds (owner 2026-12-13); target mode → halfway through each rotation. */
+function halfwayDue(s: FishyState, done: number): boolean {
+  const every = s.scoreEvery ?? 'half';
+  if (targetMode(s) && every === 'half') return checkpointDue(every, done % s.order.length || s.order.length, s.order.length);
+  return checkpointDue(every, done, totalTurns(s));
 }
 
 function startRegularRound(s: FishyState, turn: number, ctx: GameContext): FishyState {
@@ -280,8 +315,11 @@ function finishRound(s: FishyState, outcome: RoundOutcome): { state: FishyState;
   if (s.completed.includes(id)) return { state: s, awards: {} }; // a round completes exactly once
   const { points } = scoreRound(guesser, s.roles, s.removed);
   const q = s.question!;
-  const log: RoundLog = { id, round: s.round, tiebreak: false, guessers: [guesser], kipper: Object.keys(s.roles).find((p) => s.roles[p] === 'kipper')!, outcome, removed: [...s.removed], points, question: { text: q.text, dir: q.dir, personal: q.kind === 'personal' }, answer: q.answer };
-  return { state: { ...s, stage: 'result', outcome, roundPoints: points, log: [...s.log, log], completed: [...s.completed, id], speaker: null }, awards: points };
+  const special = !!s.special;
+  const log: RoundLog = { id, round: s.round, tiebreak: special, guessers: [guesser], kipper: Object.keys(s.roles).find((p) => s.roles[p] === 'kipper')!, outcome, removed: [...s.removed], points, question: { text: q.text, dir: q.dir, personal: q.kind === 'personal' }, answer: q.answer };
+  // SF-3: the special round is scored with the ordinary rules, but (like the existing tiebreaker) its points only decide
+  // the tie among the tied players — they are not added to the game totals
+  return { state: { ...s, stage: 'result', outcome, roundPoints: points, log: [...s.log, log], completed: [...s.completed, id], speaker: null }, awards: special ? {} : points };
 }
 
 /** After the last regular round: single top scorer wins; a tie → tiebreaker (or, if it cannot run, a shared win). */
@@ -294,15 +332,30 @@ function afterRound(s: FishyState, ctx: GameContext): FishyState {
 function afterLastRound(s: FishyState, ctx: GameContext): FishyState {
   const scores = ctx.scores ?? {};
   const top = topScorers(s.players, scores);
-  if (top.length <= 1) return { ...s, winners: top };
-  // Everyone tied (owner 2026-12-13, proposed interpretation): no non-tied players can be fish → one more complete
-  // regular Guesser rotation, scores kept, equal turns for all. Still all tied after it → the rules below (shared win).
-  if (top.length === s.players.length && !s.extraRotation && s.players.length >= 3) {
+  const best = top.length ? (scores[top[0]!] ?? 0) : 0;
+  // one more complete Guesser rotation, cumulative scores kept, equal turns for everyone still playing
+  const another = (): FishyState | null => {
     const before = totalTurns(s);
-    const ext: FishyState = { ...s, extraRotation: true };
+    const ext: FishyState = { ...s, special: null, extraRotations: extraOf(s) + 1, extraRotation: false };
     const t = nextTurn(ext, before - 1);
-    if (t !== null) return startRegularRound(ext, t, ctx);
+    return t === null ? null : startRegularRound(ext, t, ctx);
+  };
+  // SF-4 target mode: checked only here (a rotation just ended) — nobody has reached it → another rotation
+  if (targetMode(s) && best < (s.target ?? 10)) {
+    const n = another();
+    if (n) return n;
   }
+  if (top.length <= 1) return { ...s, winners: top };
+  // SF-1/SF-2 (owner 2026-12-13): everyone tied → another complete rotation, REPEATED while everyone stays tied
+  // (the host may end early with the shared End game control)
+  if (top.length === s.players.length && s.players.length >= 3) {
+    const n = another();
+    if (n) return n;
+  }
+  // SF-3 (owner 2026-12-13): exactly one non-tied player → they are the Guesser of one normal round; the tied players
+  // are the fish (random Kipper, the rest Red Herrings); the tied player(s) earning the most in it win
+  const nonTied = s.players.filter((p) => !top.includes(p));
+  if (nonTied.length === 1 && top.length >= 2) return startSpecialRound(s, nonTied[0]!, top, ctx);
   const fishCount = s.players.filter((p) => !top.includes(p)).length;
   // Owner-review default: a tiebreaker needs a Kipper and at least one Herring among the non-tied players;
   // otherwise all tied players share the win (the approved "all right / all wrong → all win" outcome).
@@ -351,7 +404,10 @@ export const fishyGame: GameModule<FishyState> = {
       // practice only in a Test Night (the runner also refuses it in a Real Night before setup)
       practice: ctx.settings.practice === true && ctx.isTest === true,
       rotations: Math.min(2, Math.max(1, Number(ctx.settings.rotations ?? 1))),
-      extraRotation: false,
+      extraRotations: 0,
+      lengthMode: ctx.settings.lengthMode === 'target' ? 'target' : 'rotations',
+      target: Math.min(20, Math.max(6, Number(ctx.settings.targetScore ?? 10))),
+      special: null,
       scoreEvery: String(ctx.settings.scoreboardEvery ?? 'half'),
       scoreMs: Number(ctx.settings.scoreboardSeconds ?? 10) * 1000,
       scoreCheck: false,
@@ -457,9 +513,13 @@ export const fishyGame: GameModule<FishyState> = {
     if (s.stage === 'intro') return { ok: true, state: startRegularRound(s, 0, ctx) };
     if (s.stage === 'thinking' && s.thinkTimer === 'noLimit') return { ok: true, state: { ...s, stage: 'answers' } };
     // Next round (owner 2026-12-13): ONE tap — the next Guesser, or first the periodic standings when due
+    if (s.stage === 'result' && s.special) {
+      const winners = specialWinners(s);
+      return { ok: true, state: winners.length ? { ...s, winners } : afterLastRound(cleanRound(s), ctx) };
+    }
     if (s.stage === 'result') {
       const done = s.log.filter((l) => !l.tiebreak).length;
-      if (checkpointDue(s.scoreEvery ?? 'half', done, totalTurns(s))) return { ok: true, state: { ...s, stage: 'scoreboard', scoreCheck: false } };
+      if (halfwayDue(s, done)) return { ok: true, state: { ...s, stage: 'scoreboard', scoreCheck: false } };
       return { ok: true, state: afterRound({ ...s, scoreCheck: false }, ctx) };
     }
     if (s.stage === 'scoreboard') return { ok: true, state: afterRound(s, ctx) };
@@ -475,7 +535,7 @@ export const fishyGame: GameModule<FishyState> = {
     const open = scoreCheckAction(action);
     if (open !== null) {
       // Score Check: this round's Guesser, on the completed regular result only; view-only (no phase change)
-      if (s.stage !== 'result' || s.tiebreak) return { ok: false, code: 'wrongPhase' };
+      if (s.stage !== 'result' || s.tiebreak || s.special) return { ok: false, code: 'wrongPhase' };
       if (playerId !== s.guessers[0]) return { ok: false, code: 'notYourTurn' };
       return { ok: true, state: { ...s, scoreCheck: open } };
     }
@@ -572,7 +632,7 @@ export const fishyGame: GameModule<FishyState> = {
       // Owner-review default: the Kipper left → the round restarts for the same Guesser (fresh options); a Herring
       // just leaves the round (too few fish left → restart as well).
       if (wasKipper || fish.length < 2) {
-        if (s.tiebreak) return afterLastRound(cleanRound(next), ctx);
+        if (s.tiebreak || s.special) return afterLastRound(cleanRound(next), ctx);
         return startRegularRound({ ...next, skips: s.skips + 1 }, s.turn, ctx);
       }
       next = { ...next, roles, fish, spoken: s.spoken.filter((p) => p !== playerId), removed: s.removed.filter((p) => p !== playerId), speaker: s.speaker === playerId ? null : s.speaker };
@@ -586,6 +646,14 @@ export const fishyGame: GameModule<FishyState> = {
     // gets fresh options (a picked question stays Seen). A completed round (result / scoreboard) is never
     // replayed: Skip moves on to the next Guesser exactly once.
     if (s.tiebreak) return s.stage === 'tiebreakResult' ? s : afterLastRound(cleanRound(s), ctx);
+    // SF-3 special round: an unfinished one restarts (same Guesser, fresh options); a finished one decides the tie
+    if (s.special) {
+      if (s.stage === 'result') {
+        const winners = specialWinners(s);
+        return winners.length ? { ...s, winners } : afterLastRound(cleanRound(s), ctx);
+      }
+      return startSpecialRound(s, s.guessers[0]!, s.special, ctx, s.skips + 1);
+    }
     if (s.stage === 'intro') return startRegularRound(s, 0, ctx);
     if (s.stage === 'result' || s.stage === 'scoreboard') return afterRound({ ...s, scoreCheck: false }, ctx);
     return startRegularRound({ ...s, skips: s.skips + 1 }, s.turn, ctx);
@@ -607,7 +675,11 @@ export const fishyGame: GameModule<FishyState> = {
       round: s.round,
       rounds: totalTurns(s),
       rotations: s.rotations ?? 1,
-      extraRotation: !!s.extraRotation,
+      extraRotation: extraOf(s) > 0,
+      extraRotations: extraOf(s),
+      lengthMode: s.lengthMode ?? 'rotations',
+      target: s.target ?? 10,
+      special: s.special ?? null,
       scoreCheck: s.scoreCheck && s.stage === 'result' ? standings(s.players, scores) : null,
       scoreEvery: s.scoreEvery ?? 'half',
       order: s.order,
@@ -627,7 +699,7 @@ export const fishyGame: GameModule<FishyState> = {
       outcome: s.stage === 'result' ? s.outcome : null,
       roundPoints: s.stage === 'result' ? s.roundPoints : null,
       picks: s.stage === 'tiebreakResult' ? s.picks : null,
-      nextGuesser: s.stage === 'scoreboard' || s.stage === 'result' ? (nextTurn(s, s.turn) === null ? null : guesserAt(s, nextTurn(s, s.turn)!)) : null,
+      nextGuesser: s.special ? null : s.stage === 'scoreboard' || s.stage === 'result' ? (nextTurn(s, s.turn) === null ? null : guesserAt(s, nextTurn(s, s.turn)!)) : null,
       scores,
       finalScores: scores,
     };
@@ -649,12 +721,15 @@ export const fishyGame: GameModule<FishyState> = {
       order: s.order,
       guessers: s.guessers,
       isGuesser,
-      canScoreCheck: s.stage === 'result' && !s.tiebreak && s.guessers[0] === me,
+      canScoreCheck: s.stage === 'result' && !s.tiebreak && !s.special && s.guessers[0] === me,
       scoreCheckOpen: !!s.scoreCheck && s.stage === 'result',
       isLead: s.guessers[0] === me,
       isWriter: s.writer === me && s.stage === 'writing',
       writer: s.stage === 'writing' ? s.writer : null,
       players: s.players,
+      special: s.special ?? null,
+      lengthMode: s.lengthMode ?? 'rotations',
+      target: s.target ?? 10,
       tiebreak: s.tiebreak,
       settings: { showExample: s.showExample, options: s.optionCount, practice: !!s.practice },
       // the Guesser's private options (never the answers)

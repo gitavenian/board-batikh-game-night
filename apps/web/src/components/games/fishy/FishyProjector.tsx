@@ -65,6 +65,14 @@ function BubbleRow({ fish, players, speaker, reveal, top }: { fish: FishView[]; 
   );
 }
 
+/** Round progress (owner 2026-12-13): rotation mode "Round x of y" (+ extra rotations while all tied); target mode "first to N". */
+function progressLine(view: FishyProjectorView): string {
+  if (view.special) return `Tiebreaker · ${view.special.length} tied players are the fish · only they can win`;
+  const extra = view.extraRotations ? ` · extra rotation${view.extraRotations > 1 ? ` ${view.extraRotations}` : ''} (everyone tied)` : '';
+  if (view.lengthMode === 'target') return `Round ${view.round} · first to ${view.target ?? 10} points, checked after each full rotation`;
+  return `Round ${view.round} of ${view.rounds}${extra}`;
+}
+
 export function FishyProjector({ view, players, engine, timer, receivedAt, stickerUrl }: { view: FishyProjectorView; players: PublicPlayer[]; engine: { submitted: string[]; editing: string[]; finished: { winners: string[]; cancelled: boolean } | null }; timer: TimerView; receivedAt: number; stickerUrl: string | null }) {
   const map = byId(players);
   const lead = view.guessers[0] ?? '';
@@ -83,11 +91,9 @@ export function FishyProjector({ view, players, engine, timer, receivedAt, stick
         </div>
         <div className={s.choosingLine}>
           {g ? <Avatar name={g.name} color={g.color} photoUrl={g.photoUrl} size={110} outline={5} /> : null}
-          <span>{view.tiebreak ? 'Tie! Getting a question everyone tied hasn’t seen…' : `${leadName} is choosing a question…`}</span>
+          <span>{view.tiebreak ? 'Tie! Getting a question everyone tied hasn’t seen…' : view.special ? `Tiebreaker! ${leadName} guesses` : `${leadName} is choosing a question…`}</span>
         </div>
-        <p className={s.footer}>
-          Round {view.round} of {view.rounds}
-        </p>
+        <p className={s.footer}>{progressLine(view)}</p>
       </>
     );
   } else if (view.stage === 'writing') {
@@ -107,7 +113,7 @@ export function FishyProjector({ view, players, engine, timer, receivedAt, stick
     const speaking = view.speaker ? map.get(view.speaker) : undefined;
     body = (
       <>
-        <GuesserTag players={players} ids={view.guessers} label={view.tiebreak ? 'Tie! Guessers' : 'Guesser'} />
+        <GuesserTag players={players} ids={view.guessers} label={view.tiebreak ? 'Tie! Guessers' : view.special ? 'Tiebreak Guesser' : 'Guesser'} />
         {view.stage === 'thinking' ? <TimerPill timer={timer} receivedAt={receivedAt} /> : null}
         {view.stage === 'removing' && view.runningPoints !== null ? (
           <div className={s.running}>
@@ -166,6 +172,7 @@ export function FishyProjector({ view, players, engine, timer, receivedAt, stick
             </div>
           ) : null}
         </div>
+        {view.special ? <div className={s.nextChip}>Tiebreaker · these points decide it</div> : null}
         <p className={s.hintRight}>{leadName} taps Next ▶</p>
       </>
     );
@@ -388,7 +395,7 @@ export function FishySetupProjector({ setup, players }: { setup: HerdSetupView; 
     ['Question packs', packNames.join(' · ') || 'None', ['packs']],
     ['Thinking time', sec(st.thinkSeconds), ['thinkSeconds']],
     ['Personal writing time', sec(st.writeSeconds), ['writeSeconds']],
-    ['Game length', Number(st.rotations ?? 1) === 2 ? `everyone guesses twice (${players.length * 2} rounds)` : `everyone guesses once (${players.length} rounds)`, ['rotations']],
+    ['Game length', st.lengthMode === 'target' ? `first to ${String(st.targetScore ?? 10)} points · checked after each full rotation` : Number(st.rotations ?? 1) === 2 ? `everyone guesses twice (${players.length * 2} rounds)` : `everyone guesses once (${players.length} rounds)`, ['rotations', 'lengthMode', 'targetScore']],
     ['Show example', st.showExample ? 'On' : 'Off', ['showExample']],
     ['Question options', st.practice ? `${String(st.options)} (not used in practice)` : String(st.options), ['options']],
     ...(setup.isTest ? [['Practice mode', st.practice ? 'On · the same 3 test questions every turn' : 'Off', ['practice']] as [string, string, string[]]] : []),

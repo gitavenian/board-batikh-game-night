@@ -315,23 +315,184 @@ describe('Sounds Fishy module in the shared engine', () => {
     expect(guessers.slice(0, 5)).toEqual(guessers.slice(5)); // same order in both rotations
   });
 
-  it('everyone tied after the last round → one more complete Guesser rotation (scores kept), then the normal rules', () => {
+  /** one regular round where the Guesser stops at once (nobody scores) → Next */
+  const zeroRound = (live: LiveGame<FishyState>, c?: ContentSnapshot) => run(toResult(live, c), pl(lead(live)), { type: 'next' }, c);
+
+  it('SF-1/SF-2: everyone tied → another COMPLETE Guesser rotation, repeated while all tied, scores kept, equal turns', () => {
     let live = start(content, P, 'p2', { scoreboardEvery: 'never' });
     live = run(live, pl('p2'), { type: 'next' });
-    for (let r = 0; r < 5; r += 1) {
-      live = toResult(live);
-      live = run(live, pl(lead(live)), { type: 'next' });
+    const turns: Record<string, number> = {};
+    for (let r = 0; r < 15; r += 1) {
+      turns[lead(live)] = (turns[lead(live)] ?? 0) + 1;
+      live = zeroRound(live);
     }
-    // 0 : 0 : 0 : 0 : 0 → an extra rotation instead of a five-way shared win
+    // 0 : 0 : 0 : 0 : 0 after three rotations → no shared win, a fourth rotation
     expect(live.finished).toBeNull();
-    expect(live.state.extraRotation).toBe(true);
-    expect(live.state.stage).toBe('choosing');
-    expect(live.state.round).toBe(6);
-    for (let r = 0; r < 5; r += 1) {
-      live = toResult(live);
-      live = run(live, pl(lead(live)), { type: 'next' });
+    expect(live.state.extraRotations).toBe(3);
+    expect(live.state.round).toBe(16);
+    expect(Object.values(turns)).toEqual([3, 3, 3, 3, 3]);
+    // p4 takes the lead early in the rotation: the rotation still finishes, then p4 wins
+    live = toResult(live);
+    live = run(live, HOST, { type: 'editScore', scoreKey: 'p4', delta: 2 });
+    expect(live.finished).toBeNull();
+    live = run(live, pl(lead(live)), { type: 'next' });
+    for (let r = 0; r < 4; r += 1) {
+      expect(live.finished).toBeNull();
+      live = zeroRound(live);
     }
-    expect(live.finished?.winners.sort()).toEqual([...P].sort()); // still all tied → shared win (pending owner rule)
+    expect(live.finished?.winners).toEqual(['p4']);
+  });
+
+  it('halfway standings are rounded DOWN: 5 rounds → after round 2 (9 → 4); fixed intervals unchanged', () => {
+    let live = start(content, P, 'p2', { scoreboardEvery: 'half' });
+    live = run(live, pl('p2'), { type: 'next' });
+    const boards: number[] = [];
+    for (let r = 1; r <= 5; r += 1) {
+      live = run(toResult(live), pl(lead(live)), { type: 'next' });
+      if (live.state.stage === 'scoreboard') {
+        boards.push(r);
+        live = run(live, pl(lead(live)), { type: 'next' });
+      }
+    }
+    expect(boards).toEqual([2]);
+  });
+
+  it('SF-4 target mode: checked only when a rotation ends; crossing mid-rotation finishes the rotation; nobody there → another rotation', () => {
+    let live = start(content, P, 'p2', { scoreboardEvery: 'never', lengthMode: 'target', targetScore: 6, rotations: 2 });
+    expect(views(live).projector.game!.game).toMatchObject({ lengthMode: 'target', target: 6, rounds: 5 });
+    live = run(live, pl('p2'), { type: 'next' });
+    for (let r = 0; r < 5; r += 1) live = zeroRound(live); // nobody reached 6 → another rotation (not a tie stop)
+    expect(live.finished).toBeNull();
+    expect(live.state.extraRotations).toBe(1);
+    // round 7 (2nd of the rotation): p3 jumps past the target — the other Guessers still get their turn
+    live = zeroRound(live);
+    live = toResult(live);
+    live = run(live, HOST, { type: 'editScore', scoreKey: 'p3', delta: 7 });
+    live = run(live, pl(lead(live)), { type: 'next' });
+    for (let r = 0; r < 3; r += 1) {
+      expect(live.finished).toBeNull();
+      live = zeroRound(live);
+    }
+    expect(live.finished?.winners).toEqual(['p3']);
+    // the setting range is 6–20 (default 10); the module clamps anything else
+    expect(fishyGame.settingsSpec.targetScore).toMatchObject({ default: 10, min: 6, max: 20 });
+    expect(start(content, P, 'p2', { lengthMode: 'target', targetScore: 25 }).state.target).toBe(20);
+    expect(start(content, P, 'p2', {}).state.lengthMode).toBe('rotations');
+  });
+
+  it('SF-4 target mode: tied leaders at/over the target → the normal tie rules; everyone tied → another rotation', () => {
+    let live = start(content, P, 'p2', { scoreboardEvery: 'never', lengthMode: 'target', targetScore: 6 });
+    live = run(live, pl('p2'), { type: 'next' });
+    for (let r = 0; r < 4; r += 1) live = zeroRound(live);
+    live = toResult(live);
+    for (const p of P) live = run(live, HOST, { type: 'editScore', scoreKey: p, delta: 6 });
+    live = run(live, pl(lead(live)), { type: 'next' });
+    expect(live.finished).toBeNull();
+    expect(live.state.extraRotations).toBe(1); // all tied at 6 → another rotation
+    for (let r = 0; r < 4; r += 1) live = zeroRound(live);
+    live = toResult(live);
+    live = run(live, HOST, { type: 'editScore', scoreKey: 'p1', delta: 1 });
+    live = run(live, HOST, { type: 'editScore', scoreKey: 'p2', delta: 1 });
+    live = run(live, pl(lead(live)), { type: 'next' });
+    expect(live.state.tiebreak).toBe(true); // p1 & p2 tied on 7, three others → the normal tiebreaker
+    expect([...live.state.guessers].sort()).toEqual(['p1', 'p2']);
+  });
+
+  /** play the regular game to its end with p1–p4 tied on 2 and p5 on 0 → the SF-3 special round */
+  const toSpecial = (c: ContentSnapshot = content) => {
+    let live = start(c, P, 'p2', { scoreboardEvery: 'never' });
+    live = run(live, pl('p2'), { type: 'next' }, c);
+    for (let r = 0; r < 4; r += 1) live = zeroRound(live, c);
+    live = toResult(live, c);
+    for (const p of ['p1', 'p2', 'p3', 'p4']) live = run(live, HOST, { type: 'editScore', scoreKey: p, delta: 2 }, c);
+    return run(live, pl(lead(live)), { type: 'next' }, c);
+  };
+
+  it('SF-3: exactly one non-tied player → they guess one normal round; the tied players are the fish (random Kipper)', () => {
+    const live = toSpecial();
+    expect(live.finished).toBeNull();
+    expect(live.state.stage).toBe('choosing');
+    expect(live.state.guessers).toEqual(['p5']);
+    expect([...live.state.special!].sort()).toEqual(['p1', 'p2', 'p3', 'p4']);
+    expect(live.state.tiebreak).toBe(false);
+    // options only on the Guesser's phone
+    expect((g(live, 'p5').options as unknown[]).length).toBeGreaterThan(0);
+    expect(g(live, 'p1').options ?? []).toEqual([]);
+    const dealt = ga(live, 'p5', { type: 'pick', drawId: live.state.offers[0] });
+    expect(Object.keys(dealt.state.roles).sort()).toEqual(['p1', 'p2', 'p3', 'p4']);
+    expect(Object.values(dealt.state.roles).filter((r) => r === 'kipper')).toHaveLength(1);
+    // each fish sees only their own role; the projector sees no role yet
+    for (const p of ['p1', 'p2', 'p3', 'p4']) expect(g(dealt, p).myRole ?? g(dealt, p).role).toBe(dealt.state.roles[p]);
+    const proj = views(dealt).projector.game!.game as { fish: { role: unknown }[]; special: string[] };
+    expect(proj.fish.every((f) => f.role === null)).toBe(true);
+    expect(proj.special.sort()).toEqual(['p1', 'p2', 'p3', 'p4']);
+    expect(g(dealt, 'p5').role ?? null).toBeNull();
+  });
+
+  it('SF-3 scoring: ordinary round points decide among the tied only; totals unchanged; the Guesser cannot win; equal → shared', () => {
+    let live = toSpecial();
+    const before = { ...live.scores };
+    live = toRemoving(live);
+    const herrings = live.state.fish.filter((f) => live.state.roles[f] === 'herring');
+    live = ga(live, 'p5', { type: 'remove', player: herrings[0] });
+    live = ga(live, 'p5', { type: 'stop' });
+    expect(live.state.stage).toBe('result');
+    expect(live.scores).toEqual(before); // the special round does not change the totals
+    const n1 = run(live, pl('p5'), { type: 'next' });
+    // independent check: the two herrings still standing earned +1 each (1 fish removed); Kipper 0; removed herring 0
+    expect(n1.finished!.winners.sort()).toEqual(herrings.slice(1).sort());
+    expect(n1.finished!.winners).not.toContain('p5');
+    // duplicate Next after the end is refused; nothing changes
+    expect(code(n1, pl('p5'), { type: 'next' })).not.toBe('ok');
+    expect(n1.scores).toEqual(before);
+
+    // Kipper caught first → Kipper +3 (three fish standing), herrings +1 → the Kipper wins alone
+    let k = toRemoving(toSpecial());
+    const kipper = kipperOf(k.state);
+    k = ga(k, 'p5', { type: 'remove', player: kipper });
+    k = run(k, pl('p5'), { type: 'next' });
+    expect(k.finished!.winners).toEqual([kipper]);
+
+    // stop at once → every tied fish earned 0 → all four share (approved)
+    let z = toRemoving(toSpecial());
+    z = ga(z, 'p5', { type: 'stop' });
+    z = run(z, pl('p5'), { type: 'next' });
+    expect(z.finished!.winners.sort()).toEqual(['p1', 'p2', 'p3', 'p4']);
+  });
+
+  it('SF-3: options are unseen by the Guesser; crash restore keeps the special round and its secret roles', () => {
+    const seen = snap(Array.from({ length: 30 }, (_, i) => q(i)), { p5: Array.from({ length: 27 }, (_, i) => `q${i}`) });
+    let live = toSpecial(seen);
+    const offered = (g(live, 'p5').options as { text: string }[]).map((o) => o.text);
+    for (const t of offered) expect(Number(t.match(/\d+/)![0])).toBeGreaterThanOrEqual(27);
+    live = ga(live, 'p5', { type: 'pick', drawId: live.state.offers[0] }, seen);
+    const restored = restoreAfterCrash(JSON.parse(JSON.stringify(live)) as LiveGame<FishyState>, fishyGame);
+    expect(restored.paused).toBeTruthy(); // crash resume → paused (shared rule)
+    expect(restored.state.special).toEqual(live.state.special);
+    expect(restored.state.roles).toEqual(live.state.roles);
+  });
+
+  it('SF-3: a tied fish leaving restarts the tie check; the special Guesser leaving → all tied → another rotation', () => {
+    let live = toRemoving(toSpecial());
+    const kipper = kipperOf(live.state);
+    live = run(live, HOST, { type: 'kick', playerId: kipper, scope: 'game' } as EngineCommand);
+    expect(live.state.special?.includes(kipper) ?? false).toBe(false);
+    expect(live.state.guessers).toEqual(['p5']); // three tied left + p5 → a fresh special round
+    let g2 = toSpecial();
+    g2 = run(g2, HOST, { type: 'kick', playerId: 'p5', scope: 'game' } as EngineCommand);
+    expect(g2.state.special ?? null).toBeNull();
+    expect(g2.state.extraRotations).toBe(1); // only tied players left → another complete rotation
+  });
+
+  it('host ends early while players are tied: Leader wins → tied leaders share; Cancel → nobody', () => {
+    for (const mode of ['leaderWins', 'cancel'] as const) {
+      let live = start(content, P, 'p2', { scoreboardEvery: 'never' });
+      live = run(live, pl('p2'), { type: 'next' });
+      live = run(live, HOST, { type: 'editScore', scoreKey: 'p1', delta: 3 });
+      live = run(live, HOST, { type: 'editScore', scoreKey: 'p3', delta: 3 });
+      live = run(live, HOST, { type: 'endGame', mode });
+      expect(live.finished!.winners.sort()).toEqual(mode === 'cancel' ? [] : ['p1', 'p3']);
+    }
   });
 
   it('Score Check: the current Guesser on a completed regular result; view-only; others refused', () => {

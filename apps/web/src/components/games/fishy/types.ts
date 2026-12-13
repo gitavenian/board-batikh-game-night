@@ -23,6 +23,12 @@ export interface FishyProjectorView {
   scoreEvery?: string;
   rotations?: number;
   extraRotation?: boolean;
+  /** owner 2026-12-13: extra complete rotations played because everyone stayed tied (or the target was not reached) */
+  extraRotations?: number;
+  lengthMode?: 'rotations' | 'target';
+  target?: number;
+  /** SF-3 special tiebreak: the tied players competing (null otherwise) */
+  special?: string[] | null;
   fishy: true;
   stage: FishyStage;
   round: number;
@@ -59,6 +65,9 @@ export interface FishyRoundSummary {
 export interface FishyPlayerView {
   canScoreCheck?: boolean;
   scoreCheckOpen?: boolean;
+  special?: string[] | null;
+  lengthMode?: 'rotations' | 'target';
+  target?: number;
   fishy: true;
   stage: FishyStage;
   round: number;

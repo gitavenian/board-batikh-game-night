@@ -67,12 +67,12 @@ export function FishyPhone({ view, receivedAt, emit }: { view: GameScreenView<Pl
   let body: ReactNode;
   if (finished) body = <PhoneEnd g={g} players={players} me={me} score={score} finished={finished} stickerUrl={stickerUrl} emit={emit} seq={view.seq} />;
   else if (g.stage === 'intro') body = <Intro g={g} players={players} canNext={engine.canNext} seq={view.seq} onBegin={() => send(GAME_EVENTS.next)} />;
-  else if (g.stage === 'choosing') body = g.isLead ? <GuesserPick g={g} seq={view.seq} send={send} paused={paused} /> : <Waiting title={g.tiebreak ? 'Tie! Getting a question…' : `${leadName} is choosing a question…`} sub="Get ready — you might be the Kipper." />;
+  else if (g.stage === 'choosing') body = g.isLead ? <GuesserPick g={g} seq={view.seq} send={send} paused={paused} /> : <Waiting title={g.tiebreak ? 'Tie! Getting a question…' : g.special ? `Tiebreaker! ${leadName} is choosing a question…` : `${leadName} is choosing a question…`} sub="Get ready — you might be the Kipper." />;
   else if (g.stage === 'writing') body = g.isWriter ? <PersonalWrite engine={engine} seq={view.seq} send={send} paused={paused} canAdd={canAdd} /> : <Waiting title={`${nameOf(players, g.writer)} is writing a question…`} sub="A personal question with its real answer." />;
   else if (g.stage === 'thinking') {
     body = g.isGuesser ? (
       <>
-        <p className={s.roleLine}>{g.tiebreak ? 'Tie! You guess too' : 'You’re the Guesser'}</p>
+        <p className={s.roleLine}>{g.tiebreak ? 'Tie! You guess too' : g.special ? 'Tiebreak Guesser — your points decide nothing, the fish fight for the win' : 'You’re the Guesser'}</p>
         {g.question ? <QuestionCard text={qText} dir={qDir} size="phone" /> : null}
         {translate}
         <p className={s.phoneSub}>The fish are thinking. Next you pick who talks.</p>
@@ -583,10 +583,6 @@ export function FishySetupPhone({ setup, isOwner, ownerName, canStartNow, player
           </span>
         </div>
         <div className={s.settingRow}>
-          <span>Rounds</span>
-          <span>everyone guesses once</span>
-        </div>
-        <div className={s.settingRow}>
           <span>Show example</span>
           <button type="button" role="switch" aria-checked={!!st.showExample} aria-label="Show example" className={`${s.sw} ${st.showExample ? s.swOn : ''}`} onClick={() => set('showExample', !st.showExample)} />
         </div>
@@ -603,7 +599,33 @@ export function FishySetupPhone({ setup, isOwner, ownerName, canStartNow, player
           <span>Allow edits after submit</span>
           <button type="button" role="switch" aria-checked={!!setup.allowEdits} aria-label="Allow edits after submit" className={`${s.sw} ${setup.allowEdits ? s.swOn : ''}`} onClick={() => set('allowEdits', !setup.allowEdits)} />
         </div>
-        <ChoiceSetting label="Game length" value={st.rotations ?? 1} options={[[1, 'Everyone guesses once'], [2, 'Everyone guesses twice']]} onSet={(v) => set('rotations', Number(v))} />
+        <ChoiceSetting
+          label="Game length"
+          value={st.lengthMode === 'target' ? 'target' : (st.rotations ?? 1)}
+          options={[[1, 'Everyone guesses once'], [2, 'Everyone guesses twice'], ['target', 'Play to a target score']]}
+          onSet={(v) => {
+            if (v === 'target') set('lengthMode', 'target');
+            else {
+              if (st.lengthMode === 'target') set('lengthMode', 'rotations');
+              set('rotations', Number(v));
+            }
+          }}
+          hint={st.lengthMode === 'target' ? 'Checked only when everyone has guessed the same number of times · highest wins' : undefined}
+        />
+        {st.lengthMode === 'target' ? (
+          <div className={s.settingRow}>
+            <span>Target score</span>
+            <span className={s.stepper}>
+              <button type="button" className={s.stepBtn} aria-label="Lower target score" onClick={() => stepInt('targetScore', -1, 6, 20)}>
+                −
+              </button>
+              <b style={{ minWidth: 40, textAlign: 'center' }}>{String(st.targetScore ?? 10)}</b>
+              <button type="button" className={s.stepBtn} aria-label="Raise target score" onClick={() => stepInt('targetScore', 1, 6, 20)}>
+                +
+              </button>
+            </span>
+          </div>
+        ) : null}
         <ChoiceSetting label="Scoreboard" value={st.scoreboardEvery} options={SCOREBOARD_CHOICES_HALF} onSet={(v) => set('scoreboardEvery', v)} hint="Standings appear by themselves at these points · Score Check is always available on a result" />
       </div>
       <Dock>
