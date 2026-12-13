@@ -76,6 +76,8 @@ export const HOST_EVENTS = {
   endNight: 'endNight',
   /** "Back to Start night" at the end of the end-of-night show: the laptop stops showing that summary. */
   dismissSummary: 'dismissSummary',
+  /** Laptop only: dismiss the notice shown when a saved game could not be restored after a restart. */
+  dismissRecoveryNotice: 'dismissRecoveryNotice',
   /** End-of-night show: Next ▶ — { at } = the step it was pressed on; a stale press is ignored (no skipping). */
   summaryNext: 'summaryNext',
   /** "Back" right after Start night: remove tonight while no game has been played (nothing saved). */

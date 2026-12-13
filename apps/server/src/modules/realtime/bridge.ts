@@ -31,4 +31,7 @@ export interface HostBridge {
   nightEndSummary(nightId: string): Promise<{ projector: unknown; personal: Map<string, unknown> } | null>;
   nightEnded(): void;
   changed(): void;
+  /** P2-5: laptop-only notice after a saved game could not be restored (null when none). */
+  readonly recoveryNotice: { code: string; message: string } | null;
+  dismissRecoveryNotice(): void;
 }

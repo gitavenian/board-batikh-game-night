@@ -5,7 +5,10 @@ import type { Connection } from 'mongoose';
 import { io, type Socket } from 'socket.io-client';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { hashPassphrase } from '../src/modules/auth/passphrase';
-import type { LiveGame } from '../src/modules/engine/engine';
+import { createLiveGame, type LiveGame } from '../src/modules/engine/engine';
+import { seededRng } from '../src/modules/engine/random';
+import { defaultSettings } from '../src/modules/engine/settings';
+import { huesGame } from '../src/modules/games/hues/hues';
 import { MongoLiveStateStore } from '../src/modules/engine/live-state-store';
 import { NightService } from '../src/modules/night/night.service';
 import { SessionService } from '../src/modules/night/session.service';
@@ -86,7 +89,9 @@ describe.skipIf(!mongoUp)('server restart (e2e)', () => {
     host.emit('approvePlayer', { requestId: (await once<{ requestId: string }>(phone, 'claimPending')).requestId });
     expect(await once(phone, 'identity')).toEqual({ status: 'active', playerId: player });
     const nightId = (await app!.get(NightService).unfinishedNight())!._id;
-    await new MongoLiveStateStore(conn.models.LiveState!, conn.models.Night!, nightId).save({ version: 3, updatedAt: Date.now(), timer: { kind: 'none' } } as unknown as LiveGame);
+    // a real (recoverable) saved game — P2-5: an unrecoverable save would be removed at startup instead
+    const saved = createLiveGame(huesGame, { players: [player], joinOrder: [player], starter: player, settings: defaultSettings(huesGame.settingsSpec) }, { now: Date.now(), rng: seededRng(1) });
+    await new MongoLiveStateStore(conn.models.LiveState!, conn.models.Night!, nightId).save({ ...saved, version: 3 } as LiveGame);
 
     // Restart.
     for (const s of sockets.splice(0)) s.close();

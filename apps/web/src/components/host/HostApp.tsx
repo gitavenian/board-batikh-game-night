@@ -21,6 +21,7 @@ import { HostSignIn } from './HostSignIn';
 import { HostStatus } from './HostStatus';
 import { Lobby } from './Lobby';
 import { Menu } from './Menu';
+import { RecoveryNotice, type RecoveryNoticeView } from './RecoveryNotice';
 import { HerdSetupProjector } from '@/components/games/herd/HerdProjector';
 import { CahSetupProjector } from '@/components/games/cah/CahProjector';
 import { MemeSetupProjector } from '@/components/games/meme/MemeProjector';
@@ -46,6 +47,8 @@ interface HostView {
   allowEdits?: boolean;
   /** After End night: the summary for the projector (until a new night starts). */
   summary?: NightSummary;
+  /** P2-5: a saved game could not be restored after a server restart (laptop only; plain words). */
+  recovery?: RecoveryNoticeView;
 }
 
 /** The projector's public `view` (menu / lobby part used in this milestone). */
@@ -79,6 +82,7 @@ export function HostApp() {
   const [allowEdits, setAllowEdits] = useState(false);
   const [summary, setSummary] = useState<NightSummary | null>(null);
   const [summaryDone, setSummaryDone] = useState<string | null>(null);
+  const [recovery, setRecovery] = useState<RecoveryNoticeView | null>(null);
   const [endNight, setEndNight] = useState<{ open: boolean; busy: boolean }>({ open: false, busy: false });
   const [receivedAt, setReceivedAt] = useState(0);
   const [drawer, setDrawer] = useState<{ open: boolean; tab: DrawerTab }>({ open: false, tab: 'players' });
@@ -104,6 +108,7 @@ export function HostApp() {
       setAdminName(view.adminName ?? null);
       setAllowEdits(!!view.allowEdits);
       setSummary(view.summary ?? null);
+      setRecovery(view.recovery ?? null);
       if (view.night && !view.night.ending) {
         setScreen({ kind: 'lobby', isTest: view.night.isTest });
       } else {
@@ -338,6 +343,15 @@ export function HostApp() {
             />
           ) : null}
         </>
+      ) : null}
+      {recovery && (screen.kind === 'lobby' || screen.kind === 'start') ? (
+        <RecoveryNotice
+          notice={recovery}
+          onDismiss={() => {
+            setRecovery(null);
+            emit(HOST_EVENTS.dismissRecoveryNotice, {});
+          }}
+        />
       ) : null}
       {screen.kind === 'unreachable' ? (
         <HostStatus

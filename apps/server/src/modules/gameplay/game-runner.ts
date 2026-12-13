@@ -373,6 +373,32 @@ export class GameRunner {
     });
   }
 
+  /**
+   * P2-5 (2026-12-13): after `resumeAfterRestart` FAILED, the saved game can't come back. Forget any
+   * half-restored game in memory and remove the unfinished night's saved game, so it can't block a new
+   * game (a new game's first save would be refused as older than the stored one) or Cancel tonight.
+   * The night itself, its earlier results and every history record stay untouched. Returns true when
+   * nothing is left behind; false when the saved game could not be removed (then End night still
+   * clears it).
+   */
+  discardUnrecoverableSave(): Promise<boolean> {
+    return this.serialize(async () => {
+      this.clearTimer();
+      this.session = null;
+      this.module = null;
+      this.store = null;
+      try {
+        const night = await this.deps.night.unfinishedNight();
+        if (night && !night.ending) await this.storeFor(String(night._id)).clear();
+        return true;
+      } catch {
+        return false;
+      } finally {
+        this.notify();
+      }
+    });
+  }
+
   // ------------------------------------------------------------------ views
 
   /** Role-specific views for every device (projector + each player's own). */

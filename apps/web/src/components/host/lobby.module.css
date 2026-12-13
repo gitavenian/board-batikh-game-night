@@ -379,6 +379,32 @@
   color: var(--bb-outline);
 }
 
+/* P2-5: "Game not restored" notice — the Approve bar's look, at the top of the stage (laptop only) */
+.recoveryWrap {
+  position: absolute;
+  left: 760px;
+  width: 1060px;
+  top: 36px;
+  z-index: 7;
+}
+.recoveryInner {
+  min-height: 112px;
+  box-sizing: border-box;
+  padding: 18px 32px 22px 28px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  align-items: center;
+  column-gap: 24px;
+  color: var(--bb-outline);
+}
+.recoveryMessage {
+  margin: 2px 0 0;
+  font-weight: 800;
+  font-size: 26px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
 /* Cancel-tonight confirmation (full-window overlay; centred on the stage) */
 .cancelBox {
   position: absolute;

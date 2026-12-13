@@ -141,7 +141,9 @@ export class HostGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   private async hostView(): Promise<unknown> {
     const n = await this.night.unfinishedNight();
     const adminName = await this.adminName();
-    if (!n) return { night: null, pending: [], joinUrl: this.joinUrl, adminName, ...(this.lastSummary ? { summary: this.lastSummary } : {}) };
+    // P2-5: crash-recovery notice — laptop host only (never in a phone or projector view)
+    const recovery = this.bridge?.recoveryNotice ?? null; // only present while there is one
+    if (!n) return { night: null, pending: [], joinUrl: this.joinUrl, adminName, ...(recovery ? { recovery } : {}), ...(this.lastSummary ? { summary: this.lastSummary } : {}) };
     const nightId = String(n._id);
     // Host-only details for the Approve / Reject bar (name, colour, avatar, hidden or brand-new).
     const requests = this.approvals.pending(nightId);
@@ -173,6 +175,7 @@ export class HostGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
       joinUrl: this.joinUrl,
       adminName,
       allowEdits: this.bridge?.allowEditsDefault ?? false,
+      ...(recovery ? { recovery } : {}),
     };
   }
 
@@ -391,6 +394,13 @@ export class HostGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     if (!s || cmd.at !== s.step || s.step >= s.pages) return;
     s.step += 1;
     await this.broadcastHostView();
+  }
+
+  /** P2-5: the laptop host dismisses the crash-recovery notice. */
+  @SubscribeMessage(HOST_EVENTS.dismissRecoveryNotice)
+  dismissRecoveryNotice(@ConnectedSocket() socket: HostSocket, @MessageBody() body: unknown): void {
+    if (!this.parse(socket, 'dismissRecoveryNotice', HOST_SCHEMAS.dismissRecoveryNotice, body)) return;
+    this.bridge?.dismissRecoveryNotice();
   }
 
   /** "Back to Start night": the end-of-night show is over — a reload no longer replays it. */

@@ -64,6 +64,22 @@ interface PackOption {
   cards: number;
 }
 
+/** Laptop-only notice after a failed crash recovery (plain words; no error text, ids or content). */
+export interface RecoveryNotice {
+  code: 'gameDiscarded' | 'gameNotRestored';
+  message: string;
+}
+export const RECOVERY_NOTICES: Record<RecoveryNotice['code'], RecoveryNotice> = {
+  gameDiscarded: {
+    code: 'gameDiscarded',
+    message: 'The game that was running could not be restored after the restart, so it was closed. Tonight is still open and earlier results are kept — pick a new game on any phone.',
+  },
+  gameNotRestored: {
+    code: 'gameNotRestored',
+    message: 'The game that was running could not be restored after the restart. Restart the game server; if this happens again, use End night.',
+  },
+};
+
 const isRejection = (code: string): code is RejectionCode => (REJECTION_CODES as readonly string[]).includes(code);
 const refusal = (code: string, message?: string): Refusal => (isRejection(code) ? { code, ...(message ? { message } : {}) } : { code: 'notAllowed', message: code });
 
@@ -106,8 +122,37 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
       const resumed = await this.runner.resumeAfterRestart();
       if (resumed) this.logger.log('A saved game was restored (paused)');
     } catch (error) {
-      this.logger.warn(`Saved game not restored (${error instanceof GameplayError ? error.code : (error as Error).name})`);
+      // technical detail stays in the server log (no messages: they may contain identifiers or content)
+      const issues = error instanceof GameplayError && error.issues.length ? `; issues: ${error.issues.join(', ')}` : '';
+      this.logger.warn(`Saved game not restored (${error instanceof GameplayError ? error.code : (error as Error).name}${issues})`);
+      await this.recoveryFailed();
     }
+  }
+
+  /**
+   * P2-5 (2026-12-13): restoring the saved game failed. The server keeps running and the night stays
+   * open; the unrecoverable save is removed so the menu can start a new game, and the laptop host (only)
+   * gets a short notice with the next step. Never part of any phone or projector `view`.
+   */
+  private recovery: RecoveryNotice | null = null;
+
+  private async recoveryFailed(): Promise<void> {
+    const cleared = await this.runner.discardUnrecoverableSave().catch(() => false);
+    if (!cleared) this.logger.warn('The unrecoverable saved game could not be removed (End night clears it)');
+    this.recovery = cleared ? RECOVERY_NOTICES.gameDiscarded : RECOVERY_NOTICES.gameNotRestored;
+    await this.host.broadcastHostView().catch(() => undefined);
+    this.changed();
+  }
+
+  /** Laptop host only (hostView). */
+  get recoveryNotice(): RecoveryNotice | null {
+    return this.recovery;
+  }
+
+  dismissRecoveryNotice(): void {
+    if (!this.recovery) return;
+    this.recovery = null;
+    void this.host.broadcastHostView().catch(() => undefined);
   }
 
   // ───────────────────────────── phones
@@ -401,6 +446,7 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
     this.scoreboard = null;
     this.menuOpen = false;
     this.nightAllowEdits = false;
+    this.recovery = null;
     void this.runner.abandon();
   }
 
@@ -535,6 +581,8 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
 
     const views = this.runner.views(publicPlayers, admins);
     if (views && live) {
+      // a game is running again (only a NEW game can follow a failed recovery): the recovery notice is done
+      if (this.recovery) this.dismissRecoveryNotice();
       // Public details of the player shown in the disconnect overlay (name, colour, avatar, pronoun).
       const overlay = views.projector.overlay;
       const missing = overlay.kind === 'disconnected' ? byId.get(overlay.playerId) : undefined;
