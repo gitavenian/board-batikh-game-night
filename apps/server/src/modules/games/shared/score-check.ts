@@ -32,7 +32,8 @@ export function scoreboardSettings(def: ScoreboardEvery, allowHalf: boolean) {
 export function checkpointDue(every: unknown, completed: number, total?: number | null): boolean {
   if (completed <= 0 || every === 'never' || every === undefined || every === null) return false;
   if (total && completed >= total) return false;
-  if (every === 'half') return !!total && total > 1 && completed === Math.ceil(total / 2);
+  // owner 2026-12-13 (HC-6 / SB-1): halfway = rounded DOWN (9 turns → after turn 4)
+  if (every === 'half') return !!total && total > 1 && completed === Math.floor(total / 2);
   const n = Number(every);
   return Number.isInteger(n) && n > 0 && completed % n === 0;
 }

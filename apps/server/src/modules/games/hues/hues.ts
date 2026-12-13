@@ -39,7 +39,7 @@ export interface HuesState {
   /** global turn index (order[turn % order.length] gives the cue); planned turns = order × rotations + extra */
   turn: number;
   rotations: number;
-  /** extra normal turns added because EVERYONE was tied */
+  /** extra turns added because EVERYONE was tied — whole rotations (order.length each) since 2026-12-13 */
   extraTurns: number;
   round: number;
   giver: string;
@@ -190,8 +190,9 @@ function afterTurn(s: HuesState, ctx: GameContext): HuesState {
   const top = topScorers(s.players, scores);
   if (top.length <= 1) return { ...fresh(s), winners: top };
   if (top.length === s.players.length) {
-    // EVERYONE tied → one more normal turn, continuing the rotation (points kept); repeats only while all stay tied
-    const ext: HuesState = { ...s, extraTurns: s.extraTurns + 1 };
+    // HC-5 (owner 2026-12-13): EVERYONE tied → another COMPLETE cue-giver rotation (everyone gives one more cue, points
+    // kept); checked again only when that rotation ends, repeated while all stay tied; the host may end early
+    const ext: HuesState = { ...s, extraTurns: s.extraTurns + s.order.length };
     const t2 = nextTurn(ext, s.turn);
     if (t2 !== null) return startTurn(ext, t2, ctx);
     return { ...fresh(s), winners: top };

@@ -171,20 +171,43 @@ describe('Hues module in the shared engine', () => {
     expect(boards).toBe(1);
   });
 
-  it('EVERYONE tied → one more normal turn continuing the rotation (points kept), repeated only while all tied', () => {
+  it('EVERYONE tied → another COMPLETE giver rotation (points kept), checked only at its end, repeated while all tied (HC-5)', () => {
     const P = ['a', 'b', 'c'];
-    const h = mk(P);
-    let l = h.run(h.live, pl('a'), { type: 'next' });
-    for (let t = 0; t < 3; t++) {
-      l = playTurn(h, l, (p, r) => `P${(t * 6 + (p === 'b' ? 1 : p === 'c' ? 2 : 3) + r * 10) % 30 || 30}`, true);
-      // nobody scores: edit everybody back to equal
-      for (const p of P) l = h.run(l, HOST, { type: 'editScore', scoreKey: p, delta: -(l.scores[p] ?? 0) });
-      l = h.run(l, pl(l.state.giver), { type: 'next' });
-    }
+    const hh = mk(P);
+    let l = hh.run(hh.live, pl('a'), { type: 'next' });
+    const givers: string[] = [];
+    const zeroTurn = (t: number, keep: string | null = null) => {
+      givers.push(l.state.giver);
+      l = playTurn(hh, l, (p, r) => `P${(t * 6 + (p === 'b' ? 1 : p === 'c' ? 2 : 3) + r * 10) % 30 || 30}`, true);
+      for (const p of P) l = hh.run(l, HOST, { type: 'editScore', scoreKey: p, delta: -(l.scores[p] ?? 0) + (p === keep ? 5 : 0) });
+      l = hh.run(l, pl(l.state.giver), { type: 'next' });
+    };
+    for (let t = 0; t < 3; t++) zeroTurn(t);
     expect(l.finished).toBeNull();
-    expect(l.state.extraTurns).toBe(1);
-    expect(l.state.giver).toBe('a'); // the rotation continues
-    expect(l.state.stage).toBe('picking');
+    expect(l.state.extraTurns).toBe(3); // a whole rotation, not one turn
+    for (let t = 3; t < 6; t++) zeroTurn(t);
+    expect(l.finished).toBeNull();
+    expect(l.state.extraTurns).toBe(6); // still all tied → repeated
+    // b leads after the FIRST turn of the third rotation, yet the rotation is completed (equal opportunities)
+    zeroTurn(6, 'b');
+    expect(l.finished).toBeNull();
+    expect(l.state.giver).toBe('b');
+    zeroTurn(7, 'b');
+    zeroTurn(8, 'b');
+    expect(l.finished?.winners).toEqual(['b']);
+    expect(givers).toEqual(['a', 'b', 'c', 'a', 'b', 'c', 'a', 'b', 'c']); // everyone gave exactly 3 cues
+  });
+
+  it('host ends early while everyone is tied: Leader wins → tied leaders share; Cancel → nobody wins (no forced tiebreak)', () => {
+    const P = ['a', 'b', 'c'];
+    for (const mode of ['leaderWins', 'cancel'] as const) {
+      const hh = mk(P);
+      let l = hh.run(hh.live, pl('a'), { type: 'next' });
+      for (const p of P) l = hh.run(l, HOST, { type: 'editScore', scoreKey: p, delta: 2 });
+      l = hh.run(l, HOST, { type: 'endGame', mode });
+      expect(l.finished!.winners.sort()).toEqual(mode === 'cancel' ? [] : P);
+      expect(l.finished!.cancelled).toBe(mode === 'cancel');
+    }
   });
 
   it('subset tied → random non-tied giver; tied place one hidden marker each (same square allowed); closest wins; equal → shared', () => {
