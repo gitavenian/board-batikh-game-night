@@ -324,10 +324,11 @@
 .rtl {
   direction: rtl;
   text-align: right;
-  font-family: 'Noto Kufi Arabic', 'Noto Naskh Arabic', Tahoma, var(--font-body, Nunito), sans-serif;
+  font-family: var(--font-arabic-stack), var(--font-body-face, Nunito), sans-serif;
+  line-height: var(--bb-ar-line-height, 1.5);
 }
 .hy {
-  font-family: 'Noto Sans Armenian', var(--font-body, Nunito), sans-serif;
+  font-family: var(--font-armenian-stack), var(--font-body-face, Nunito), sans-serif;
 }
 .hint {
   margin: 6px 0 0;

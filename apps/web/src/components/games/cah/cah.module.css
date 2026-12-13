@@ -1229,7 +1229,7 @@ button.white {
   padding-left: 40px;
 }
 .toneChip {
-  min-height: 38px;
+  min-height: 40px; /* ux-ui.md:173 chip minimum (P2-3, 2026-12-13) */
   padding: 0 14px;
   border: 2px solid #000;
   border-radius: 999px;
@@ -1423,4 +1423,13 @@ button.white {
   border-color: #ffffff;
   background: #ffffff;
   color: #000000;
+}
+
+/* Arabic content: taller lines for Kufi letters and dots (owner 2026-12-13, starting value 1.5).
+   Kept last in the file so it wins over same-specificity rules above. */
+.root [dir='rtl'],
+.phone [dir='rtl'],
+.root [lang='ar'],
+.phone [lang='ar'] {
+  line-height: var(--bb-ar-line-height, 1.5);
 }

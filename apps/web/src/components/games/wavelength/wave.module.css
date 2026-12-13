@@ -921,3 +921,12 @@
     transition: none;
   }
 }
+
+/* Arabic content: taller lines for Kufi letters and dots (owner 2026-12-13, starting value 1.5).
+   Kept last in the file so it wins over same-specificity rules above. */
+.root [dir='rtl'],
+.phone [dir='rtl'],
+.root [lang='ar'],
+.phone [lang='ar'] {
+  line-height: var(--bb-ar-line-height, 1.5);
+}

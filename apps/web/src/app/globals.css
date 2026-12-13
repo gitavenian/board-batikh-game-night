@@ -17,6 +17,36 @@
   --bb-ice-2: #b7c3ee;
   --bb-outline: #0e0f24;
   --bb-text: #f4f7ff;
+  /*
+   * Language fonts (2026-12-13): each next/font face is exposed as --font-*-face; the names the
+   * game styles use (--font-title, --font-cah, …) are composed here with the Arabic and Armenian faces
+   * FIRST. Those faces only cover their own script (unicode-range), so Latin keeps the game font while
+   * Arabic / Armenian letters get the approved fonts. Fallback names keep every var() valid.
+   */
+  --bb-ar-title: var(--font-ar-title-face, 'Lalezar');
+  --bb-ar-body: var(--font-ar-body-face, 'Noto Kufi Arabic');
+  --bb-hy: var(--font-hy-face, 'Noto Sans Armenian');
+  --bb-script-body: var(--bb-ar-body), var(--bb-hy);
+  --bb-script-title: var(--bb-ar-title), var(--bb-ar-body), var(--bb-hy);
+  --font-title: var(--bb-script-title), var(--font-title-face, 'Lilita One');
+  --font-body: var(--bb-script-body), var(--font-body-face, 'Nunito');
+  --font-eay: var(--bb-script-body), var(--font-eay-face, 'Alfa Slab One');
+  --font-typewriter: var(--bb-script-body), var(--font-typewriter-face, 'Special Elite');
+  --font-marker: var(--bb-script-body), var(--font-marker-face, 'Permanent Marker');
+  --font-anton: var(--bb-script-body), var(--font-anton-face, 'Anton');
+  --font-herd: var(--bb-script-body), var(--font-herd-face, 'Archivo Black');
+  --font-fishy: var(--bb-script-body), var(--font-fishy-face, 'Bowlby One');
+  --font-wave: var(--bb-script-body), var(--font-wave-face, 'Righteous');
+  --font-pixel: var(--bb-script-body), var(--font-pixel-face, 'VT323');
+  --font-quip: var(--bb-script-body), var(--font-quip-face, 'Rubik');
+  --font-cah: var(--bb-script-body), var(--font-cah-face, 'Inter Tight');
+  /* Whole-element stacks for content marked Arabic / Armenian (cards, answers). */
+  /* (script-only faces: always follow them with the element's Latin font) */
+  --font-arabic-stack: var(--bb-ar-body);
+  --font-arabic-title-stack: var(--bb-ar-title), var(--bb-ar-body);
+  --font-armenian-stack: var(--bb-hy);
+  /* Arabic needs taller lines than Latin (Kufi ascenders/descenders and dots). */
+  --bb-ar-line-height: 1.5;
   --font-title-stack: var(--font-title), 'Lilita One', system-ui, sans-serif;
   --font-body-stack: var(--font-body), 'Nunito', system-ui, sans-serif;
 }

@@ -202,7 +202,7 @@ button.card:active {
   font-size: 17px;
 }
 [dir='rtl'].cardText {
-  font-family: 'Noto Kufi Arabic', 'Noto Naskh Arabic', Tahoma, var(--font-body-stack), sans-serif;
+  font-family: var(--font-arabic-stack), var(--font-body-stack), sans-serif;
 }
 
 /* card back pile */
@@ -1293,4 +1293,13 @@ button.card:active {
   border-color: #ff8fc8;
   background: #ff8fc8;
   color: #ffffff;
+}
+
+/* Arabic content: taller lines for Kufi letters and dots (owner 2026-12-13, starting value 1.5).
+   Kept last in the file so it wins over same-specificity rules above. */
+.root [dir='rtl'],
+.phone [dir='rtl'],
+.root [lang='ar'],
+.phone [lang='ar'] {
+  line-height: var(--bb-ar-line-height, 1.5);
 }

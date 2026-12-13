@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import '@/styles/motion.css';
 import '../globals.css';
 import { gameFontVariables } from '../fonts/game-fonts';
+import { ContentLang } from '@/components/shell/ContentLang';
 
 /** Title font (ux-ui.md: Lilita One, decided 2026-11-30). Local files only — no CDN in laptop mode. */
 const title = localFont({
@@ -11,7 +12,7 @@ const title = localFont({
     { path: '../fonts/lilita-one-latin-400-normal.woff2', weight: '400', style: 'normal' },
     { path: '../fonts/lilita-one-latin-ext-400-normal.woff2', weight: '400', style: 'normal' },
   ],
-  variable: '--font-title',
+  variable: '--font-title-face',
   display: 'swap',
 });
 
@@ -25,7 +26,7 @@ const body = localFont({
     { path: '../fonts/nunito-latin-900-normal.woff2', weight: '900', style: 'normal' },
     { path: '../fonts/nunito-latin-ext-900-normal.woff2', weight: '900', style: 'normal' },
   ],
-  variable: '--font-body',
+  variable: '--font-body-face',
   display: 'swap',
 });
 
@@ -43,7 +44,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" dir="ltr" className={`${title.variable} ${body.variable} ${gameFontVariables}`}>
-      <body>{children}</body>
+      <body>
+        <ContentLang />
+        {children}
+      </body>
     </html>
   );
 }

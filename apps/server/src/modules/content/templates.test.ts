@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countBlanks, fillTemplate, nameForLanguage, parseTemplate, type TemplatePlayer } from './templates';
+import { countBlanks, fillTemplate, isolateName, nameForLanguage, parseTemplate, type TemplatePlayer } from './templates';
 
 const he: TemplatePlayer = { names: { en: 'Tester Alpha', ar: 'مختبر ألف', hy: 'Փորձարկող Ա' }, pronoun: 'he' };
 const she: TemplatePlayer = { names: { en: 'Tester Bravo', ar: null, hy: '' }, pronoun: 'she' };
@@ -27,13 +27,13 @@ describe('parseTemplate', () => {
 
 describe('fillTemplate', () => {
   it('fills names in the card language with English fallback', () => {
-    expect(fillTemplate('{player} & {player2}', { 1: he, 2: she }, 'ar')).toBe('مختبر ألف & Tester Bravo');
+    expect(fillTemplate('{player} & {player2}', { 1: he, 2: she }, 'ar')).toBe('مختبر ألف & \u2068Tester Bravo\u2069');
     expect(fillTemplate('{player}', { 1: he }, 'hy')).toBe('Փորձարկող Ա');
     expect(fillTemplate('{player}', { 1: she }, 'hy')).toBe('Tester Bravo');
   });
 
   it('picks the he/she form of the slot player', () => {
-    expect(fillTemplate('{player} {player:يحكي|تحكي}', { 1: she }, 'ar')).toBe('Tester Bravo تحكي');
+    expect(fillTemplate('{player} {player:يحكي|تحكي}', { 1: she }, 'ar')).toBe('\u2068Tester Bravo\u2069 تحكي');
     expect(fillTemplate('{player2:his|her} mom', { 2: he }, 'en')).toBe('his mom');
   });
 
@@ -54,5 +54,19 @@ describe('countBlanks', () => {
     expect(countBlanks('One ___ here')).toBe(1);
     expect(countBlanks('___ and _____')).toBe(2);
     expect(countBlanks('snake_case __ not blanks')).toBe(0);
+  });
+});
+
+describe('bidi isolation of names in Arabic cards (2026-12-13)', () => {
+  const p = (en: string, ar: string | null): TemplatePlayer => ({ names: { en, ar, hy: null }, pronoun: 'he' });
+  it('wraps a Latin fallback name in FSI/PDI only inside Arabic text', () => {
+    expect(fillTemplate('سؤال {player}؟', { 1: p('Tester Alpha', null) }, 'ar')).toBe('سؤال \u2068Tester Alpha\u2069؟');
+    expect(fillTemplate('سؤال {player}؟', { 1: p('Tester Alpha', 'اختبار') }, 'ar')).toBe('سؤال اختبار؟');
+    expect(fillTemplate('Hello {player}!', { 1: p('Tester Alpha', null) }, 'en')).toBe('Hello Tester Alpha!');
+    expect(fillTemplate('Բարեւ {player}։', { 1: p('Tester 2', null) }, 'hy')).toBe('Բարեւ Tester 2։');
+  });
+  it('isolates Latin names with digits in Arabic only', () => {
+    expect(isolateName('Player 7', 'ar')).toBe('\u2068Player 7\u2069');
+    expect(isolateName('Player 7', 'en')).toBe('Player 7');
   });
 });

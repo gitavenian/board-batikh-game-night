@@ -115,10 +115,22 @@ export function fillTemplate(text: string, players: Record<number, TemplatePlaye
       if (token.kind === 'text') return token.value;
       const player = players[token.slot];
       if (!player) throw new Error(`No player assigned for slot ${token.slot}`);
-      if (token.kind === 'name') return nameForLanguage(player, language);
+      if (token.kind === 'name') return isolateName(nameForLanguage(player, language), language);
       return player.pronoun === 'he' ? token.he : token.she;
     })
     .join('');
+}
+
+/**
+ * Bidi isolation (2026-12-13): a Latin name inside an Arabic (right-to-left) card is wrapped in the
+ * invisible Unicode isolates FSI … PDI, so its letters, digits and the punctuation around it keep their
+ * order. Arabic names in Arabic cards, and every name in English / Armenian cards, are unchanged.
+ */
+const FSI = '⁨';
+const PDI = '⁩';
+const ARABIC_LETTER = /[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]/;
+export function isolateName(name: string, language: Language): string {
+  return language === 'ar' && !ARABIC_LETTER.test(name) ? `${FSI}${name}${PDI}` : name;
 }
 
 /** CAH: number of blanks (`___`, three or more underscores) in a black card. */
