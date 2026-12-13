@@ -148,8 +148,52 @@ export class PlayGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     if (socket.data.identity !== key) {
       socket.data.identity = key; // only when it changes
       socket.emit(SERVER_EVENTS.identity, identity);
+      if (who) this.settleRequests(socket, who);
     }
     return who;
+  }
+
+  /**
+   * A device is (back) in as a player (new connection or a state change): requests that became
+   * obsolete are removed (SYS-03, 2026-12-13) and requests waiting for THIS device's decision are shown
+   * to it again (an approving phone that was offline / reloaded still gets the prompt — SYS-02).
+   *  - every pending request of this device for this player (it is in; asking is moot);
+   *  - ACTIVE: other devices' first-claim / kicked-return / transfer requests for this player (the
+   *    player now has an active session here — those approvals could no longer be used); their devices
+   *    are told the request is over. Take-over requests stay: this phone decides them.
+   * Nothing is created or approved here.
+   */
+  private settleRequests(socket: PlaySocket, who: NonNullable<Awaited<ReturnType<SessionService['hello']>>>): void {
+    const mine = this.approvals.removeWhere((r) => r.nightId === who.nightId && r.deviceTokenHash === socket.data.tokenHash && (who.status === 'active' || r.playerId === who.playerId));
+    const obsolete = who.status === 'active' ? this.approvals.removeWhere((r) => r.nightId === who.nightId && r.playerId === who.playerId && r.action !== 'takeover') : [];
+    for (const r of obsolete) this.nsp.to(`device:${r.deviceTokenHash}`).emit(SERVER_EVENTS.claimRejected, { requestId: r.id, reason: 'superseded' });
+    const decide = who.status === 'active' ? 'takeover' : 'returnTransfer';
+    for (const r of this.approvals.pending(who.nightId)) {
+      if (r.playerId === who.playerId && r.action === decide && r.deviceTokenHash !== socket.data.tokenHash) socket.emit(SERVER_EVENTS.takeoverRequest, { requestId: r.id, expiresInMs: Math.max(0, r.expiresAt - Date.now()) });
+    }
+    if (mine.length || obsolete.length) this.onPendingChanged?.(who.nightId);
+  }
+
+  /**
+   * Opens (or re-uses) the single pending request for a player (ApprovalService.open) and tells the
+   * devices whose older requests it superseded — the waiting phone and, for a take-over, the prompt on
+   * the currently authorized phone.
+   */
+  private openRequest(input: Omit<PendingRequest, 'id' | 'createdAt' | 'expiresAt' | 'status'>): PendingRequest {
+    const { request, superseded } = this.approvals.open(input);
+    for (const r of superseded) this.closed(r, 'superseded');
+    return request;
+  }
+
+  /** A request is over without being completed: its device and any phone showing its prompt are told. */
+  private closed(r: PendingRequest, reason: 'superseded' | 'rejected' | 'cancelled' | 'requesterGone'): void {
+    if (reason !== 'cancelled') this.nsp.to(`device:${r.deviceTokenHash}`).emit(SERVER_EVENTS.claimRejected, reason === 'rejected' ? { requestId: r.id } : { requestId: r.id, reason });
+    if (r.action === 'takeover' || r.action === 'returnTransfer') this.nsp.to(r.action === 'takeover' ? `player:${r.playerId}` : `return:${r.playerId}`).emit(SERVER_EVENTS.takeoverRequestClosed, { requestId: r.id });
+  }
+
+  /** Is the device with this token hash connected right now (any socket)? */
+  async isDeviceConnected(deviceTokenHash: string): Promise<boolean> {
+    return !!(await this.requesterSocket(deviceTokenHash));
   }
 
   private async openNightId(): Promise<string | null> {
@@ -208,8 +252,8 @@ export class PlayGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
         return;
       }
       if (result.status === 'approvalRequired') {
-        const request = this.approvals.createRequest({ action: need.hostAction!, nightId, playerId: cmd.playerId, deviceTokenHash: socket.data.tokenHash });
-        socket.emit(SERVER_EVENTS.claimPending, { requestId: request.id, reason: result.reason });
+        const request = this.openRequest({ action: need.hostAction!, nightId, playerId: cmd.playerId, deviceTokenHash: socket.data.tokenHash });
+        socket.emit(SERVER_EVENTS.claimPending, { requestId: request.id, reason: result.reason, expiresInMs: Math.max(0, request.expiresAt - Date.now()) });
         this.onPendingChanged?.(nightId);
         return;
       }
@@ -230,9 +274,10 @@ export class PlayGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
       const need = await this.sessions.claimRequirement(nightId, cmd.playerId, socket.data.token);
       if (need.kind !== 'takeoverRequired' && need.kind !== 'transferRequired') return this.reject(socket, 'confirmTakeover', 'notAllowed');
       const action = need.kind === 'takeoverRequired' ? 'takeover' : 'returnTransfer';
-      const request = this.approvals.createRequest({ action, nightId, playerId: cmd.playerId, deviceTokenHash: socket.data.tokenHash });
-      this.nsp.to(action === 'takeover' ? `player:${cmd.playerId}` : `return:${cmd.playerId}`).emit(SERVER_EVENTS.takeoverRequest, { requestId: request.id });
-      socket.emit(SERVER_EVENTS.claimPending, { requestId: request.id, reason: action });
+      const request = this.openRequest({ action, nightId, playerId: cmd.playerId, deviceTokenHash: socket.data.tokenHash });
+      const expiresInMs = Math.max(0, request.expiresAt - Date.now());
+      this.nsp.to(action === 'takeover' ? `player:${cmd.playerId}` : `return:${cmd.playerId}`).emit(SERVER_EVENTS.takeoverRequest, { requestId: request.id, expiresInMs });
+      socket.emit(SERVER_EVENTS.claimPending, { requestId: request.id, reason: action, expiresInMs });
       this.onPendingChanged?.(nightId);
     } catch (error) {
       this.fail(socket, 'confirmTakeover', error);
@@ -251,7 +296,12 @@ export class PlayGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
       const expected = who.status === 'active' ? 'takeover' : 'returnTransfer';
       if (request.action !== expected) return this.reject(socket, 'approveTakeover', 'notAllowed');
       const requester = await this.requesterSocket(request.deviceTokenHash);
-      if (!requester) return this.reject(socket, 'approveTakeover', 'notAllowed', 'requesterGone');
+      if (!requester) {
+        // the asking phone is gone: the request is obsolete (it would show up again when that phone asks again)
+        for (const r of this.approvals.removeWhere((x) => x.id === request.id)) this.closed(r, 'requesterGone');
+        this.onPendingChanged?.(request.nightId);
+        return this.reject(socket, 'approveTakeover', 'notAllowed', 'requesterGone');
+      }
       if (!this.approvals.approve(request.id, { action: expected, playerId: who.playerId })) return this.reject(socket, 'approveTakeover', 'notAllowed'); // single use
       await this.completeDeviceChange(request, requester, { currentDeviceToken: socket.data.token });
       this.onPendingChanged?.(request.nightId); // the laptop drops the same request from its list
@@ -266,9 +316,13 @@ export class PlayGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     if (!cmd) return;
     const who = await this.refresh(socket);
     const request = this.approvals.get(cmd.requestId);
-    if (!who || !request || request.playerId !== who.playerId || !['takeover', 'returnTransfer'].includes(request.action)) return this.reject(socket, 'rejectTakeover', 'notAllowed');
+    if (!who || !request || request.playerId !== who.playerId || !['takeover', 'returnTransfer'].includes(request.action)) {
+      // already decided / expired / superseded (e.g. a double tap): idempotent — just close the prompt here
+      if (!request) socket.emit(SERVER_EVENTS.takeoverRequestClosed, { requestId: cmd.requestId });
+      return request ? this.reject(socket, 'rejectTakeover', 'notAllowed') : undefined;
+    }
     if (this.approvals.reject(request.id)) {
-      this.nsp.to(`device:${request.deviceTokenHash}`).emit(SERVER_EVENTS.claimRejected, { requestId: request.id });
+      this.closed(request, 'rejected');
       this.onPendingChanged?.(request.nightId);
     }
   }
@@ -418,7 +472,7 @@ export class PlayGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     }
     const request = this.approvals.get(cmd.requestId);
     if (!request || request.status !== 'pending' || request.deviceTokenHash !== socket.data.tokenHash) return this.reject(socket, 'cancelClaim', 'notAllowed');
-    this.approvals.reject(request.id);
+    for (const r of this.approvals.removeWhere((x) => x.id === request.id)) this.closed(r, 'cancelled');
     this.onPendingChanged?.(request.nightId);
   }
 
@@ -504,6 +558,8 @@ export class PlayGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
         s.disconnect(true);
       }
     }
+    // Everyone else still asking for this player asked the OLD device: those requests are over.
+    for (const r of this.approvals.removeWhere((x) => x.nightId === request.nightId && x.playerId === request.playerId && x.deviceTokenHash !== requester.data.tokenHash)) this.closed(r, 'superseded');
     await this.refresh(requester);
     this.bridge?.changed();
   }
@@ -529,7 +585,12 @@ export class PlayGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   }
 
   notifyRejected(request: PendingRequest): void {
-    this.nsp.to(`device:${request.deviceTokenHash}`).emit(SERVER_EVENTS.claimRejected, { requestId: request.id });
+    this.closed(request, 'rejected');
+  }
+
+  /** The laptop tried to approve a take-over / transfer whose asking phone is offline: drop it. */
+  dropRequesterGone(request: PendingRequest): void {
+    for (const r of this.approvals.removeWhere((x) => x.id === request.id)) this.closed(r, 'requesterGone');
   }
 
   /** Kicked from tonight / night ended: `removed` + disconnect every device of the player (or all). */

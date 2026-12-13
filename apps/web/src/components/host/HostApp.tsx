@@ -265,6 +265,10 @@ export function HostApp() {
           {!inGame && !board && quipSetup ? <QuiplashSetupProjector setup={quipSetup} players={projector?.players ?? []} /> : null}
           {!inGame && !board && huesSetup ? <HuesSetupProjector setup={huesSetup} players={projector?.players ?? []} /> : null}
           {!inGame && !board && waveSetup ? <WavelengthSetupProjector setup={waveSetup} players={projector?.players ?? []} /> : null}
+          {/* SYS-02 (2026-12-13): join / take-over requests stay reachable during a game's setup and while a game runs (not only in the lobby) */}
+          {(inGame || (!board && (herdSetup || cahSetup || memeSetup || fishySetup || eaySetup || quipSetup || huesSetup || waveSetup))) && !drawer.open ? (
+            <ApprovalBar pending={pending} busy={approving} onApprove={(id) => decide(id, true)} onReject={(id) => decide(id, false)} />
+          ) : null}
           {inGame || board || herdSetup || cahSetup || memeSetup || fishySetup || eaySetup || quipSetup || huesSetup || waveSetup ? null : lobby.menuOpen ? (
             <>
               <Menu key="menu" lobby={lobby} joinUrl={joinUrl} onSettings={() => openSettings()} />

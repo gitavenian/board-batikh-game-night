@@ -115,6 +115,43 @@ describe('approvals', () => {
     expect(a.approve(a.createRequest({ ...action, action: 'claimProfile' }).id, { playerId: 'someone-else' })).toBeNull(); // guarded approve
     expect(await a.verify({ proof: 'x'.repeat(40) }, action)).toBe(false); // forged
   });
+
+  it('SYS-03: one actionable request per player — same device reuses it; a newer device supersedes; obsolete ones removed; expiry; reject idempotent', async () => {
+    let t = 0;
+    const a = new ApprovalService(10_000, () => t);
+    const base = { action: 'takeover' as const, nightId: 'n1', playerId: 'p1' };
+    const first = a.open({ ...base, deviceTokenHash: 'h1' });
+    expect(first.superseded).toEqual([]);
+    const repeat = a.open({ ...base, deviceTokenHash: 'h1' });
+    expect(repeat.request.id).toBe(first.request.id);
+    expect(a.pending('n1')).toHaveLength(1);
+    // another player's request is independent
+    a.open({ ...base, playerId: 'p2', deviceTokenHash: 'h9' });
+    // a second device for the same player: the older pending request is superseded (removed, returned)
+    const second = a.open({ ...base, deviceTokenHash: 'h2' });
+    expect(second.superseded.map((r) => r.id)).toEqual([first.request.id]);
+    expect(a.pending('n1').filter((r) => r.playerId === 'p1').map((r) => r.id)).toEqual([second.request.id]);
+    expect(a.approve(first.request.id)).toBeNull(); // the superseded request can't be approved
+    // same device, different action for the same player → replaces its own older request too
+    const third = a.open({ ...base, action: 'claimProfile', deviceTokenHash: 'h2' });
+    expect(third.superseded.map((r) => r.id)).toEqual([second.request.id]);
+    // removeWhere only touches PENDING requests
+    const proof = a.approve(third.request.id)!;
+    expect(a.removeWhere((r) => r.playerId === 'p1')).toEqual([]);
+    expect(await a.verify(proof, { type: 'claimProfile', nightId: 'n1', playerId: 'p1', deviceTokenHash: 'h2' })).toBe(true);
+    // reject: once; a repeat (or an unknown id) returns false and changes nothing
+    const r = a.open({ ...base, deviceTokenHash: 'h3' }).request;
+    expect(a.reject(r.id)).toBe(true);
+    expect(a.reject(r.id)).toBe(false);
+    expect(a.reject('unknown-request')).toBe(false);
+    expect(a.approve(r.id)).toBeNull();
+    // expiry: gone from the pending list, can't be approved
+    const late = a.open({ ...base, playerId: 'p3', deviceTokenHash: 'h4' }).request;
+    t = 10_001;
+    expect(a.pending('n1').map((x) => x.id)).not.toContain(late.id);
+    expect(a.approve(late.id)).toBeNull();
+    expect(a.get(late.id)).toBeNull();
+  });
 });
 
 describe('laptop-only access and fail-closed configuration (no network needed)', () => {

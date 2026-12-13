@@ -3,7 +3,7 @@
 import { GAME_DISPLAY_NAMES, IDENTITY_EVENTS, LOBBY_EVENTS, SERVER_EVENTS, isGameKey, type PublicPlayer, type RejectedPayload } from '@board-batikh/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
-import { deviceToken } from '@/lib/device-token';
+import { acquireDeviceToken, rememberDeviceToken } from '@/lib/device-token';
 import { serverUrl } from '@/lib/server-url';
 import { useLastDefined, usePresence } from '@/components/shell/usePresence';
 import type { LobbyInfo, ScoreboardView, SetupInfo } from '@/lib/view-types';
@@ -54,7 +54,7 @@ type Flow =
   | { kind: 'list' }
   | { kind: 'notOnList' }
   | { kind: 'newPlayer' }
-  | { kind: 'waiting'; requestId: string; reason: string; who: Who }
+  | { kind: 'waiting'; requestId: string; reason: string; who: Who; expiresAt?: number }
   | { kind: 'rejected'; who: Who | null }
   | { kind: 'takeover'; playerId: string; who: Who; transfer: boolean }
   | { kind: 'moved'; who: Who | null; playerId: string }
@@ -71,7 +71,7 @@ export function PlayApp() {
   const [view, setView] = useState<PhoneView | null>(null);
   const [flow, setFlow] = useState<Flow>({ kind: 'list' });
   const [hidden, setHidden] = useState<{ query: string | null; results: HiddenResult[] }>({ query: null, results: [] });
-  const [takeoverRequest, setTakeoverRequest] = useState<string | null>(null);
+  const [takeoverRequest, setTakeoverRequest] = useState<{ id: string; expiresAt: number } | null>(null);
   const [menu, setMenu] = useState<'closed' | 'open' | 'rename' | 'confirmLeave'>('closed');
   const [renameError, setRenameError] = useState<string | null>(null);
   const [receivedAt, setReceivedAt] = useState(0);
@@ -90,23 +90,32 @@ export function PlayApp() {
   /** The player this phone is right now (for the Moved screen). */
   const meRef = useRef<Who | null>(null);
   const [generation, setGeneration] = useState(0);
+  /** Identity as last told by the server (for "Welcome back" without a tap). */
+  const identityRef = useRef<Identity | null>(null);
+  /** This phone tapped an avatar / Come back / Play here again: becoming active is not a "welcome back". */
+  const claimTapped = useRef(false);
+  const lostLongRef = useRef(false);
+  const [welcome, setWelcome] = useState(false);
 
   const emit = useCallback((event: string, body: unknown) => socketRef.current?.emit(event, body), []);
 
-  useEffect(() => {
-    (window as unknown as { __bbHydrated?: boolean }).__bbHydrated = true;
-    diag(`app started · connecting to ${serverUrl()}/play`);
-    const socket = io(`${serverUrl()}/play`, { path: '/socket.io', transports: ['websocket'], auth: { token: deviceToken() }, reconnectionDelayMax: 4000 });
+  /** Opens this page's /play socket with the tab's device token; returns the cleanup. */
+  function wire(token: string): () => void {
+    const socket = io(`${serverUrl()}/play`, { path: '/socket.io', transports: ['websocket'], auth: { token }, reconnectionDelayMax: 4000 });
     socketRef.current = socket;
     // A (re)connection may reach a restarted server whose view numbers start again: accept its next view.
     let fresh = true;
+    /** This connection follows a long drop-out ("Connection lost" was showing). */
+    let afterLongLoss = false;
     socket.on('connect', () => {
       fresh = true;
+      afterLongLoss = lostLongRef.current;
       diag('socket CONNECTED');
       setConnected(true);
       setLostSince(null);
       setLostLong(false);
       if (claimOnConnect.current) {
+        claimTapped.current = true;
         socket.emit(IDENTITY_EVENTS.claimPlayer, { playerId: claimOnConnect.current });
         claimOnConnect.current = null;
       }
@@ -120,8 +129,17 @@ export function PlayApp() {
     // Connection check (laptop): answer the server's round-trip probe at once.
     socket.on(SERVER_EVENTS.probe, (_body: unknown, ack?: () => void) => ack?.());
     socket.on(SERVER_EVENTS.identity, (id: Identity) => {
+      const before = identityRef.current;
+      identityRef.current = id;
       setIdentity(id);
+      // the server recognised this tab's token as a player's session: remember it for this browser
+      if (id.status !== 'anonymous') rememberDeviceToken(token);
       if (id.status === 'active') {
+        // "Welcome back": recognised without tapping an avatar (page reopened / reloaded, or back after
+        // a long drop-out) → straight to the current screen with a short greeting.
+        if (!claimTapped.current && (before?.status !== 'active' || afterLongLoss)) setWelcome(true);
+        afterLongLoss = false;
+        claimTapped.current = false;
         setFlow({ kind: 'list' });
         setMenu('closed');
       }
@@ -133,22 +151,33 @@ export function PlayApp() {
       setView((cur) => (!accept && cur && cur.seq > v.seq ? cur : v));
       setReceivedAt(Date.now());
     });
-    socket.on(SERVER_EVENTS.claimPending, (p: { requestId: string; reason: string }) => {
-      setFlow({ kind: 'waiting', requestId: p.requestId, reason: p.reason, who: pendingWho.current ?? { name: '…', color: '#B9C2D9', photoUrl: null } });
+    socket.on(SERVER_EVENTS.claimPending, (p: { requestId: string; reason: string; expiresInMs?: number }) => {
+      setFlow({ kind: 'waiting', requestId: p.requestId, reason: p.reason, who: pendingWho.current ?? { name: '…', color: '#B9C2D9', photoUrl: null }, ...(typeof p.expiresInMs === 'number' ? { expiresAt: Date.now() + p.expiresInMs } : {}) });
     });
-    socket.on(SERVER_EVENTS.claimRejected, () => setFlow({ kind: 'rejected', who: pendingWho.current }));
+    socket.on(SERVER_EVENTS.claimRejected, (p: { requestId?: string; reason?: string }) => {
+      if (p?.reason === 'superseded' || p?.reason === 'requesterGone') {
+        // not a "no": the request is simply over (a newer request, or this phone is already in)
+        setFlow((f) => (f.kind === 'waiting' && f.requestId === p.requestId ? { kind: 'list' } : f));
+        if (p.reason === 'superseded') setNotice('That request was replaced — tap your avatar again if needed.');
+        return;
+      }
+      setFlow({ kind: 'rejected', who: pendingWho.current });
+    });
     socket.on(SERVER_EVENTS.takeoverRequired, (p: { playerId: string }) => setFlow({ kind: 'takeover', playerId: p.playerId, who: pendingWho.current ?? { name: '…', color: '#B9C2D9', photoUrl: null }, transfer: false }));
     socket.on(SERVER_EVENTS.transferRequired, (p: { playerId: string }) => setFlow({ kind: 'takeover', playerId: p.playerId, who: pendingWho.current ?? { name: '…', color: '#B9C2D9', photoUrl: null }, transfer: true }));
-    socket.on(SERVER_EVENTS.takeoverRequest, (p: { requestId: string }) => setTakeoverRequest(p.requestId));
+    socket.on(SERVER_EVENTS.takeoverRequest, (p: { requestId: string; expiresInMs?: number }) => setTakeoverRequest({ id: p.requestId, expiresAt: Date.now() + (typeof p.expiresInMs === 'number' ? p.expiresInMs : 120_000) }));
+    socket.on(SERVER_EVENTS.takeoverRequestClosed, (p: { requestId: string }) => setTakeoverRequest((cur) => (cur && cur.id === p.requestId ? null : cur)));
     socket.on(SERVER_EVENTS.hiddenResults, (r: { query: string; results: HiddenResult[] }) => setHidden({ query: r.query, results: r.results }));
     socket.on(SERVER_EVENTS.replaced, (p: { playerId: string }) => {
       pendingWho.current = meRef.current;
       setFlow({ kind: 'moved', who: meRef.current, playerId: p.playerId });
       setIdentity({ status: 'anonymous' });
+      identityRef.current = { status: 'anonymous' };
     });
     socket.on(SERVER_EVENTS.removed, (p: { reason: string; summary?: PersonalSummary }) => {
       setFlow({ kind: 'removed', reason: p.reason, ...(p.summary ? { summary: p.summary } : {}) });
       setIdentity({ status: 'anonymous' });
+      identityRef.current = { status: 'anonymous' };
       setView(null);
     });
     socket.on(SERVER_EVENTS.rejected, (r: RejectedPayload) => {
@@ -179,7 +208,44 @@ export function PlayApp() {
       window.removeEventListener('pageshow', back);
       socket.disconnect();
     };
-  }, [generation]);
+  }
+
+  useEffect(() => {
+    (window as unknown as { __bbHydrated?: boolean }).__bbHydrated = true;
+    diag(`app started · connecting to ${serverUrl()}/play`);
+    // The device token is decided once per page (it may wait briefly to see whether another live tab of
+    // this browser holds the remembered one — see lib/device-token.ts).
+    let stop: (() => void) | null = null;
+    let cancelled = false;
+    void acquireDeviceToken().then((token) => {
+      if (!cancelled) stop = wire(token);
+    });
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
+  }, [generation]); // wire() only uses refs and state setters
+
+  // A take-over prompt / a waiting request ends by itself when the server's request expires.
+  useEffect(() => {
+    if (!takeoverRequest) return;
+    const t = setTimeout(() => setTakeoverRequest((cur) => (cur === takeoverRequest ? null : cur)), Math.max(0, takeoverRequest.expiresAt - Date.now()));
+    return () => clearTimeout(t);
+  }, [takeoverRequest]);
+  const waitingUntil = flow.kind === 'waiting' ? flow.expiresAt : undefined;
+  const waitingId = flow.kind === 'waiting' ? flow.requestId : undefined;
+  useEffect(() => {
+    if (waitingUntil === undefined) return;
+    const t = setTimeout(() => {
+      setFlow((f) => (f.kind === 'waiting' && f.requestId === waitingId ? { kind: 'list' } : f));
+      setNotice('No answer in time — tap your avatar to ask again.');
+    }, Math.max(0, waitingUntil - Date.now()) + 500);
+    return () => clearTimeout(t);
+  }, [waitingUntil, waitingId]);
+
+  useEffect(() => {
+    lostLongRef.current = lostLong;
+  }, [lostLong]);
 
   // Keep the screen awake while /play is open (ux-ui.md; browser support varies).
   useEffect(() => {
@@ -213,12 +279,15 @@ export function PlayApp() {
 
   function claim(p: { id: string; name: string; color: string; photoUrl: string | null }) {
     pendingWho.current = { name: p.name, color: p.color, photoUrl: p.photoUrl };
+    claimTapped.current = true;
     emit(IDENTITY_EVENTS.claimPlayer, { playerId: p.id });
   }
   function reconnect() {
     setFlow({ kind: 'list' });
     setView(null);
     setIdentity(null);
+    identityRef.current = null;
+    claimTapped.current = false;
     setGeneration((g) => g + 1);
   }
 
@@ -227,6 +296,13 @@ export function PlayApp() {
   useEffect(() => {
     if (me) meRef.current = { name: me.name, color: me.color, photoUrl: me.photoUrl };
   }, [me]);
+  // "Welcome back, <name>!" for a few seconds once the returning phone's own view (with its name) is here.
+  useEffect(() => {
+    if (!welcome) return;
+    const t = setTimeout(() => setWelcome(false), 4000);
+    return () => clearTimeout(t);
+  }, [welcome]);
+  const welcomeText = welcome && me?.name && !notice ? `Welcome back, ${me.name}!` : null;
 
   let body;
   if (!connected && identity === null) {
@@ -405,6 +481,7 @@ export function PlayApp() {
       {!connected && identity !== null ? <p className="bb-sr-only" role="status">Reconnecting</p> : null}
       {!connected && identity !== null && flow.kind !== 'removed' && !lostLong ? <div style={reconnectStyle}>Reconnecting…</div> : null}
       {notice ? <div style={toastStyle} role="status">{notice}</div> : null}
+      {welcomeText ? <div style={toastStyle} role="status">{welcomeText}</div> : null}
       {takeoverRequest ? (
         <Dock title="Another phone wants to play as you">
           <p style={sheetText}>If you allow it, this phone stops and your score and spot move to the other phone.</p>
@@ -413,7 +490,7 @@ export function PlayApp() {
             fill="#E8302E"
             ink="#FFFFFF"
             onClick={() => {
-              emit(IDENTITY_EVENTS.approveTakeover, { requestId: takeoverRequest });
+              emit(IDENTITY_EVENTS.approveTakeover, { requestId: takeoverRequest.id });
               setTakeoverRequest(null);
             }}
           />
@@ -422,7 +499,7 @@ export function PlayApp() {
             fill="#EAF0FF"
             shape="b"
             onClick={() => {
-              emit(IDENTITY_EVENTS.rejectTakeover, { requestId: takeoverRequest });
+              emit(IDENTITY_EVENTS.rejectTakeover, { requestId: takeoverRequest.id });
               setTakeoverRequest(null);
             }}
           />

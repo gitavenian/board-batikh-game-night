@@ -21,6 +21,8 @@ export const SERVER_EVENTS = {
   transferRequired: 'transferRequired',
   /** Sent to the currently authorized device: another device asks to take over. */
   takeoverRequest: 'takeoverRequest',
+  /** Sent to the currently authorized device: that request is settled / superseded / gone (close the prompt). */
+  takeoverRequestClosed: 'takeoverRequestClosed',
   /** Laptop only: pending approvals + public night state. */
   hostView: 'hostView',
   /** "I'm not on the list": hidden players matching the typed English name (that device only). */

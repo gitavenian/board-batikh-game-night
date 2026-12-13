@@ -602,7 +602,10 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
     if (this.setup && setupModule?.adaptiveDefaults) {
       for (const [k, v] of Object.entries(setupModule.adaptiveDefaults(participants))) if (!(this.setup.touched ?? []).includes(k) && k in setupModule.settingsSpec) this.setup.settings = { ...this.setup.settings, [k]: v };
     }
-    if (this.setup?.game === 'wavelength') this.setup.teams = reconcileTeams(this.setup.teams, status.present, cryptoRng);
+    // Teams follow tonight's ACTIVE members, not who is connected this second (SYS-02, 2026-12-13): a
+    // phone that drops out briefly (screen lock, tab reopened, Wi-Fi blip) keeps its team when it comes
+    // back; only players who left / were removed drop out. Start reconciles with the actual players again.
+    if (this.setup?.game === 'wavelength') this.setup.teams = reconcileTeams(this.setup.teams, members, cryptoRng);
     const teamIssue = this.setup?.game === 'wavelength' ? teamsIssue(this.setup.teams, status.present) : null;
     const setup = this.setup
       ? {

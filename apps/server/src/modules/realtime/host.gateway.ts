@@ -291,8 +291,17 @@ export class HostGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
         return;
       }
       const request = this.approvals.get(cmd.requestId);
+      if (request?.status === 'pending' && (request.action === 'takeover' || request.action === 'returnTransfer') && !(await this.play.isDeviceConnected(request.deviceTokenHash))) {
+        // the asking phone is offline: approving now could not move anything (it asks again when it is back)
+        this.play.dropRequesterGone(request);
+        await this.broadcastHostView();
+        return this.reject(socket, 'approvePlayer', 'notAllowed', 'requesterGone');
+      }
       const proof = request ? this.approvals.approve(cmd.requestId) : null; // single use; concurrent approvals → only one succeeds
-      if (!request || !proof) return this.reject(socket, 'approvePlayer', 'notAllowed', 'unknownOrUsed');
+      if (!request || !proof) {
+        await this.broadcastHostView(); // idempotent: an already-handled request simply disappears from the list
+        return this.reject(socket, 'approvePlayer', 'notAllowed', 'unknownOrUsed');
+      }
       await this.play.completeHostApproval(request, proof);
       await this.broadcastHostView();
     } catch (error) {
@@ -309,7 +318,10 @@ export class HostGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
       return;
     }
     const request = this.approvals.get(cmd.requestId);
-    if (!request || !this.approvals.reject(cmd.requestId)) return this.reject(socket, 'rejectPlayer', 'notAllowed');
+    if (!request || !this.approvals.reject(cmd.requestId)) {
+      await this.broadcastHostView(); // idempotent: already decided / expired / superseded → the list just refreshes
+      return this.reject(socket, 'rejectPlayer', 'notAllowed');
+    }
     this.play.notifyRejected(request);
     await this.broadcastHostView();
   }

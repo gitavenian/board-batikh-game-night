@@ -40,14 +40,39 @@ export class ApprovalService implements HostAuthorizer {
 
   /** Creates (or returns the existing pending) request for this exact device + action + player + night. */
   createRequest(input: Omit<PendingRequest, 'id' | 'createdAt' | 'expiresAt' | 'status'>): PendingRequest {
+    return this.open(input).request;
+  }
+
+  /**
+   * One actionable request per player (SYS-03, 2026-12-13): the same device asking again gets its
+   * existing pending request back (no duplicate). A newer request for the same player — from this
+   * device with another action, or from a different device — SUPERSEDES the older pending ones (they
+   * are removed and returned so the caller can tell those devices). The host therefore lists one entry
+   * per player, and approving it can never also approve an older competing device.
+   */
+  open(input: Omit<PendingRequest, 'id' | 'createdAt' | 'expiresAt' | 'status'>): { request: PendingRequest; superseded: PendingRequest[] } {
     this.prune();
     for (const r of this.requests.values()) {
-      if (r.status === 'pending' && r.action === input.action && r.nightId === input.nightId && r.playerId === input.playerId && r.deviceTokenHash === input.deviceTokenHash) return { ...r };
+      if (r.status === 'pending' && r.action === input.action && r.nightId === input.nightId && r.playerId === input.playerId && r.deviceTokenHash === input.deviceTokenHash) return { request: { ...r }, superseded: [] };
     }
+    const superseded = this.removeWhere((r) => r.nightId === input.nightId && r.playerId === input.playerId);
     const t = this.now();
     const request: PendingRequest = { ...input, id: randomBytes(16).toString('base64url'), createdAt: t, expiresAt: t + this.ttlMs, status: 'pending' };
     this.requests.set(request.id, request);
-    return { ...request };
+    return { request: { ...request }, superseded };
+  }
+
+  /** Removes PENDING requests matching `match` (obsolete ones); returns copies of what was removed. */
+  removeWhere(match: (r: PendingRequest) => boolean): PendingRequest[] {
+    this.prune();
+    const removed: PendingRequest[] = [];
+    for (const [id, r] of this.requests) {
+      if (r.status === 'pending' && match(r)) {
+        this.requests.delete(id);
+        removed.push({ ...r });
+      }
+    }
+    return removed;
   }
 
   get(requestId: string): PendingRequest | null {
@@ -79,7 +104,9 @@ export class ApprovalService implements HostAuthorizer {
     return { proof };
   }
 
+  /** Rejects a pending request once (a repeat, or a request already decided / expired / gone, returns false). */
   reject(requestId: string): boolean {
+    this.prune();
     const r = this.requests.get(requestId);
     if (!r || r.status !== 'pending') return false;
     r.status = 'rejected';
