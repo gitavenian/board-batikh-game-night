@@ -37,7 +37,7 @@ interface Common {
   psychic: string | null;
   holder: string | null;
   players: string[];
-  settings: { target: number; bonus: boolean; showExample: boolean; options: number };
+  settings: { target: number; bonus: boolean; showExample: boolean; options: number; finalHold?: number };
   spectrum: WaveSpectrum | null;
   needle: number | null;
   target: number | null;

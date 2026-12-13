@@ -36,7 +36,7 @@ function TimerPill({ timer, receivedAt }: { timer: TimerView; receivedAt: number
 export function WavelengthProjector({ view, players, engine, timer, receivedAt, stickerUrl }: { view: WaveProjectorView; players: PublicPlayer[]; engine: Engine; timer: TimerView; receivedAt: number; stickerUrl: string | null }) {
   const map = byId(players);
   // WL-RESULT-01: the last scored turn stays on screen (completed board + points) before the winner celebration
-  const finalHold = useFinalHold(!!engine.finished && !engine.finished.cancelled && view.stage === 'result', `t${view.turn}`);
+  const finalHold = useFinalHold(!!engine.finished && !engine.finished.cancelled && view.stage === 'result', `t${view.turn}`, (view.settings.finalHold ?? 6) * 1000);
   if (engine.finished && !finalHold) {
     return (
       <div className={s.root}>
@@ -341,6 +341,7 @@ export function WavelengthSetupProjector({ setup, players }: { setup: HerdSetupV
     ['Write your own', sec(st.writeSeconds), ['writeSeconds']],
     ['Mirror-round clue', sec(st.mirrorClueSeconds), ['mirrorClueSeconds']],
     ['Spectrum options', String(st.options), ['options']],
+    ['Final board', `${st.finalHold ?? 6}s`, ['finalHold']],
     ['Left / right bonus', st.bonus ? 'On' : 'Off', ['bonus']],
     ['Show example', st.showExample ? 'On' : 'Off', ['showExample']],
   ];

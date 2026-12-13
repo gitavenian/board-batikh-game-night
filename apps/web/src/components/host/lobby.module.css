@@ -279,6 +279,53 @@
   bottom: 36px; /* one-line name: 112 px bar at 932–1044; a 2-line name (≈150 px) still clears the panel (ends 896) */
   z-index: 6;
 }
+/* D4: in-game / setup pill beside the laptop ⚙️ (right 24 px, 52 px wide) — outside every game composition */
+.approvalPill {
+  position: absolute;
+  right: 92px;
+  bottom: 28px;
+  z-index: 6;
+  max-width: 560px;
+  height: 46px;
+  box-sizing: border-box;
+  padding: 0 8px 0 6px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 3px solid var(--bb-outline);
+  border-radius: 999px;
+  background: #fff4d6;
+  color: var(--bb-outline);
+  font: inherit;
+  font-size: 20px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 4px 0 var(--bb-outline);
+}
+.approvalPillText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.approvalPillAction {
+  flex: none;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #38d17a;
+  border: 2px solid var(--bb-outline);
+  font-size: 17px;
+}
+.approvalPillMore {
+  flex: none;
+  min-width: 30px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--bb-red);
+  color: #ffffff;
+  font-size: 16px;
+  text-align: center;
+}
 .approvalBar {
   min-height: 112px;
   transform: rotate(-0.4deg);

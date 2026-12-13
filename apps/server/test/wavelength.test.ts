@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildViews, createLiveGame, dispatch, restoreAfterCrash, seededRng, type Actor, type EngineCommand, type LiveGame } from '../src/modules/engine';
-import { randomTarget, reconcileTeams, targetSide, teamsIssue, wavelengthGame, zonePoints, type WaveState } from '../src/modules/games/wavelength/wavelength';
+import { randomTarget, reconcileTeams, targetSide, teamsIssue, wavelengthGame, zonePoints, type WaveState, WAVELENGTH_SETTINGS } from '../src/modules/games/wavelength/wavelength';
 import { EMPTY_RESTRICTIONS, type ContentSnapshot, type SnapshotCard } from '../src/modules/selection/types';
 
 /** Wavelength (decisions.md §10 + owner 2026-12-13). SYNTHETIC cards only. */
@@ -286,6 +286,16 @@ describe('Wavelength in the shared engine', () => {
     for (const p of P) expect(h.g(l, p).stage).toBe('result');
     // no further playable round: Next after the finish is refused
     expect(h.res(l, pl(l.state.psychic!), { type: 'next' }).ok).toBe(false);
+    // owner D7 2026-12-14: the final-board hold is a setting (default 6 s), carried to the projector and the phones
+    expect(pv.settings.finalHold).toBe(6);
+    for (const p of P) expect(h.g(l, p).settings.finalHold).toBe(6);
+  });
+
+  it('D7: the final-board hold follows the setup setting (0–20 s)', () => {
+    expect(WAVELENGTH_SETTINGS.finalHold).toMatchObject({ kind: 'int', default: 6, min: 0, max: 20 });
+    const h = mk({ settings: { finalHold: 12 } });
+    expect(h.proj(h.live).settings.finalHold).toBe(12);
+    expect(h.g(h.live, P[0]!).settings.finalHold).toBe(12);
   });
 
   it('both teams at/over the target with EQUAL totals → mirror round; clues + needles private per team; closest wins', () => {

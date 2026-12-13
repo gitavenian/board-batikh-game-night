@@ -2,6 +2,7 @@
 
 import type { GameKey } from '@board-batikh/shared';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { confirmDiscardCard, setUnsavedCard } from './unsaved';
 import { api } from '@/lib/admin-api';
 import type { PackRow } from './PacksPage';
 import { errText, Field, Marked, Switch, useToast } from './ui';
@@ -157,7 +158,7 @@ export function CardsView({ pack, onBack }: { pack: PackRow; onBack: () => void 
     <>
       <header className={s.head}>
         <div>
-          <button type="button" className={`${s.btnGhost} ${s.btnSmall}`} style={{ paddingLeft: 0 }} onClick={onBack}>
+          <button type="button" className={`${s.btnGhost} ${s.btnSmall}`} style={{ paddingLeft: 0 }} onClick={() => confirmDiscardCard() && onBack()}>
             ← All packs
           </button>
           <h1 className={s.title}>{pack.name}</h1>
@@ -169,7 +170,7 @@ export function CardsView({ pack, onBack }: { pack: PackRow; onBack: () => void 
         <div className={s.actions}>
           <input className={s.search} type="search" placeholder="Search cards" aria-label="Search cards" value={q} onChange={(e) => setQ(e.target.value)} />
           {types.map((t, i) => (
-            <button key={t} type="button" className={i === 0 ? s.btnNavy : s.btn} onClick={() => setEditing({ new: t })}>
+            <button key={t} type="button" className={i === 0 ? s.btnNavy : s.btn} onClick={() => confirmDiscardCard() && setEditing({ new: t })}>
               + {TYPES[`${pack.game}:${t}`]!.label}
             </button>
           ))}
@@ -221,7 +222,7 @@ export function CardsView({ pack, onBack }: { pack: PackRow; onBack: () => void 
                 </tr>
               ) : (
                 list.rows.map((row) => (
-                  <tr key={row.id} data-card-row={row.id} aria-selected={selectedId === row.id} className={`${row.enabled ? '' : s.rowOff} ${selectedId === row.id ? s.rowSel : ''}`} onClick={() => setEditing(row)} style={{ cursor: 'pointer' }}>
+                  <tr key={row.id} data-card-row={row.id} aria-selected={selectedId === row.id} className={`${row.enabled ? '' : s.rowOff} ${selectedId === row.id ? s.rowSel : ''}`} onClick={() => selectedId !== row.id && confirmDiscardCard() && setEditing(row)} style={{ cursor: 'pointer' }}>
                     <td className={`${s.mono} ${s.colFit}`}>{row.cardId}</td>
                     <td>
                       <CardMini row={row} />
@@ -263,7 +264,7 @@ export function CardsView({ pack, onBack }: { pack: PackRow; onBack: () => void 
               packs={packs.filter((p) => p.kind === 'cards' && p.language === pack.language)}
               card={'id' in editing ? editing : null}
               newType={'new' in editing ? editing.new : null}
-              onCancel={() => setEditing(null)}
+              onCancel={() => confirmDiscardCard() && setEditing(null)}
               onSaved={(row, msgs) => {
                 toast(msgs.length ? msgs.join(' ') : 'Card saved', msgs.length > 0);
                 setEditing(row);
@@ -348,6 +349,18 @@ function CardEditor({ pack, packs, card, newType, onCancel, onSaved, onDeleted }
   const [refs, setRefs] = useState<{ deletable: boolean; refs: Record<string, number> } | null>(null);
   const [focusedField, setFocusedField] = useState<'text' | 'leftEnd' | 'rightEnd'>(spec.templated[0] ?? 'text');
   const inputs = useRef<Record<string, HTMLTextAreaElement | HTMLInputElement | null>>({});
+  // D6: unsaved = anything differs from what the editor opened with (a new card's server-suggested ID doesn't count)
+  const snapshot = JSON.stringify({ cardId: card ? cardId : '', packId, v, quips, tone, fill, enabled, ar });
+  const [opened] = useState(snapshot);
+  const dirty = snapshot !== opened;
+  useEffect(() => {
+    setUnsavedCard(dirty);
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+  useEffect(() => () => setUnsavedCard(false), []);
 
   useEffect(() => {
     if (!card && newType) api.get<{ cardId: string | null }>(`/admin/content/cards/next-id?game=${pack.game}&pack=${pack.id}&type=${newType}`).then((r) => r.cardId && setCardId(r.cardId)).catch(() => undefined);

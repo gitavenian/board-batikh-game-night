@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdminError, api } from '@/lib/admin-api';
 import type { Overview } from './AdminApp';
 import { Avatar, Counts, Drawer, Dialog, errText, Field, ResetPreview, ResetResult, SafeOperation, Switch, useToast } from './ui';
+import { RESET_LABEL, type ResetKind } from './reset-kinds';
 import s from './admin.module.css';
 
 export interface PlayerRow {
@@ -192,7 +193,7 @@ function PlayerDrawerBody({ open, player, live, nightOpen, onClose, onSaved }: D
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [del, setDel] = useState(false);
-  const [reset, setReset] = useState<'seen' | 'asked' | null>(null);
+  const [reset, setReset] = useState<ResetKind | null>(null);
   const [adminOffWarn, setAdminOffWarn] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -351,11 +352,24 @@ function PlayerDrawerBody({ open, player, live, nightOpen, onClose, onSaved }: D
                 Reset
               </button>
             </div>
-            {current.isAdmin || counts.seenQuiplash || counts.seenWavelength ? (
-              <p className={s.hint} style={{ marginTop: 10 }}>
-                Owner-only test-night Seen (kept, not reset here): Quiplash prompts · <span data-testid="count-seen-quiplash">{counts.seenQuiplash ?? 0}</span> · Wavelength warm-ups · <span data-testid="count-seen-wavelength">{counts.seenWavelength ?? 0}</span>
-              </p>
-            ) : null}
+            {/* owner D5 2026-12-14: each game's Seen can be reset on its own (the admin player's stays protected) */}
+            <div className={s.row} style={{ justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
+              <span>
+                Quiplash prompts seen · <span data-testid="count-seen-quiplash">{counts.seenQuiplash ?? 0}</span>
+              </span>
+              <button type="button" className={`${s.btn} ${s.btnSmall}`} disabled={current.isAdmin || nightOpen || !counts.seenQuiplash} title={current.isAdmin ? "The admin player's Seen is protected" : nightOpen ? 'A night is open' : undefined} onClick={() => setReset('seen-quiplash')}>
+                Reset
+              </button>
+            </div>
+            <div className={s.row} style={{ justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
+              <span>
+                Wavelength warm-ups seen · <span data-testid="count-seen-wavelength">{counts.seenWavelength ?? 0}</span>
+              </span>
+              <button type="button" className={`${s.btn} ${s.btnSmall}`} disabled={current.isAdmin || nightOpen || !counts.seenWavelength} title={current.isAdmin ? "The admin player's Seen is protected" : nightOpen ? 'A night is open' : undefined} onClick={() => setReset('seen-wavelength')}>
+                Reset
+              </button>
+            </div>
+            {current.isAdmin ? <p className={s.hint} style={{ marginTop: 10 }}>The admin player&apos;s Seen is protected — it is never reset.</p> : null}
           </div>
         ) : null}
         {error ? (
@@ -393,10 +407,10 @@ function PlayerDrawerBody({ open, player, live, nightOpen, onClose, onSaved }: D
           />
           <SafeOperation
             open={reset !== null}
-            title={reset === 'seen' ? `Reset ${current.names.en}'s Sounds Fishy Seen?` : `Reset Enough About You "asked about ${pron}"?`}
+            title={reset === 'asked' ? `Reset Enough About You "asked about ${pron}"?` : reset ? `Reset ${current.names.en}'s ${RESET_LABEL[reset]}?` : ''}
             purpose={`reset-${reset ?? 'x'}`}
             loadPreview={() => api.get(`/admin/history/player/${current.id}/${reset}/preview`)}
-            renderPreview={(p: { remove: number }) => <ResetPreview remove={p.remove} what={reset === 'seen' ? 'Sounds Fishy Seen' : 'Enough About You Asked'} />}
+            renderPreview={(p: { remove: number }) => <ResetPreview remove={p.remove} what={reset ? RESET_LABEL[reset] : ''} />}
             canApply={(p: { remove: number }) => p.remove > 0}
             actionLabel="Reset"
             apply={(p, ctx) => api.post(`/admin/history/player/${current.id}/${reset}/reset`, { fingerprint: p.fingerprint, backupId: ctx.backupId, confirmDatabase: ctx.confirmDatabase })}

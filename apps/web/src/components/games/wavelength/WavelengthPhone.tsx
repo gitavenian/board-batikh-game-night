@@ -97,7 +97,7 @@ export function WavelengthPhone({ view, receivedAt, emit }: { view: GameScreenVi
   // WL-RESULT-01: the last scored turn stays on the phone (like the projector) before YOUR TEAM WON / GAME OVER
   const fin = view.game?.engine?.finished ?? null;
   const gv = view.game?.game as WavePlayerView | undefined;
-  const finalHold = useFinalHold(!!fin && !fin.cancelled && gv?.stage === 'result', `t${gv?.turn ?? 0}`);
+  const finalHold = useFinalHold(!!fin && !fin.cancelled && gv?.stage === 'result', `t${gv?.turn ?? 0}`, (gv?.settings.finalHold ?? 6) * 1000);
   useEffect(() => {
     if (!spinAnim) return;
     const t = setTimeout(() => setSpinAnim(false), 2000); // the 2 s spin animation, then the target
@@ -597,6 +597,7 @@ export function WavelengthSetupPhone({ setup, isOwner, ownerName, canStartNow, p
         <p className={s.label}>Rules</p>
         {stepper('target', 'Target score', 1, 5, 20)}
         {stepper('options', 'Spectrum options', 1, 2, 6)}
+        {stepper('finalHold', 'Final board (seconds)', 1, 0, 20)}
         <TimerSetting label="Psychic thinking" value={st.thinkSeconds} min={15} max={180} step={15} fallback={60} latest={() => current('thinkSeconds')} onSet={(v) => set('thinkSeconds', v)} theme={theme} />
         <TimerSetting label="Dial" value={st.dialSeconds} min={20} max={240} step={10} fallback={90} latest={() => current('dialSeconds')} onSet={(v) => set('dialSeconds', v)} theme={theme} />
         <TimerSetting label="Warm-up" value={st.warmupSeconds} min={5} max={60} step={5} fallback={15} latest={() => current('warmupSeconds')} onSet={(v) => set('warmupSeconds', v)} theme={theme} />

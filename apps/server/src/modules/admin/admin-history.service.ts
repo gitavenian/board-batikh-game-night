@@ -11,6 +11,12 @@ import { SeenAdminService } from '../selection/seen-admin.service';
 import { AdminBackupService } from './admin-backup.service';
 import { AdminRefusal, fingerprintOf, seenCountsByGame } from './admin-common';
 
+/** Per-player history reset kinds (owner D5 2026-12-14): each game's Seen separately, and EAY Asked. */
+export type ResetKind = 'seen' | 'seen-quiplash' | 'seen-wavelength' | 'asked';
+export const RESET_KINDS: readonly ResetKind[] = ['seen', 'seen-quiplash', 'seen-wavelength', 'asked'];
+const SEEN_KIND_GAME: Record<Exclude<ResetKind, 'asked'>, 'fishy' | 'quiplash' | 'wavelength'> = { seen: 'fishy', 'seen-quiplash': 'quiplash', 'seen-wavelength': 'wavelength' };
+const SEEN_KIND_LABEL: Record<Exclude<ResetKind, 'asked'>, string> = { seen: 'Sounds Fishy Seen', 'seen-quiplash': 'Quiplash Seen', 'seen-wavelength': 'Wavelength Seen' };
+
 /**
  * /admin Seen & asked (decisions.md §3/§9 + 2026-12-08 safeguards; owner 2026-12-09):
  *  - per-player reset of Sounds Fishy Seen or EAY Asked — never the designated admin player's Seen;
@@ -68,32 +74,34 @@ export class AdminHistoryService {
    * Seen only — what the dialog and the counters name; the owner-only Quiplash / Wavelength Seen is never
    * touched here — and "asked" = every Enough About You Asked record about the player.
    */
-  private async resetFilter(playerId: Types.ObjectId, kind: 'seen' | 'asked'): Promise<Record<string, unknown>> {
+  private async resetFilter(playerId: Types.ObjectId, kind: ResetKind): Promise<Record<string, unknown>> {
     if (kind === 'asked') return { subject: playerId };
-    const fishy = await this.cards.distinct('_id', { game: 'fishy', cardType: 'question' });
-    return { player: playerId, card: { $in: fishy } };
+    // owner D5 2026-12-14: one game's Seen at a time (Sounds Fishy · Quiplash · Wavelength)
+    const game = SEEN_KIND_GAME[kind];
+    const cards = await this.cards.distinct('_id', { game });
+    return { player: playerId, card: { $in: cards } };
   }
 
-  async playerResetPreview(playerId: string, kind: 'seen' | 'asked') {
+  async playerResetPreview(playerId: string, kind: ResetKind) {
     const p = await this.players.findById(playerId, { names: 1, isAdmin: 1 }).lean<PlayerDoc>();
     if (!p) throw new NotFoundException('Player not found');
     const blockers: { code: string; message: string }[] = [];
     if (await this.openNight()) blockers.push({ code: 'unfinishedNight', message: 'A night is open — end it before resetting history.' });
-    if (kind === 'seen' && p.isAdmin) blockers.push({ code: 'protectedSeen', message: "The admin player's Sounds Fishy Seen history is protected and is never reset." });
+    if (kind !== 'asked' && p.isAdmin) blockers.push({ code: 'protectedSeen', message: `The admin player's ${SEEN_KIND_LABEL[kind]} history is protected and is never reset.` });
     const filter = await this.resetFilter(new Types.ObjectId(playerId), kind);
-    const ids = (await (kind === 'seen' ? this.seen.find(filter, { _id: 1 }) : this.asked.find(filter, { _id: 1 })).sort({ _id: 1 }).lean()).map((r) => String((r as { _id: unknown })._id));
+    const ids = (await (kind === 'asked' ? this.asked.find(filter, { _id: 1 }) : this.seen.find(filter, { _id: 1 })).sort({ _id: 1 }).lean()).map((r) => String((r as { _id: unknown })._id));
     return { player: { id: playerId, name: p.names.en }, kind, ok: blockers.length === 0, blockers, remove: ids.length, database: this.backups.database, fingerprint: fingerprintOf([playerId, kind, ids]) };
   }
 
-  async playerReset(playerId: string, kind: 'seen' | 'asked', opts: { fingerprint: string; backupId?: string; confirmDatabase: string }) {
+  async playerReset(playerId: string, kind: ResetKind, opts: { fingerprint: string; backupId?: string; confirmDatabase: string }) {
     const preview = await this.playerResetPreview(playerId, kind);
     if (!preview.ok) throw new AdminRefusal(preview.blockers[0]!.code, preview.blockers[0]!.message);
     if (opts.confirmDatabase !== this.backups.database) throw new AdminRefusal('wrongDatabase', 'The confirmation does not name the connected database');
     if (opts.fingerprint !== preview.fingerprint) throw new AdminRefusal('stalePreview', 'The history changed since the preview — check again');
-    await this.backups.requireCurrent(opts.backupId, [kind === 'seen' ? 'seens' : 'askeds', 'players']);
+    await this.backups.requireCurrent(opts.backupId, [kind === 'asked' ? 'askeds' : 'seens', 'players']);
     const filter = await this.resetFilter(new Types.ObjectId(playerId), kind);
-    const r = kind === 'seen' ? await this.seen.deleteMany(filter) : await this.asked.deleteMany(filter);
-    const left = kind === 'seen' ? await this.seen.countDocuments(filter) : await this.asked.countDocuments(filter);
+    const r = kind === 'asked' ? await this.asked.deleteMany(filter) : await this.seen.deleteMany(filter);
+    const left = kind === 'asked' ? await this.asked.countDocuments(filter) : await this.seen.countDocuments(filter);
     if (left) throw new AdminRefusal('verifyFailed', 'Reset could not be verified — restore from the backup', 500);
     // `remaining` = the verified count after the reset (always 0 here) — the page re-reads its counters from the server
     return { removed: r.deletedCount, remaining: left };

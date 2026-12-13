@@ -336,11 +336,12 @@ export function PlayApp() {
           <path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0" />
           <circle cx="12" cy="19.5" r="1.2" fill="#FFFFFF" />
         </svg>
-        <h1>Connection lost</h1>
-        <p>
-          Look at the big screen and scan the <span className={gameStyles.gold}>new code</span> with your camera, then tap your avatar.
-        </p>
-        <small>Your spot in the game is saved. This page keeps trying by itself.</small>
+        {/* owner D3 2026-12-14: one clear line; the socket keeps retrying by itself (no button needed) */}
+        <h1>Connection lost. Trying to reconnect…</h1>
+        <p>Your spot in the game is saved — this page reconnects by itself.</p>
+        <small>
+          If the big screen shows a <span className={gameStyles.gold}>new code</span>, scan it with your camera and tap your avatar.
+        </small>
       </div>
     );
   } else if (flow.kind === 'removed') {

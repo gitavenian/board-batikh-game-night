@@ -9,6 +9,7 @@ import { HistoryPage } from './HistoryPage';
 import { ImportPage } from './ImportPage';
 import { NightsPage } from './NightsPage';
 import { PacksPage } from './PacksPage';
+import { confirmDiscardCard } from './unsaved';
 import { PlayersPage } from './PlayersPage';
 import { errText, Icons, ToastHost } from './ui';
 import s from './admin.module.css';
@@ -75,6 +76,7 @@ export function AdminApp() {
   }, [auth, refreshOverview]);
 
   const go = (key: PageKey) => {
+    if (key !== page && !confirmDiscardCard()) return;
     window.history.replaceState(null, '', `#${key}`);
     setPage(key);
   };

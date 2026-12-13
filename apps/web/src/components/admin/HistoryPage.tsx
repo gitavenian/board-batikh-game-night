@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/admin-api';
 import type { Overview } from './AdminApp';
 import { Avatar, Counts, errText, ResetPreview, ResetResult, SafeOperation } from './ui';
+import { RESET_LABEL, type ResetKind } from './reset-kinds';
 import s from './admin.module.css';
 
 interface HistoryOverview {
@@ -13,7 +14,7 @@ interface HistoryOverview {
   protectedProblem: string | null;
   players: { id: string; name: string; color: string; photoUrl: string | null; isAdmin: boolean; active: boolean; seen: number; seenQuiplash?: number; seenWavelength?: number; asked: number }[];
 }
-type Op = { kind: 'player'; id: string; name: string; what: 'seen' | 'asked' } | { kind: 'others' } | { kind: 'markKnown' } | { kind: 'full' } | null;
+type Op = { kind: 'player'; id: string; name: string; what: ResetKind } | { kind: 'others' } | { kind: 'markKnown' } | { kind: 'full' } | null;
 
 /**
  * History categories (owner 2026-12-09). The two future owner-only Test-night Seen protections are
@@ -123,8 +124,23 @@ export function HistoryPage({ overview }: { overview: Overview | null }) {
                 </td>
                 <td style={{ whiteSpace: 'nowrap' }}>
                   <button type="button" className={`${s.btn} ${s.btnSmall}`} disabled={!!blocked || p.isAdmin || !p.seen} title={p.isAdmin ? "The admin player's Seen is protected" : undefined} onClick={() => setOp({ kind: 'player', id: p.id, name: p.name, what: 'seen' })}>
-                    Reset seen
+                    Reset Fishy seen
                   </button>{' '}
+                  {/* owner D5 2026-12-14: each game's Seen separately; shown only when this player has some (the admin's stays protected) */}
+                  {!p.isAdmin && p.seenQuiplash ? (
+                    <>
+                      <button type="button" className={`${s.btn} ${s.btnSmall}`} disabled={!!blocked} onClick={() => setOp({ kind: 'player', id: p.id, name: p.name, what: 'seen-quiplash' })}>
+                        Reset Quiplash seen
+                      </button>{' '}
+                    </>
+                  ) : null}
+                  {!p.isAdmin && p.seenWavelength ? (
+                    <>
+                      <button type="button" className={`${s.btn} ${s.btnSmall}`} disabled={!!blocked} onClick={() => setOp({ kind: 'player', id: p.id, name: p.name, what: 'seen-wavelength' })}>
+                        Reset Wavelength seen
+                      </button>{' '}
+                    </>
+                  ) : null}
                   <button type="button" className={`${s.btn} ${s.btnSmall}`} disabled={!!blocked || !p.asked} onClick={() => setOp({ kind: 'player', id: p.id, name: p.name, what: 'asked' })}>
                     Reset asked
                   </button>
@@ -180,10 +196,10 @@ export function HistoryPage({ overview }: { overview: Overview | null }) {
 
       <SafeOperation
         open={op?.kind === 'player'}
-        title={op?.kind === 'player' ? `Reset ${op.name}'s ${op.what === 'seen' ? 'Sounds Fishy Seen' : 'Enough About You Asked'}?` : ''}
+        title={op?.kind === 'player' ? `Reset ${op.name}'s ${RESET_LABEL[op.what]}?` : ''}
         purpose="reset-player-history"
         loadPreview={() => (op?.kind === 'player' ? api.get(`/admin/history/player/${op.id}/${op.what}/preview`) : Promise.reject(new Error('no op')))}
-        renderPreview={(p: { remove: number; kind: 'seen' | 'asked' }) => <ResetPreview remove={p.remove} what={p.kind === 'seen' ? 'Sounds Fishy Seen' : 'Enough About You Asked'} />}
+        renderPreview={(p: { remove: number; kind: ResetKind }) => <ResetPreview remove={p.remove} what={RESET_LABEL[p.kind]} />}
         canApply={(p: { remove: number }) => p.remove > 0}
         actionLabel="Reset"
         apply={(p, ctx) => (op?.kind === 'player' ? api.post(`/admin/history/player/${op.id}/${op.what}/reset`, { fingerprint: p.fingerprint, backupId: ctx.backupId, confirmDatabase: ctx.confirmDatabase }) : Promise.reject(new Error('no op')))}

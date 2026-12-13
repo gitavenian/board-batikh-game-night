@@ -137,6 +137,8 @@ export interface WaveState {
   optionCount: number;
   bonus: boolean;
   showExample: boolean;
+  /** owner D7 2026-12-14: seconds the final scored board stays up before the winner (presentation only) */
+  finalHold?: number;
   thinkTimer: number | 'noLimit';
   dialTimer: number | 'noLimit';
   writeTimer: number | 'noLimit';
@@ -156,6 +158,8 @@ export const WAVELENGTH_SETTINGS = {
   bonus: { kind: 'bool', default: true },
   options: { kind: 'int', default: 4, min: 2, max: 6 },
   showExample: { kind: 'bool', default: true },
+  // owner D7 2026-12-14: final scored board hold before the winner screen (WL-RESULT-01), 6 s default
+  finalHold: { kind: 'int', default: 6, min: 0, max: 20 },
 } as const;
 
 /** Approved mockup geometry: each of the five bands is 5.2 % of the spectrum (wave.py `Z = 5.2`). */
@@ -449,6 +453,7 @@ export const wavelengthGame: GameModule<WaveState> = {
       optionCount: Number(ctx.settings.options ?? 4),
       bonus: ctx.settings.bonus !== false,
       showExample: ctx.settings.showExample !== false,
+      finalHold: Number(ctx.settings.finalHold ?? 6),
       thinkTimer: secondsToTimer(ctx.settings.thinkSeconds ?? 60),
       dialTimer: secondsToTimer(ctx.settings.dialSeconds ?? 90),
       writeTimer: secondsToTimer(ctx.settings.writeSeconds ?? 60),
@@ -779,7 +784,7 @@ export const wavelengthGame: GameModule<WaveState> = {
       nextPsychic: null,
       holder: s.holder,
       players: s.players,
-      settings: { target: s.target10, bonus: s.bonus, showExample: s.showExample, options: s.optionCount },
+      settings: { target: s.target10, bonus: s.bonus, showExample: s.showExample, options: s.optionCount, finalHold: s.finalHold ?? 6 },
       spectrum: showSpectrum ? { left: s.spectrum!.left, right: s.spectrum!.right, dir: s.spectrum!.dir } : null,
       // the live needle is public in a normal turn (it moves on the projector while the team argues)
       needle: ['dial', 'leftright', 'awaitReveal', 'result'].includes(s.stage) ? s.needle : null,
@@ -842,7 +847,7 @@ export const wavelengthGame: GameModule<WaveState> = {
       holder: s.holder,
       isHolder: s.holder === me,
       players: s.players,
-      settings: { target: s.target10, bonus: s.bonus, showExample: s.showExample, options: s.optionCount },
+      settings: { target: s.target10, bonus: s.bonus, showExample: s.showExample, options: s.optionCount, finalHold: s.finalHold ?? 6 },
       // psychic-only: the spectrum options while choosing
       options:
         isPsychic && s.stage === 'choosing' && deck

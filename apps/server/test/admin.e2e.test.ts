@@ -295,7 +295,17 @@ describe.skipIf(!mongoUp)('/admin API (e2e)', () => {
     expect((await json('GET', '/admin/players')).find((p: { id: string }) => p.id === P.b)).toMatchObject({ seen: 0, seenQuiplash: 1 });
     expect((await json('GET', '/admin/history')).players.find((p: { id: string }) => p.id === P.b)).toMatchObject({ seen: 0, seenQuiplash: 1 });
     expect(await conn.db!.collection('seens').countDocuments({ _id: bQl.insertedId })).toBe(1);
-    await conn.db!.collection('seens').deleteOne({ _id: bQl.insertedId });
+    // owner D5 2026-12-14: each game's Seen resets on its own; the admin player's stays protected in every game
+    expect((await json('GET', `/admin/history/player/${P.admin}/seen-quiplash/preview`)).blockers.map((b: { code: string }) => b.code)).toEqual(['protectedSeen']);
+    expect((await json('GET', `/admin/history/player/${P.admin}/seen-wavelength/preview`)).blockers.map((b: { code: string }) => b.code)).toEqual(['protectedSeen']);
+    const qpv = await json('GET', `/admin/history/player/${P.b}/seen-quiplash/preview`);
+    expect(qpv).toMatchObject({ ok: true, remove: 1, kind: 'seen-quiplash' });
+    expect(await json('POST', `/admin/history/player/${P.b}/seen-quiplash/reset`, { fingerprint: qpv.fingerprint, confirmDatabase: db, backupId: await backup('reset-seen-ql') })).toEqual({ removed: 1, remaining: 0 });
+    expect(await conn.db!.collection('seens').countDocuments({ _id: bQl.insertedId })).toBe(0);
+    expect(await conn.db!.collection('seens').countDocuments({ player: new Types.ObjectId(P.admin), card: ql })).toBe(1);
+    expect((await json('GET', '/admin/players')).find((p: { id: string }) => p.id === P.b)).toMatchObject({ seen: 0, seenQuiplash: 0 });
+    expect((await json('GET', `/admin/history/player/${P.b}/seen-wavelength/preview`)).remove).toBe(0);
+    await json('GET', `/admin/history/player/${P.b}/seen-everything/preview`, undefined, 400);
     // EAY Asked: preview = the records that WILL be removed (never 0 when there are some), result = removed, counters update at once
     const eayPack = (await conn.db!.collection('packs').insertOne({ game: 'eay', kind: 'cards', language: 'en', style: 'General', name: 'Enough About You - English - General', enabled: true })).insertedId;
     for (let i = 1; i <= 2; i++) {

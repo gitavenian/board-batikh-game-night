@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { Avatar } from '@/components/shell/Avatar';
 import { WobblyPanel } from '@/components/shell/Shapes';
 import styles from './lobby.module.css';
@@ -31,6 +32,30 @@ const REJECT = 'M4 4 L98 10 L96 98 L1 90 Z';
  * Lobby "Approve [name]?" bar (ux-ui.md spacing rules: a slim wide bar UNDER the player panel, never
  * over it). One request at a time, oldest first; a "+N" badge on the avatar when more are waiting.
  */
+/**
+ * During a game's setup and while a game runs (owner D4 2026-12-14): approvals stay reachable but never cover
+ * gameplay — a small pill in the bottom-right corner beside the laptop ⚙️ (an area no game layout uses). Clicking
+ * it opens the full bar; it closes again after the decision or on "Hide". The lobby keeps the full bar.
+ */
+export function CompactApprovalBar(props: { pending: PendingApproval[]; busy: string | null; onApprove: (id: string) => void; onReject: (id: string) => void }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const p = props.pending[0];
+  if (!p) return null;
+  const isOpen = open === p.requestId;
+  const more = props.pending.length - 1;
+  return (
+    <>
+      {isOpen ? <ApprovalBar {...props} /> : null}
+      <button type="button" className={`${styles.approvalPill} bb-pop`} aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : p.requestId)}>
+        <Avatar name={p.name} color={p.photoUrl ? p.color : '#D9D9D9'} photoUrl={p.photoUrl} size={34} outline={2} />
+        <span className={styles.approvalPillText}>{isOpen ? 'Hide' : `${p.name} · ${reason(p).toLowerCase()}`}</span>
+        {!isOpen ? <b className={styles.approvalPillAction}>Review</b> : null}
+        {more > 0 ? <span className={styles.approvalPillMore}>+{more}</span> : null}
+      </button>
+    </>
+  );
+}
+
 export function ApprovalBar({ pending, busy, onApprove, onReject }: { pending: PendingApproval[]; busy: string | null; onApprove: (id: string) => void; onReject: (id: string) => void }) {
   const p = pending[0];
   if (!p) return null;

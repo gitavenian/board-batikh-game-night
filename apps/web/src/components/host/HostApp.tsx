@@ -14,7 +14,7 @@ import { EndNightConfirm } from '@/components/ending/EndNightConfirm';
 import { EndNightShow } from '@/components/ending/EndNightShow';
 import type { NightSummary } from '@/components/ending/types';
 import { serverUrl } from '@/lib/server-url';
-import { ApprovalBar, type PendingApproval } from './ApprovalBar';
+import { ApprovalBar, CompactApprovalBar, type PendingApproval } from './ApprovalBar';
 import { CancelTonight } from './CancelTonight';
 import { ConnectionCheck, type ConnectionReport } from './ConnectionCheck';
 import { HostSignIn } from './HostSignIn';
@@ -267,7 +267,7 @@ export function HostApp() {
           {!inGame && !board && waveSetup ? <WavelengthSetupProjector setup={waveSetup} players={projector?.players ?? []} /> : null}
           {/* SYS-02 (2026-12-13): join / take-over requests stay reachable during a game's setup and while a game runs (not only in the lobby) */}
           {(inGame || (!board && (herdSetup || cahSetup || memeSetup || fishySetup || eaySetup || quipSetup || huesSetup || waveSetup))) && !drawer.open ? (
-            <ApprovalBar pending={pending} busy={approving} onApprove={(id) => decide(id, true)} onReject={(id) => decide(id, false)} />
+            <CompactApprovalBar pending={pending} busy={approving} onApprove={(id) => decide(id, true)} onReject={(id) => decide(id, false)} />
           ) : null}
           {inGame || board || herdSetup || cahSetup || memeSetup || fishySetup || eaySetup || quipSetup || huesSetup || waveSetup ? null : lobby.menuOpen ? (
             <>

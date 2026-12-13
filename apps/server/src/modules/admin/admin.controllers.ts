@@ -12,7 +12,7 @@ import { AdminBackupService } from './admin-backup.service';
 import { assertObjectId, parseBody, readRawBody } from './admin-common';
 import { AdminContentService, CardInput, CardPatch, CardQuery, PackInput, PackPatch } from './admin-content.service';
 import { AdminGamesService } from './admin-games.service';
-import { AdminHistoryService } from './admin-history.service';
+import { AdminHistoryService, RESET_KINDS, type ResetKind } from './admin-history.service';
 import { AdminImportService } from './admin-import.service';
 import { AdminPlayersService, PlayerInput, PlayerPatch } from './admin-players.service';
 
@@ -372,7 +372,7 @@ export class AdminHistoryController {
   }
 }
 
-function resetKind(kind: string): 'seen' | 'asked' {
-  if (kind !== 'seen' && kind !== 'asked') throw new BadRequestException('Unknown history kind');
-  return kind;
+function resetKind(kind: string): ResetKind {
+  if (!(RESET_KINDS as readonly string[]).includes(kind)) throw new BadRequestException('Unknown history kind');
+  return kind as ResetKind;
 }
