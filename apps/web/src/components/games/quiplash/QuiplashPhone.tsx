@@ -584,7 +584,7 @@ export function QuiplashSetupPhone({ setup, isOwner, ownerName, canStartNow, pla
         </button>
         <h1 className={s.phoneTitle}>Quiplash</h1>
       </div>
-      {players.length < 4 ? <p className={s.needMorePhone}>Quiplash needs at least 4 players ({players.length} here).</p> : null}
+      {(setup as { tooFew?: boolean }).tooFew ? <p className={s.needMorePhone}>Quiplash needs at least 4 players ({(setup as { participants?: number }).participants ?? players.length} here).</p> : null}
       <p className={s.small}>Everyone answers 2 prompts each round.</p>
       <div className={s.panel}>
         <p className={s.label}>Packs</p>
@@ -631,11 +631,11 @@ export function QuiplashSetupPhone({ setup, isOwner, ownerName, canStartNow, pla
       </div>
       <Dock>
         {canStartNow ? (
-          <button type="button" className={s.btnGhost} disabled={starting} onClick={() => startOnce(LOBBY_EVENTS.startNow)}>
+          <button type="button" className={s.btnGhost} disabled={starting || !!(setup as { tooFew?: boolean }).tooFew} onClick={() => startOnce(LOBBY_EVENTS.startNow)}>
             Start now
           </button>
         ) : null}
-        <button type="button" className={s.btnPrimary} disabled={!chosen.size || starting || players.length < 4} onClick={() => startOnce(LOBBY_EVENTS.start)}>
+        <button type="button" className={s.btnPrimary} disabled={!chosen.size || starting || !!(setup as { tooFew?: boolean }).tooFew} onClick={() => startOnce(LOBBY_EVENTS.start)}>
           Start ▶
         </button>
       </Dock>

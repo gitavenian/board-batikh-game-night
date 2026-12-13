@@ -814,11 +814,11 @@ export function CahSetupPhone({ setup, isOwner, ownerName, canStartNow, players,
       </p>
       <Dock>
         {canStartNow ? (
-          <button type="button" className={s.btn} disabled={starting} onClick={() => startOnce(LOBBY_EVENTS.startNow)}>
+          <button type="button" className={s.btn} disabled={starting || !!(setup as { tooFew?: boolean }).tooFew} onClick={() => startOnce(LOBBY_EVENTS.startNow)}>
             Start now
           </button>
         ) : null}
-        <button type="button" className={s.btnWhite} disabled={!chosen.size || starting} onClick={() => startOnce(LOBBY_EVENTS.start)}>
+        <button type="button" className={s.btnWhite} disabled={!chosen.size || starting || !!(setup as { tooFew?: boolean }).tooFew} onClick={() => startOnce(LOBBY_EVENTS.start)}>
           Start ▶
         </button>
       </Dock>

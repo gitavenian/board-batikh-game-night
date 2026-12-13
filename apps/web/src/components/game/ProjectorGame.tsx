@@ -18,6 +18,8 @@ import { EayProjector } from '@/components/games/eay/EayProjector';
 import type { EayProjectorView } from '@/components/games/eay/types';
 import { QuiplashProjector } from '@/components/games/quiplash/QuiplashProjector';
 import type { QuipProjectorView } from '@/components/games/quiplash/types';
+import { HuesProjector } from '@/components/games/hues/HuesProjector';
+import type { HuesProjectorView } from '@/components/games/hues/types';
 import type { MemeProjectorView } from '@/components/games/meme/types';
 import { TimerChip, useTimerLeft } from './Timer';
 import type { GameScreenView, OverlayPlayer, ProjectorEngine } from './types';
@@ -210,6 +212,8 @@ export function ProjectorGame({ view, receivedAt, joinUrl, onSettings }: { view:
   const fishy = gameKey === 'fishy' && view.game?.game ? (view.game.game as FishyProjectorView) : null;
   const eay = gameKey === 'eay' && view.game?.game ? (view.game.game as EayProjectorView) : null;
   const quip = gameKey === 'quiplash' && view.game?.game ? (view.game.game as QuipProjectorView) : null;
+  // the synthetic shared-controls test game borrows the hues key in test environments: only a real Hues view counts
+  const hues = gameKey === 'hues' && (view.game?.game as { hues?: boolean } | undefined)?.hues ? (view.game!.game as HuesProjectorView) : null;
   const engineInfo = { submitted: view.game?.engine?.submitted ?? [], editing: view.game?.engine?.editing ?? [], finished: view.game?.engine?.finished ?? null };
   const extra = view.game as { stickerUrl?: string | null; introCredit?: string | null } | undefined;
   return (
@@ -226,6 +230,8 @@ export function ProjectorGame({ view, receivedAt, joinUrl, onSettings }: { view:
         <EayProjector view={eay} players={view.players} engine={engineInfo} timer={view.timer} receivedAt={receivedAt} stickerUrl={extra?.stickerUrl ?? null} />
       ) : quip ? (
         <QuiplashProjector view={quip} players={view.players} engine={engineInfo} timer={view.timer} receivedAt={receivedAt} stickerUrl={extra?.stickerUrl ?? null} />
+      ) : hues ? (
+        <HuesProjector view={hues} players={view.players} engine={engineInfo} timer={view.timer} receivedAt={receivedAt} stickerUrl={extra?.stickerUrl ?? null} />
       ) : winner ? (
         <Winner view={view} />
       ) : (

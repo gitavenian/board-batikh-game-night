@@ -802,11 +802,11 @@ export function MemeSetupPhone({ setup, isOwner, ownerName, canStartNow, players
       {!anyCaption ? <p className={s.notice}>Pick at least one caption pack.</p> : null}
       <Dock>
         {canStartNow ? (
-          <button type="button" className={s.btnWhite} disabled={starting} onClick={() => startOnce(LOBBY_EVENTS.startNow)}>
+          <button type="button" className={s.btnWhite} disabled={starting || !!(setup as { tooFew?: boolean }).tooFew} onClick={() => startOnce(LOBBY_EVENTS.startNow)}>
             Start now
           </button>
         ) : null}
-        <button type="button" className={s.btnPink} disabled={!anyCaption || starting} onClick={() => startOnce(LOBBY_EVENTS.start)}>
+        <button type="button" className={s.btnPink} disabled={!anyCaption || starting || !!(setup as { tooFew?: boolean }).tooFew} onClick={() => startOnce(LOBBY_EVENTS.start)}>
           Start ▶
         </button>
       </Dock>

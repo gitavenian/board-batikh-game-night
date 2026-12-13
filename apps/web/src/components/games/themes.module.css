@@ -49,3 +49,11 @@
 .quipPhone [data-part='brand-name'] {
   color: #fff;
 }
+
+.huesPhone {
+  background: #161618;
+  color: #fff;
+}
+.huesPhone [data-part='brand-name'] {
+  color: #fff;
+}

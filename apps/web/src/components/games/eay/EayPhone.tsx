@@ -849,11 +849,11 @@ export function EaySetupPhone({ setup, isOwner, ownerName, canStartNow, players,
       </div>
       <Dock>
         {canStartNow ? (
-          <button type="button" className={s.btnWhite} disabled={starting} onClick={() => startOnce(LOBBY_EVENTS.startNow)}>
+          <button type="button" className={s.btnWhite} disabled={starting || !!(setup as { tooFew?: boolean }).tooFew} onClick={() => startOnce(LOBBY_EVENTS.startNow)}>
             Start now
           </button>
         ) : null}
-        <button type="button" className={s.btnPrimary} disabled={!chosen.size || starting} onClick={() => startOnce(LOBBY_EVENTS.start)}>
+        <button type="button" className={s.btnPrimary} disabled={!chosen.size || starting || !!(setup as { tooFew?: boolean }).tooFew} onClick={() => startOnce(LOBBY_EVENTS.start)}>
           Start ▶
         </button>
       </Dock>

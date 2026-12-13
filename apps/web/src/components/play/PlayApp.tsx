@@ -23,6 +23,7 @@ import { MemeSetupPhone } from '@/components/games/meme/MemePhone';
 import { FishySetupPhone } from '@/components/games/fishy/FishyPhone';
 import { EaySetupPhone } from '@/components/games/eay/EayPhone';
 import { QuiplashSetupPhone } from '@/components/games/quiplash/QuiplashPhone';
+import { HuesSetupPhone } from '@/components/games/hues/HuesPhone';
 import type { HerdSetupView } from '@/components/games/herd/types';
 import { PhoneScoreboard } from './PhoneScoreboard';
 import { RenameSheet, SettingsSheet, type MyNames } from './PhoneSettings';
@@ -287,6 +288,8 @@ export function PlayApp() {
           <EaySetupPhone setup={s as unknown as HerdSetupView} isOwner={s.owner === active} ownerName={owner} players={players} canStartNow={!!(view.game as { canStartNow?: boolean }).canStartNow} emit={emit} />
         ) : s.game === 'quiplash' ? (
           <QuiplashSetupPhone setup={s as unknown as HerdSetupView} isOwner={s.owner === active} ownerName={owner} players={players} canStartNow={!!(view.game as { canStartNow?: boolean }).canStartNow} emit={emit} />
+        ) : s.game === 'hues' && !(view.game?.lobby?.testGames ?? []).includes('hues') ? (
+          <HuesSetupPhone setup={s as unknown as HerdSetupView} isOwner={s.owner === active} ownerName={owner} players={players} canStartNow={!!(view.game as { canStartNow?: boolean }).canStartNow} emit={emit} />
         ) : s.owner === active && (view.game?.lobby?.testGames ?? []).includes(s.game) ? (
           <TestSetup settings={(s as unknown as { settings: Record<string, unknown> }).settings ?? {}} allowEdits={!!(s as unknown as { allowEdits?: boolean }).allowEdits} canStartNow={!!(view.game as { canStartNow?: boolean }).canStartNow} emit={emit} />
         ) : s.owner === active ? (
@@ -294,6 +297,20 @@ export function PlayApp() {
         ) : (
           <Notice title={game} line={`${owner} is setting up ${game}…`} sub="Your phone switches when it starts." />
         );
+      // owner 2026-12-13: minimum participants — shown on every phone (server refuses Start below it)
+      const minInfo = s as unknown as { tooFew?: boolean; minPlayers?: number; participants?: number };
+      if (minInfo.tooFew && s.game !== 'hues' && s.game !== 'quiplash') {
+        body = (
+          <>
+            <div className={gameStyles.takeOverBar} role="status">
+              <span>
+                {game} needs at least {minInfo.minPlayers} players ({minInfo.participants} here)
+              </span>
+            </div>
+            {body}
+          </>
+        );
+      }
       // design.md Topic 8: while the setup person's phone is offline, any other phone can take the setup
       // over (first tap wins; settings kept) — shared for every game.
       if ((view.game as { canTakeOverSetup?: boolean }).canTakeOverSetup) {
