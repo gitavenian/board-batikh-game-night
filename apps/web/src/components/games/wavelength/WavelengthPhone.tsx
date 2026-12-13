@@ -13,6 +13,7 @@ import { photoSrc } from '@/lib/photo';
 import type { HerdSetupView } from '../herd/types';
 import { Dial, WAVE } from './WaveArt';
 import type { WavePlayerView } from './types';
+import { useFinalHold } from './useFinalHold';
 import s from './wave.module.css';
 
 type Send = (event: string, body?: Record<string, unknown>) => void;
@@ -93,6 +94,10 @@ export function WavelengthPhone({ view, receivedAt, emit }: { view: GameScreenVi
   const [warmPos, setWarmPos] = useState(50);
   const [spinAnim, setSpinAnim] = useState(false);
   const { busy, mark } = useOnce(view.seq);
+  // WL-RESULT-01: the last scored turn stays on the phone (like the projector) before YOUR TEAM WON / GAME OVER
+  const fin = view.game?.engine?.finished ?? null;
+  const gv = view.game?.game as WavePlayerView | undefined;
+  const finalHold = useFinalHold(!!fin && !fin.cancelled && gv?.stage === 'result', `t${gv?.turn ?? 0}`);
   useEffect(() => {
     if (!spinAnim) return;
     const t = setTimeout(() => setSpinAnim(false), 2000); // the 2 s spin animation, then the target
@@ -116,7 +121,7 @@ export function WavelengthPhone({ view, receivedAt, emit }: { view: GameScreenVi
   let body: ReactNode = null;
   let dock: ReactNode = null;
 
-  if (finished) body = <PhoneEnd g={g} players={players} me={me} finished={finished} stickerUrl={stickerUrl} emit={emit} seq={view.seq} />;
+  if (finished && !finalHold) body = <PhoneEnd g={g} players={players} me={me} finished={finished} stickerUrl={stickerUrl} emit={emit} seq={view.seq} />;
   else
     switch (g.stage) {
       case 'intro':
@@ -350,9 +355,10 @@ export function WavelengthPhone({ view, receivedAt, emit }: { view: GameScreenVi
           <div className={s.result}>
             <span className={s.scoreCircle}>+{mine}</span>
             <h2 className={s.phoneTitle}>{onActive ? ZONE[g.zone ?? 0] : g.side ? (mine ? 'Right side ✓' : 'Wrong side') : 'No guess this turn'}</h2>
+            {finalHold ? <p className={s.phoneSub}>Final turn! Look at the big screen…</p> : null}
           </div>
         );
-        dock = engine.canNext ? (
+        dock = engine.canNext && !finished ? (
           <button type="button" className={s.btnRed} disabled={busy} onClick={() => (mark(), send(GAME_EVENTS.next))}>
             Next turn ▶
           </button>
@@ -447,7 +453,7 @@ export function WavelengthPhone({ view, receivedAt, emit }: { view: GameScreenVi
   return (
     <div className={s.phone}>
       <PauseBanner view={view} receivedAt={receivedAt} onResume={() => emit(GAME_EVENTS.resume, {})} />
-      {!finished ? (
+      {!finished || finalHold ? (
         <div className={s.phoneHead}>
           {myTeam !== null ? (
             <span className={s.teamTag} style={{ background: WAVE.team[myTeam] }}>
@@ -623,8 +629,8 @@ export function WavelengthSetupPhone({ setup, isOwner, ownerName, canStartNow, p
           {[0, 1].map((i) => (
             <div key={i} className={s.teamCol}>
               <input
-                className={s.input}
-                style={{ boxShadow: `0 0 0 4px ${WAVE.team[i as 0 | 1]}` }}
+                className={`${s.input} ${s.teamInput}`}
+                style={{ ['--team-ring' as string]: WAVE.team[i as 0 | 1] } as React.CSSProperties}
                 placeholder={`Team ${i + 1} name`}
                 aria-label={`Team ${i + 1} name`}
                 maxLength={24}

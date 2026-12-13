@@ -11,6 +11,10 @@
   --w-lilac: #a99dc7;
   --w-mint: #86cfc6;
   --w-yellow: #f2b33d;
+  /* focus indicator (owner WL-UI-01 2026-12-14): Wavelength purple on cream panels (6.1 : 1), light turquoise on
+     the teal device (4.5 : 1 on #1d6f8f) — a slim ring that hugs the control instead of the global 4 px gold one */
+  --w-focus-dark: #5b4a9e;
+  --w-focus-light: #b8f0e8;
   --w-title: var(--font-wave), Righteous, 'Arial Black', sans-serif;
   --sc-panel: #f4ecdc;
   --sc-ink: #14243a;
@@ -65,7 +69,10 @@
   left: 0;
   right: 0;
   bottom: 0;
-  height: 72px;
+  /* owner WL-UI-02/03 2026-12-14: the band is 72 STAGE pixels — it scales with the 1920×1080 stage
+     (scale = min(vw/1920, vh/1080)) instead of staying 72 window pixels, so the safe area above it holds at any
+     projector size; the phone variant below keeps its fixed 34 px */
+  height: min(3.75vw, 6.6667vh);
   display: flex;
   border-top: 4px solid var(--w-ink);
 }
@@ -180,12 +187,35 @@
   font-size: 34px;
   fill: var(--w-ink);
 }
+/* the starry cover (owner WL-MOTION-01 2026-12-14). Its resting angle --rest comes from a NON-secret seed (the
+   turn number), never from the target. spin stage: spins continuously; the psychic taps Spin (clue stage): it slows
+   down and settles in ~2.2 s (like the psychic's 2 s phone wheel); afterwards it rests at --rest. */
+.cover {
+  transform: rotate(var(--rest, 0deg));
+}
 .spinning {
   animation: w-spin 1.2s linear infinite;
 }
 @keyframes w-spin {
+  from {
+    transform: rotate(var(--rest, 0deg));
+  }
   to {
-    transform: rotate(360deg);
+    transform: rotate(calc(var(--rest, 0deg) + 360deg));
+  }
+}
+.settle {
+  animation: w-settle 2.2s cubic-bezier(0.12, 0.62, 0.28, 1) both;
+}
+@keyframes w-settle {
+  0% {
+    transform: rotate(calc(var(--rest, 0deg) - 900deg));
+  }
+  86% {
+    transform: rotate(calc(var(--rest, 0deg) + 6deg));
+  }
+  100% {
+    transform: rotate(var(--rest, 0deg));
   }
 }
 .needle {
@@ -255,14 +285,24 @@
   }
 }
 .hint {
+  /* owner WL-UI-03 2026-12-14: footer instructions live in the safe area ABOVE the 72 px stripe band (band top =
+     1080 − 76 incl. its border; this line ends at 1080 − 104) on a soft ink pill for contrast; <Balanced
+     bottom={WL_SAFE_BOTTOM}> keeps the main composition above it, so it never overlaps the board */
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 96px;
-  margin: 0;
+  bottom: 104px;
+  margin: 0 auto;
+  width: fit-content;
+  max-width: 1500px;
+  padding: 6px 26px;
+  border-radius: 999px;
+  background: rgba(20, 36, 58, 0.55);
   text-align: center;
   font-size: 28px;
   font-weight: 900;
+  line-height: 1.25;
+  text-shadow: 0 2px 0 var(--w-ink);
 }
 
 /* team panels */
@@ -711,6 +751,17 @@
 .dock > button {
   flex: 1;
 }
+/* focus (owner WL-UI-01 2026-12-14) — every Wavelength phone screen: a slim ring in the game's palette that hugs
+   the control (3 px, 3 px away) so neighbours never collide; Wavelength purple on the cream panels / cards */
+.phone :focus-visible,
+.dock :focus-visible {
+  outline: 3px solid var(--w-focus-light);
+  outline-offset: 3px;
+}
+.panelP :focus-visible,
+.card :focus-visible {
+  outline-color: var(--w-focus-dark);
+}
 .btnRed,
 .btnCream,
 .btnYellow {
@@ -752,6 +803,21 @@
   font: inherit;
   font-size: 16px;
   font-weight: 800;
+}
+/* text fields: the ring sits on the field's own edge (purple border + 3 px purple halo); the transparent outline
+   keeps an indicator in forced-colours mode */
+.phone .input:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 0;
+  border-color: var(--w-focus-dark);
+  box-shadow: 0 0 0 3px var(--w-focus-dark);
+}
+/* team-name fields keep their team-colour ring; focused, the ring turns Wavelength purple (same 4 px footprint) */
+.teamInput {
+  box-shadow: 0 0 0 4px var(--team-ring);
+}
+.phone .teamInput:focus-visible {
+  box-shadow: 0 0 0 4px var(--w-focus-dark);
 }
 .textarea {
   min-height: 84px;
@@ -907,7 +973,8 @@
 @media (prefers-reduced-motion: reduce) {
   .star,
   .flake,
-  .spinning {
+  .spinning,
+  .settle {
     animation: none;
   }
   .layer,

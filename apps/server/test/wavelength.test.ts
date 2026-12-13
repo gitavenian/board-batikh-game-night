@@ -243,6 +243,51 @@ describe('Wavelength in the shared engine', () => {
     expect(wavelengthGame.teamName!(l.state, l.finished!.winners)).toBe('Lilac');
   });
 
+  it('WL-MOTION-01: spin + clue (the projector cover animation phases) never carry the target outside the psychic’s phone', () => {
+    const h = mk();
+    let l = h.toFirstTurn(h.live, { a1: 40, a2: 41, b1: 90, b2: 95 });
+    l = h.run(l, pl(l.state.warm!.firstPsychics[l.state.warm!.starterTeam!]!), { type: 'next' });
+    const psy = l.state.psychic!;
+    /** every key that names a target (except the score target in settings) must be null in these views */
+    const leaks = (v: unknown, path = ''): string[] => {
+      if (!v || typeof v !== 'object') return [];
+      return Object.entries(v as Record<string, unknown>).flatMap(([k, x]) => {
+        const p = `${path}.${k}`;
+        const own = /target/i.test(k) && p !== '.settings.target' && x !== null && x !== undefined ? [p] : [];
+        return [...own, ...leaks(x, p)];
+      });
+    };
+    l = h.ga(l, psy, { type: 'pick', drawId: l.state.offers[0] });
+    expect(l.state.stage).toBe('spin');
+    expect(leaks(h.proj(l))).toEqual([]);
+    l = h.ga(l, psy, { type: 'spin' });
+    expect(l.state.stage).toBe('clue');
+    expect(typeof l.state.target).toBe('number');
+    expect(leaks(h.proj(l))).toEqual([]);
+    for (const o of P.filter((p) => p !== psy)) expect(leaks(h.g(l, o))).toEqual([]);
+    expect(h.g(l, psy).target).toBe(l.state.target);
+  });
+
+  it('WL-RESULT-01: the winning turn finishes the game at once, and the views keep the completed result board to present first', () => {
+    const h = mk({ settings: { target: 4 } });
+    let l = h.toFirstTurn(h.live, { a1: 40, a2: 41, b1: 90, b2: 95 });
+    l = h.run(l, pl(l.state.warm!.firstPsychics[l.state.warm!.starterTeam!]!), { type: 'next' });
+    const team = l.state.active;
+    const r = h.turn(l, (t) => t, 'left'); // blue zone = 4 = the target → immediate winner
+    l = r.l;
+    expect(l.finished?.cancelled).toBe(false);
+    expect(l.finished?.winners.sort()).toEqual(l.state.teams[team].members.slice().sort());
+    const pv = h.proj(l);
+    expect(pv.stage).toBe('result');
+    expect(pv.target).toBe(r.target);
+    expect(pv.needle).toBe(r.needle);
+    expect(pv.zone).toBe(4);
+    expect(pv.points[team]).toBe(4);
+    for (const p of P) expect(h.g(l, p).stage).toBe('result');
+    // no further playable round: Next after the finish is refused
+    expect(h.res(l, pl(l.state.psychic!), { type: 'next' }).ok).toBe(false);
+  });
+
   it('both teams at/over the target with EQUAL totals → mirror round; clues + needles private per team; closest wins', () => {
     const h = mk({ settings: { target: 5 } });
     let l = h.toFirstTurn(h.live, { a1: 40, a2: 41, b1: 90, b2: 95 });

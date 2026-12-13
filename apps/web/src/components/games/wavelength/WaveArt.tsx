@@ -28,7 +28,9 @@ function wedge(p1: number, p2: number, r: number) {
   const [x2, y2] = pt(b, r);
   return `M${CX} ${CY} L${x1.toFixed(1)} ${y1.toFixed(1)} A${r} ${r} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z`;
 }
-const STARS = Array.from({ length: 80 }, (_, i) => ({ x: 120 + ((i * 197) % 760), y: 90 + ((i * 113) % 360), r: [1.5, 2, 2.5, 3][i % 4]!, o: [0.5, 0.8, 1][i % 3]! }));
+const UPPER_STARS = Array.from({ length: 80 }, (_, i) => ({ x: 120 + ((i * 197) % 760), y: 90 + ((i * 113) % 360), r: [1.5, 2, 2.5, 3][i % 4]!, o: [0.5, 0.8, 1][i % 3]! }));
+/** The cover turns (WL-MOTION-01), so the star field fills the WHOLE disc: the upper half + its point mirror below. */
+const STARS = [...UPPER_STARS, ...UPPER_STARS.map((st) => ({ ...st, x: 2 * CX - st.x, y: 2 * CY - st.y }))];
 
 export function WaveBackdrop({ variant }: { variant: 'projector' | 'phone' }) {
   const STRIPES = ['#86CFC6', '#F4ECDC', '#EE7B30', '#F4B8B0', '#8E80AB', '#2E7D4F', '#F4ECDC', '#E0393B', '#F4B8B0', '#86CFC6', '#111', '#F4ECDC', '#EE7B30', '#E0393B', '#8E80AB', '#2E7D4F', '#86CFC6', '#F4ECDC', '#F2B33D', '#F4B8B0', '#E0393B', '#F4ECDC', '#86CFC6', '#8E80AB'];
@@ -61,6 +63,7 @@ export function WaveTitle({ size = 72 }: { size?: number }) {
 
 /**
  * The half-dial. cover: closed (starry, optionally spinning) or open (cream face + wedges around `target`).
+ * spinning / settle / coverAngle: cover motion only (WL-MOTION-01) — it carries no information about the target.
  * needle: the live/locked mint needle; pins: avatar needles (warm-up reveal); mirror: coloured team needles.
  */
 export function Dial({
@@ -69,6 +72,8 @@ export function Dial({
   target = null,
   needle = null,
   spinning = false,
+  settle = false,
+  coverAngle = 0,
   pins = [],
   mirror = [],
 }: {
@@ -77,6 +82,10 @@ export function Dial({
   target?: number | null;
   needle?: number | null;
   spinning?: boolean;
+  /** the cover slows down and settles (the psychic just tapped Spin) — projector only, purely visual */
+  settle?: boolean;
+  /** resting angle of the starry cover, from a NON-secret seed (turn number) — never derived from the target */
+  coverAngle?: number;
   pins?: { pos: number; player: PublicPlayer | undefined; hi?: boolean }[];
   mirror?: { pos: number; color: string; label: string }[];
 }) {
@@ -127,7 +136,7 @@ export function Dial({
         : null}
       {cover === 'closed' ? (
         <g clipPath="url(#wl-half)">
-          <g className={spinning ? s.spinning : undefined} style={{ transformOrigin: `${CX}px ${CY}px` }}>
+          <g className={`${s.cover} ${spinning ? s.spinning : settle ? s.settle : ''}`} data-cover={spinning ? 'spinning' : settle ? 'settle' : 'rest'} style={{ transformOrigin: `${CX}px ${CY}px`, ['--rest' as string]: `${coverAngle}deg` } as CSSProperties}>
             <circle cx={CX} cy={CY} r={R - 6} fill={WAVE.sky} />
             {STARS.map((st, i) => (
               <circle key={i} cx={st.x} cy={st.y} r={st.r} fill="#fff" opacity={st.o} />

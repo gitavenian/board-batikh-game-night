@@ -35,7 +35,9 @@ export function ringCardWidth(n: number): number {
  */
 export function seats(n: number, cy = 500, cardW = 600): { x: number; y: number }[] {
   const cardH = (cardW * 5) / 7;
-  const hw = cardW / 2 + SEAT_W / 2 + GAP;
+  // owner HM-01 2026-12-14: with 9 seats two neighbours around a bottom corner were 256 px apart (< a 280 px seat) →
+  // spread the ring 40 px wider on each side for 9 players (stays clear of the corner note and the screen edges)
+  const hw = cardW / 2 + SEAT_W / 2 + GAP + (n >= 9 ? 40 : 0);
   const hh = cardH / 2 + SEAT_H / 2 + GAP;
   const per = 4 * hw + 4 * hh;
   return Array.from({ length: n }, (_, i) => {
@@ -157,8 +159,10 @@ export function HerdProjector({ view, players, engine, timer, receivedAt, sticke
             <Seat key={p.id} p={p} pos={pos[i]!} size={72} cow={view.cow === p.id}>
               {a ? (
                 <span className={`${s.bubble} ${g && g.n > 1 ? s.bubbleGrouped : ''}`} dir="auto">
-                  {a.text}
-                  {g && g.n > 1 ? <span className={s.groupBadge}>×{g.n}</span> : null}
+                  <span className={s.bubbleText}>
+                    {a.text}
+                    {g && g.n > 1 ? <span className={s.groupBadge}>×{g.n}</span> : null}
+                  </span>
                 </span>
               ) : (
                 <span className={`${s.bubble} ${s.bubbleNone}`}>no answer</span>
@@ -166,7 +170,11 @@ export function HerdProjector({ view, players, engine, timer, receivedAt, sticke
             </Seat>
           );
         })}
-        <div className={`${s.pill} ${s.hint}`}>{nameOf(players, view.controller)} taps the matches on their phone · then Done</div>
+        {/* owner HM-01 2026-12-14: a small corner note OUTSIDE the player ring (bottom-left corner — the laptop ⚙️ is bottom-right — clear of every
+            seat for 4…9 players) — never over an avatar, name or answer */}
+        <div className={s.cornerHint} data-anchor="corner" role="status">
+          <b>{nameOf(players, view.controller)}</b> taps the matches on their phone, then Done
+        </div>
       </>
     );
   } else if (view.stage === 'reveal' && view.result) {

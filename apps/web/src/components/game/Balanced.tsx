@@ -11,7 +11,8 @@ import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'rea
  * timer / hint / taskbar / desktop / anchor) — and moves that group (CSS `translate`, so entrance animations on
  * `transform` keep working) so it sits vertically centred in the safe band:
  *   top    = `top` (default 70 — under the garland / lights),
- *   bottom = just above the highest bottom-anchored element (footer hint), else 1080 − `bottom`.
+ *   bottom = just above the highest bottom-anchored element (footer hint), else 1080 − `bottom`
+ *            (corner notes, `data-anchor="corner"`, sit beside the composition and are ignored here).
  * A composition taller than the band is aligned to the top of the band instead (never pushed off-screen).
  * Measurement uses layout boxes (offsetTop / offsetHeight in unscaled stage pixels), so the stage's scale-to-fit and
  * running animations do not disturb it; it re-measures when the content changes (new text, images loading).
@@ -66,7 +67,8 @@ export function Balanced({ children, className, style, top = 70, bottom = 40, ga
       // the band ends above the highest bottom-anchored element (footer instructions)
       let bandBottom = stage - bottom;
       for (const k of kids) {
-        if (!isAnchor(k) || k.offsetHeight === 0) continue;
+        // data-anchor="corner": a corner note beside the composition (Herd merge instruction) — never shapes the band
+        if (!isAnchor(k) || k.offsetHeight === 0 || k.dataset.anchor === 'corner') continue;
         if (k.offsetTop > stage / 2) bandBottom = Math.min(bandBottom, k.offsetTop - gap);
       }
       const height = maxY - minY;

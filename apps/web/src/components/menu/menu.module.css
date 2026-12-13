@@ -163,7 +163,7 @@
   top: -16px;
   z-index: 3;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   transform: rotate(8deg);
   pointer-events: none;
 }
@@ -177,7 +177,17 @@
   color: var(--bb-outline);
   white-space: nowrap;
 }
+/* owner WL-WIN-01 2026-12-14: all winners, 5 per row (right-aligned, wrapping downwards), 8 px overlap */
+.playedWinners {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: calc(5 * 44px + 8px);
+  row-gap: 4px;
+  margin-top: 2px;
+}
 .playedAvatar {
+  flex: none;
   width: 52px;
   height: 52px;
   margin-left: -8px;

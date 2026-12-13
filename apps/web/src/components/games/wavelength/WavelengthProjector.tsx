@@ -10,11 +10,16 @@ import { photoSrc } from '@/lib/photo';
 import type { HerdSetupView } from '../herd/types';
 import { Dial, Ends, TeamPanel, WAVE, WaveTitle } from './WaveArt';
 import type { WaveProjectorView } from './types';
+import { useFinalHold } from './useFinalHold';
 import s from './wave.module.css';
 
 type Engine = { submitted: string[]; editing: string[]; finished: { winners: string[]; cancelled: boolean } | null };
 const byId = (players: PublicPlayer[]) => new Map(players.map((p) => [p.id, p]));
 const nameOf = (players: PublicPlayer[], id: string | null | undefined) => (id ? (players.find((p) => p.id === id)?.name ?? 'Someone') : 'Someone');
+/** Safe area above the 72 px stripe band (+ its border and breathing room), owner WL-UI-02/03 2026-12-14. */
+const WL_SAFE_BOTTOM = 116;
+/** The starry cover's resting angle per turn: a NON-secret seed (turn number) — never derived from the target. */
+const coverAngleOf = (turn: number) => (turn * 137) % 360;
 const ZONE_NAME: Record<number, string> = { 4: 'Blue zone', 3: 'Orange zone', 2: 'Yellow zone', 0: 'Outside' };
 
 function TimerPill({ timer, receivedAt }: { timer: TimerView; receivedAt: number }) {
@@ -30,10 +35,12 @@ function TimerPill({ timer, receivedAt }: { timer: TimerView; receivedAt: number
  */
 export function WavelengthProjector({ view, players, engine, timer, receivedAt, stickerUrl }: { view: WaveProjectorView; players: PublicPlayer[]; engine: Engine; timer: TimerView; receivedAt: number; stickerUrl: string | null }) {
   const map = byId(players);
-  if (engine.finished) {
+  // WL-RESULT-01: the last scored turn stays on screen (completed board + points) before the winner celebration
+  const finalHold = useFinalHold(!!engine.finished && !engine.finished.cancelled && view.stage === 'result', `t${view.turn}`);
+  if (engine.finished && !finalHold) {
     return (
       <div className={s.root}>
-        <Balanced className={s.layer}>
+        <Balanced className={s.layer} bottom={WL_SAFE_BOTTOM}>
           <Winner view={view} players={players} finished={engine.finished} stickerUrl={stickerUrl} />
         </Balanced>
       </div>
@@ -42,7 +49,7 @@ export function WavelengthProjector({ view, players, engine, timer, receivedAt, 
   if (view.stage === 'intro') {
     return (
       <div className={s.root}>
-        <Balanced className={s.layer}>
+        <Balanced className={s.layer} bottom={WL_SAFE_BOTTOM}>
           <Intro view={view} players={players} />
         </Balanced>
       </div>
@@ -52,7 +59,8 @@ export function WavelengthProjector({ view, players, engine, timer, receivedAt, 
   const othName = view.teams[view.active === 0 ? 1 : 0]?.name ?? '';
   const psy = nameOf(players, view.psychic);
   let head: ReactNode = null;
-  let dial: ReactNode = <Dial width={860} cover="closed" />;
+  const angle = coverAngleOf(view.turn);
+  let dial: ReactNode = <Dial width={860} cover="closed" coverAngle={angle} />;
   let ends: ReactNode = view.spectrum ? <Ends left={view.spectrum.left} right={view.spectrum.right} dir={view.spectrum.dir} width={860} /> : null;
   let say: ReactNode = null;
   const status: [ReactNode, ReactNode] = [null, null];
@@ -99,19 +107,20 @@ export function WavelengthProjector({ view, players, engine, timer, receivedAt, 
       status[view.active] = `${psy} is the psychic`;
       break;
     case 'spin':
-      dial = <Dial width={860} cover="closed" spinning />;
+      dial = <Dial width={860} cover="closed" spinning coverAngle={angle} />;
       say = <>{psy} is spinning…</>;
       status[view.active] = `${psy} is the psychic`;
       break;
     case 'clue':
       head = <TimerPill timer={timer} receivedAt={receivedAt} />;
+      dial = <Dial width={860} cover="closed" settle coverAngle={angle} />; // Spin tapped → slows down + settles
       say = <>Listen to {psy}’s clue</>;
       status[view.active] = `${psy} is thinking`;
       status[view.active === 0 ? 1 : 0] = 'Get ready for ← / →';
       break;
     case 'dial':
       head = <TimerPill timer={timer} receivedAt={receivedAt} />;
-      dial = <Dial width={860} cover="closed" needle={view.needle} />;
+      dial = <Dial width={860} cover="closed" needle={view.needle} coverAngle={angle} />;
       say = view.holder ? (
         <>
           <Avatar name={nameOf(players, view.holder)} color={map.get(view.holder)?.color ?? '#888'} photoUrl={map.get(view.holder)?.photoUrl} size={48} outline={3} />
@@ -124,12 +133,12 @@ export function WavelengthProjector({ view, players, engine, timer, receivedAt, 
       status[view.active === 0 ? 1 : 0] = 'Watching… ← / → next';
       break;
     case 'leftright':
-      dial = <Dial width={860} cover="closed" needle={view.needle} />;
+      dial = <Dial width={860} cover="closed" needle={view.needle} coverAngle={angle} />;
       say = <>{othName}: left or right? (one tap on a phone)</>;
       status[view.active === 0 ? 1 : 0] = 'Left or right?';
       break;
     case 'awaitReveal':
-      dial = <Dial width={860} cover="closed" needle={view.needle} />;
+      dial = <Dial width={860} cover="closed" needle={view.needle} coverAngle={angle} />;
       say = (
         <>
           {view.side ? `${nameOf(players, view.side.by)} picked ${view.side.side === 'left' ? 'Left ←' : 'Right →'} · ` : ''}Waiting for {psy} to reveal…
@@ -204,7 +213,7 @@ export function WavelengthProjector({ view, players, engine, timer, receivedAt, 
   }
   return (
     <div className={s.root}>
-      <Balanced className={s.layer}>
+      <Balanced className={s.layer} bottom={WL_SAFE_BOTTOM}>
         <div className={s.row}>
           {view.teams.map((t, i) =>
             i === 0 ? (
@@ -223,7 +232,7 @@ export function WavelengthProjector({ view, players, engine, timer, receivedAt, 
             ) : null,
           )}
         </div>
-        {view.stage === 'result' ? <p className={s.hint}>{psy} taps Next on their phone</p> : view.stage === 'warmReveal' ? <p className={s.hint}>{nameOf(players, view.warm?.firstPsychics?.[view.warm.starterTeam ?? 0])} taps Next ▶</p> : view.stage === 'mirrorReveal' ? <p className={s.hint}>Any phone: Next ▶</p> : null}
+        {view.stage === 'result' ? <p className={s.hint}>{finalHold ? 'Final turn! The winner is coming up…' : `${psy} taps Next on their phone`}</p> : view.stage === 'warmReveal' ? <p className={s.hint}>{nameOf(players, view.warm?.firstPsychics?.[view.warm.starterTeam ?? 0])} taps Next ▶</p> : view.stage === 'mirrorReveal' ? <p className={s.hint}>Any phone: Next ▶</p> : null}
       </Balanced>
     </div>
   );
@@ -337,7 +346,7 @@ export function WavelengthSetupProjector({ setup, players }: { setup: HerdSetupV
   ];
   return (
     <div className={s.root}>
-      <Balanced className={s.layer}>
+      <Balanced className={s.layer} bottom={WL_SAFE_BOTTOM}>
         <div className={s.stack}>
           <WaveTitle size={96} />
           <p className={s.say}>

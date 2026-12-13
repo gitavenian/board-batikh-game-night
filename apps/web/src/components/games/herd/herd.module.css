@@ -316,13 +316,11 @@ button.card:active {
     transform: scale(0.4);
   }
 }
-/* answers stay inside the seat block reserved by the ring layout: at most 2 lines */
+/* answers stay inside the seat block reserved by the ring layout: at most 2 lines. The clamp sits on the inner
+   text (owner HM-01 2026-12-14): clamped on the padded bubble itself, a slice of the 3rd line showed in the padding */
 .bubble {
+  box-sizing: border-box;
   max-width: 260px;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
   line-height: 1.15;
   padding: 6px 14px;
   border: 3px solid var(--h-ink);
@@ -335,6 +333,12 @@ button.card:active {
   text-align: center;
   overflow-wrap: anywhere;
   animation: h-pop 400ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.bubbleText {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 .bubbleGrouped {
   background: var(--h-pink-light);
@@ -451,11 +455,14 @@ button.card:active {
 }
 
 /* choosing */
+/* owner HM-02 2026-12-14: stack + avatar + message are ONE group that <Balanced> centres in the usable area. The
+   group used to be centred twice (top 50% + translate −50% AND Balanced's own offset), which pushed the stack
+   off the top; now it sits at top 0 and Balanced alone places it. */
 .choosing {
   position: absolute;
   left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
+  top: 0;
+  transform: translateX(-50%);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -465,6 +472,8 @@ button.card:active {
    compensate so the VISIBLE gap is the 100 px reference and the stack sits on the centre line */
 .choosing .pile {
   left: 33px;
+  /* the rotated top card rises ~40 px above the pile box: reserve it so the whole stack counts as layout */
+  margin-top: 40px;
   margin-bottom: 58px;
 }
 .choosingLine {
@@ -1302,4 +1311,33 @@ button.card:active {
 .root [lang='ar'],
 .phone [lang='ar'] {
   line-height: var(--bb-ar-line-height, 1.5);
+}
+
+/* owner HM-01 2026-12-14: the merge-check instruction is a small note in the bottom-LEFT corner (the laptop ⚙️ sits
+   bottom-right), outside the player ring (seats start at x ≥ 356 for 4…9 players; this box ends at x = 344) — it
+   never covers a seat */
+.cornerHint {
+  position: absolute;
+  left: 40px;
+  bottom: 40px;
+  box-sizing: border-box;
+  width: 304px;
+  padding: 12px 18px;
+  border: 3px solid var(--h-ink);
+  border-radius: 18px;
+  background: var(--h-pill);
+  box-shadow: 0 4px 0 var(--h-ink);
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.cornerHint b {
+  display: block;
+  font-family: var(--font-herd), 'Archivo Black', sans-serif;
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

@@ -13,7 +13,8 @@ import styles from './menu.module.css';
  *  - selected (click / tap): details stay until another tile is chosen or you click elsewhere;
  *    the second click / tap sets the game up (handled by the parent).
  * Games whose milestone isn't built yet: the whole card is muted (grey) with a large "Coming soon"
- * stamp across it. "✓ Played" + the winner's avatar stays on the corner.
+ * stamp across it. "✓ Played" + every winner's avatar (all members of a winning team, every shared winner) stays on
+ * the corner; more than five wrap onto a second row so each avatar stays readable.
  */
 export function GameTile({
   gameKey,
@@ -41,7 +42,8 @@ export function GameTile({
 }) {
   const name = isGameKey(gameKey) ? GAME_DISPLAY_NAMES[gameKey] : gameKey;
   const phone = variant === 'phone';
-  const winner = played && !played.cancelled ? played.winners[0] : undefined;
+  // owner WL-WIN-01 2026-12-14: EVERY winner of the latest play (a Wavelength team, shared wins), up to 9 players
+  const winners = played && !played.cancelled ? played.winners : [];
   const showDetails = selected || hovered;
   return (
     <button
@@ -88,16 +90,20 @@ export function GameTile({
             </svg>
           </span>
         ) : (
-          <span className={styles.played} aria-hidden="true">
+          <span className={styles.played} aria-hidden="true" data-winners={winners.length}>
             <span className={styles.playedChip}>✓ Played</span>
-            {winner ? (
-              <span className={styles.playedAvatar} style={{ background: winner.color }}>
-                {photoSrc(winner.photoUrl) ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- signed, short-lived API image
-                  <img src={photoSrc(winner.photoUrl)!} alt="" />
-                ) : (
-                  winner.name.slice(0, 1)
-                )}
+            {winners.length ? (
+              <span className={styles.playedWinners}>
+                {winners.map((w) => (
+                  <span key={w.id} className={styles.playedAvatar} style={{ background: w.color }} title={w.name} data-winner-id={w.id}>
+                    {photoSrc(w.photoUrl) ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- signed, short-lived API image
+                      <img src={photoSrc(w.photoUrl)!} alt="" />
+                    ) : (
+                      w.name.slice(0, 1)
+                    )}
+                  </span>
+                ))}
               </span>
             ) : null}
           </span>
