@@ -11,6 +11,7 @@
     "dev": "pnpm build:shared && pnpm --parallel --filter @board-batikh/shared --filter @board-batikh/server --filter @board-batikh/web dev",
     "dev:real": "node scripts/run-with-data-set.mjs real pnpm dev",
     "dev:lan": "node scripts/run-lan.mjs",
+    "start:lan": "node scripts/run-lan.mjs --prod",
     "dev:server": "pnpm build:shared && pnpm --filter @board-batikh/server dev",
     "dev:web": "pnpm build:shared && pnpm --filter @board-batikh/web dev",
     "build": "pnpm -r build",

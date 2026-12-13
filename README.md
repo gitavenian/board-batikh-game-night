@@ -47,19 +47,33 @@ pnpm dev:server        # backend only
 pnpm dev:web           # frontend only
 pnpm build             # production build (needed before start)
 pnpm start             # built server + web, SYNTHETIC data
-pnpm start:real        # built server + web, REAL data (game night)
+pnpm start:real        # built server + web, REAL data — laptop only (127.0.0.1)
 ```
+
+### Game night (phones on the home Wi-Fi)
+Phones can only connect through the LAN launcher; `pnpm start` / `start:real` listen on the laptop only.
+```
+pnpm start:lan --ip <laptop-wifi-ip> --ssid "<approved Wi-Fi name>" --data real --real-approved   # PRODUCTION
+pnpm dev:lan   --ip <laptop-wifi-ip> --ssid "<approved Wi-Fi name>" --data synthetic                # development, for testing
+pnpm start:lan --ip <ip> --ssid "<name>" --data synthetic --print-plan                                   # show what it would run, start nothing
+```
+- `start:lan` builds everything first (about 1–3 minutes). The web app goes into its own folder `apps/web/.next-lan`, so phones find the server at the laptop's Wi-Fi address. A normal `pnpm build` uses the localhost address from `apps/web/.env.local` and would not work on phones.
+- Both refuse unless the laptop is connected right now to exactly that Wi-Fi name with exactly that private address. A watchdog stops everything if either changes.
+- Real data needs `--real-approved`.
+- Firewall (admin PowerShell): `scripts/lan-firewall.ps1 -Ip <ip>` before, and `scripts/lan-firewall.ps1 -Remove` after.
+- Phones open `http://<ip>:3000/play` (or scan the QR on the projector). The laptop opens `http://localhost:3000/host`. `/host` and `/admin` answer 404 from phones.
+- Stop with Ctrl + C. After a restart, sign in again on the laptop; a running game comes back paused.
 
 ## Local URLs
 | URL | What it is |
 |---|---|
 | http://localhost:3000/ | Links page |
-| http://localhost:3000/host | Projector screen (placeholder for now) |
-| http://localhost:3000/play | Phone screen (placeholder for now) |
-| http://localhost:3000/admin | Content editor (placeholder for now) |
+| http://localhost:3000/host | Projector screen (laptop only) |
+| http://localhost:3000/play | Phone screen (phones: `http://<laptop-wifi-ip>:3000/play` in LAN mode) |
+| http://localhost:3000/admin | Admin dashboard (laptop only) |
 | http://127.0.0.1:4000/health | Server status, active data set and database state |
 
-The server only listens on this laptop (`127.0.0.1`), so phones can't reach it yet.
+Outside LAN mode the server only listens on this laptop (`127.0.0.1`).
 
 ## Test and check
 ```
