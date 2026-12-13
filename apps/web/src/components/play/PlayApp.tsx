@@ -24,6 +24,7 @@ import { FishySetupPhone } from '@/components/games/fishy/FishyPhone';
 import { EaySetupPhone } from '@/components/games/eay/EayPhone';
 import { QuiplashSetupPhone } from '@/components/games/quiplash/QuiplashPhone';
 import { HuesSetupPhone } from '@/components/games/hues/HuesPhone';
+import { WavelengthSetupPhone } from '@/components/games/wavelength/WavelengthPhone';
 import type { HerdSetupView } from '@/components/games/herd/types';
 import { PhoneScoreboard } from './PhoneScoreboard';
 import { RenameSheet, SettingsSheet, type MyNames } from './PhoneSettings';
@@ -288,6 +289,8 @@ export function PlayApp() {
           <EaySetupPhone setup={s as unknown as HerdSetupView} isOwner={s.owner === active} ownerName={owner} players={players} canStartNow={!!(view.game as { canStartNow?: boolean }).canStartNow} emit={emit} />
         ) : s.game === 'quiplash' ? (
           <QuiplashSetupPhone setup={s as unknown as HerdSetupView} isOwner={s.owner === active} ownerName={owner} players={players} canStartNow={!!(view.game as { canStartNow?: boolean }).canStartNow} emit={emit} />
+        ) : s.game === 'wavelength' ? (
+          <WavelengthSetupPhone setup={s as unknown as HerdSetupView} isOwner={s.owner === active} ownerName={owner} players={players} canStartNow={!!(view.game as { canStartNow?: boolean }).canStartNow} emit={emit} />
         ) : s.game === 'hues' && !(view.game?.lobby?.testGames ?? []).includes('hues') ? (
           <HuesSetupPhone setup={s as unknown as HerdSetupView} isOwner={s.owner === active} ownerName={owner} players={players} canStartNow={!!(view.game as { canStartNow?: boolean }).canStartNow} emit={emit} />
         ) : s.owner === active && (view.game?.lobby?.testGames ?? []).includes(s.game) ? (
@@ -299,7 +302,7 @@ export function PlayApp() {
         );
       // owner 2026-12-13: minimum participants — shown on every phone (server refuses Start below it)
       const minInfo = s as unknown as { tooFew?: boolean; minPlayers?: number; participants?: number };
-      if (minInfo.tooFew && s.game !== 'hues' && s.game !== 'quiplash') {
+      if (minInfo.tooFew && s.game !== 'hues' && s.game !== 'quiplash' && s.game !== 'wavelength') {
         body = (
           <>
             <div className={gameStyles.takeOverBar} role="status">

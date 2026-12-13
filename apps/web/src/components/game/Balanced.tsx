@@ -36,7 +36,10 @@ export function Balanced({ children, className, style, top = 70, bottom = 40, ga
       const kids = [...root.children].filter((c): c is HTMLElement => c instanceof HTMLElement);
       // full-stage layers (QUIPLASH! takeover, in-layer backdrops) are never moved
       const main = kids.filter((k) => !isAnchor(k) && k.offsetHeight > 0 && k.offsetHeight < stage * 0.9);
-      if (!main.length) return;
+      if (!main.length) {
+        for (const k of kids) k.style.translate = '';
+        return;
+      }
       let minY = Infinity;
       let maxY = -Infinity;
       for (const k of main) {
@@ -71,17 +74,15 @@ export function Balanced({ children, className, style, top = 70, bottom = 40, ga
       const targetTop = height >= band ? top : top + (band - height) / 2;
       const dy = Math.round(targetTop - minY);
       if (!Number.isFinite(dy)) return;
-      for (const k of main) k.style.translate = dy ? `0 ${dy}px` : '';
+      // layout offsets ignore `translate`, so the group is moved in place — no reset frame (no flicker on updates)
+      for (const k of kids) k.style.translate = main.includes(k) && dy ? `0 ${dy}px` : '';
       root.dataset.balanceDy = String(dy);
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(measure);
     };
     // reset to the natural layout before every measurement pass
-    const reset = () => {
-      for (const c of root.children) if (c instanceof HTMLElement) c.style.translate = '';
-      schedule();
-    };
+    const reset = () => schedule();
     reset();
     const mo = new MutationObserver((list) => {
       if (list.some((m) => m.type === 'childList' || m.type === 'characterData')) reset();

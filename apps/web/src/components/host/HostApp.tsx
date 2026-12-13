@@ -28,6 +28,7 @@ import { FishySetupProjector } from '@/components/games/fishy/FishyProjector';
 import { EaySetupProjector } from '@/components/games/eay/EayProjector';
 import { QuiplashSetupProjector } from '@/components/games/quiplash/QuiplashProjector';
 import { HuesSetupProjector } from '@/components/games/hues/HuesProjector';
+import { WavelengthSetupProjector } from '@/components/games/wavelength/WavelengthProjector';
 import type { HerdSetupView } from '@/components/games/herd/types';
 import { Scoreboard } from './Scoreboard';
 import { SettingsDrawer, type DrawerTab } from './SettingsDrawer';
@@ -235,6 +236,7 @@ export function HostApp() {
   const fishySetup = setupInfo?.game === 'fishy' ? setupInfo : null;
   const eaySetup = setupInfo?.game === 'eay' ? setupInfo : null;
   const quipSetup = setupInfo?.game === 'quiplash' ? setupInfo : null;
+  const waveSetup = setupInfo?.game === 'wavelength' ? setupInfo : null;
   const huesSetup = setupInfo?.game === 'hues' && !(lobby.testGames ?? []).includes('hues') ? setupInfo : null;
   return (
     <ProjectorStage background={<ThemedBackground game={screen.kind === 'lobby' ? themedGame(projector) : null} variant="projector" />}>
@@ -257,7 +259,8 @@ export function HostApp() {
           {!inGame && !board && eaySetup ? <EaySetupProjector setup={eaySetup} players={projector?.players ?? []} /> : null}
           {!inGame && !board && quipSetup ? <QuiplashSetupProjector setup={quipSetup} players={projector?.players ?? []} /> : null}
           {!inGame && !board && huesSetup ? <HuesSetupProjector setup={huesSetup} players={projector?.players ?? []} /> : null}
-          {inGame || board || herdSetup || cahSetup || memeSetup || fishySetup || eaySetup || quipSetup || huesSetup ? null : lobby.menuOpen ? (
+          {!inGame && !board && waveSetup ? <WavelengthSetupProjector setup={waveSetup} players={projector?.players ?? []} /> : null}
+          {inGame || board || herdSetup || cahSetup || memeSetup || fishySetup || eaySetup || quipSetup || huesSetup || waveSetup ? null : lobby.menuOpen ? (
             <>
               <Menu key="menu" lobby={lobby} joinUrl={joinUrl} onSettings={() => openSettings()} />
               <ApprovalBar pending={pending} busy={approving} onApprove={(id) => decide(id, true)} onReject={(id) => decide(id, false)} />

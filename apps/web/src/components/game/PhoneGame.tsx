@@ -11,6 +11,7 @@ import { FishyPhone } from '@/components/games/fishy/FishyPhone';
 import { EayPhone } from '@/components/games/eay/EayPhone';
 import { QuiplashPhone } from '@/components/games/quiplash/QuiplashPhone';
 import { HuesPhone } from '@/components/games/hues/HuesPhone';
+import { WavelengthPhone } from '@/components/games/wavelength/WavelengthPhone';
 import { TimerChip, useTimerLeft } from './Timer';
 import type { GameScreenView, OverlayPlayer, PlayerEngine } from './types';
 import { formatClock } from './useServerClock';
@@ -231,6 +232,7 @@ export function PhoneGame({ view, receivedAt, emit }: { view: GameScreenView<Pla
   if (gameKey === 'fishy' && view.game?.game) return <FishyPhone view={view} receivedAt={receivedAt} emit={emit} />;
   if (gameKey === 'eay' && view.game?.game) return <EayPhone view={view} receivedAt={receivedAt} emit={emit} />;
   if (gameKey === 'quiplash' && view.game?.game) return <QuiplashPhone view={view} receivedAt={receivedAt} emit={emit} />;
+  if (gameKey === 'wavelength' && (view.game?.game as { wavelength?: boolean } | undefined)?.wavelength) return <WavelengthPhone view={view} receivedAt={receivedAt} emit={emit} />;
   if (gameKey === 'hues' && (view.game?.game as { hues?: boolean } | undefined)?.hues) return <HuesPhone view={view} receivedAt={receivedAt} emit={emit} />;
   if (view.screen === 'winner') return <PhoneWinner view={view} emit={emit} />;
   return (

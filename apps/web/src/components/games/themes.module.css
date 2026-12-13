@@ -57,3 +57,11 @@
 .huesPhone [data-part='brand-name'] {
   color: #fff;
 }
+
+.wavePhone {
+  background: #1d6f8f;
+  color: #f4ecdc;
+}
+.wavePhone [data-part='brand-name'] {
+  color: #f4ecdc;
+}

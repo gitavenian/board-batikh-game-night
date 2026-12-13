@@ -10,6 +10,7 @@ import { FishyBackdrop } from './fishy/FishyArt';
 import { EayBackdrop } from './eay/EayArt';
 import { QuipBackdrop } from './quiplash/QuipArt';
 import { HuesBackdrop } from './hues/HuesArt';
+import { WaveBackdrop } from './wavelength/WaveArt';
 import t from './themes.module.css';
 
 /**
@@ -38,6 +39,7 @@ export const GAME_THEMES: Partial<Record<GameKey, GameTheme>> = {
   eay: { Backdrop: ({ variant }) => <EayBackdrop variant={variant} />, phoneClass: t.eayPhone! },
   quiplash: { Backdrop: ({ variant }) => <QuipBackdrop variant={variant} />, phoneClass: t.quipPhone! },
   hues: { Backdrop: ({ variant }) => <HuesBackdrop variant={variant} />, phoneClass: t.huesPhone! },
+  wavelength: { Backdrop: ({ variant }) => <WaveBackdrop variant={variant} />, phoneClass: t.wavePhone! },
 };
 
 interface ViewLike {
