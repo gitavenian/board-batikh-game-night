@@ -3,6 +3,7 @@ import { BadRequestException, HttpStatus, Injectable, NotFoundException } from '
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import mongoose, { Types, type Connection, type Model } from 'mongoose';
 import { z } from 'zod';
+import { CARD_MODEL } from '../content/schemas/card.schema';
 import { ASKED_MODEL, SEEN_MODEL } from '../content/schemas/seen-asked.schema';
 import { HistoryService } from '../night/history.service';
 import { DEVICE_SESSION_MODEL } from '../night/schemas/device-session.schema';
@@ -14,7 +15,7 @@ import { PHOTO_MODEL } from '../photos/schemas/photo.schema';
 import { HEX_COLOR, PLAYER_MODEL, type PlayerDoc } from '../players/schemas/player.schema';
 import { RESTRICTION_MODEL } from '../selection/schemas/restriction.schema';
 import { AdminBackupService } from './admin-backup.service';
-import { AdminRefusal, fingerprintOf, staleEdit } from './admin-common';
+import { AdminRefusal, fingerprintOf, seenCountsByGame, staleEdit, type SeenGame } from './admin-common';
 
 const { EJSON } = mongoose.mongo.BSON;
 
@@ -39,12 +40,17 @@ export interface AdminPlayerRow {
   active: boolean;
   isAdmin: boolean;
   wins: number;
+  /** Sounds Fishy questions seen (the per-player Seen reset applies to exactly these). */
   seen: number;
+  /** Owner-only Test Night Seen (admin player): Quiplash prompts / Wavelength warm-ups — read-only here. */
+  seenQuiplash: number;
+  seenWavelength: number;
   asked: number;
   updatedAt: string;
 }
 
 type PlayerLean = PlayerDoc & { updatedAt?: Date; createdAt?: Date };
+type Counts = { wins: Map<string, number>; seen: Record<SeenGame, Map<string, number>>; asked: Map<string, number> };
 
 /**
  * /admin Players (approved design + decisions 2026-12-05/08/09). Permanent identity = MongoDB _id —
@@ -60,6 +66,7 @@ export class AdminPlayersService {
     @InjectModel(PHOTO_MODEL) private readonly photos: Model<unknown>,
     @InjectModel(SEEN_MODEL) private readonly seen: Model<unknown>,
     @InjectModel(ASKED_MODEL) private readonly asked: Model<unknown>,
+    @InjectModel(CARD_MODEL) private readonly cards: Model<unknown>,
     @InjectModel(NIGHT_MODEL) private readonly nights: Model<NightDoc>,
     @InjectModel(DEVICE_SESSION_MODEL) private readonly sessions: Model<unknown>,
     @InjectModel(RESTRICTION_MODEL) private readonly restrictions: Model<unknown>,
@@ -68,7 +75,7 @@ export class AdminPlayersService {
     private readonly backups: AdminBackupService,
   ) {}
 
-  private row(p: PlayerLean, counts: { wins: Map<string, number>; seen: Map<string, number>; asked: Map<string, number> }): AdminPlayerRow {
+  private row(p: PlayerLean, counts: Counts): AdminPlayerRow {
     const id = String(p._id);
     return {
       id,
@@ -79,17 +86,20 @@ export class AdminPlayersService {
       active: p.active !== false,
       isAdmin: p.isAdmin === true,
       wins: counts.wins.get(id) ?? 0,
-      seen: counts.seen.get(id) ?? 0,
+      seen: counts.seen.fishy.get(id) ?? 0,
+      seenQuiplash: counts.seen.quiplash.get(id) ?? 0,
+      seenWavelength: counts.seen.wavelength.get(id) ?? 0,
       asked: counts.asked.get(id) ?? 0,
       updatedAt: (p.updatedAt ?? p.createdAt ?? new Date(0)).toISOString(),
     };
   }
 
-  private async counts(): Promise<{ wins: Map<string, number>; seen: Map<string, number>; asked: Map<string, number> }> {
+  private async counts(): Promise<Counts> {
     const group = async (model: Model<unknown>, field: string) =>
       new Map((await model.aggregate<{ _id: Types.ObjectId; n: number }>([{ $group: { _id: `$${field}`, n: { $sum: 1 } } }])).map((r) => [String(r._id), r.n]));
     const wins = new Map((await this.history.allTimeWins()).map((w) => [w.playerId, w.wins]));
-    return { wins, seen: await group(this.seen, 'player'), asked: await group(this.asked, 'subject') };
+    // `seen` = Sounds Fishy only (same number as Seen & asked); the owner-only categories are separate (ADM-01/05)
+    return { wins, seen: await seenCountsByGame(this.seen, this.cards.collection.name), asked: await group(this.asked, 'subject') };
   }
 
   async list(): Promise<AdminPlayerRow[]> {

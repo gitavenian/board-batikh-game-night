@@ -9,7 +9,7 @@ import { PhotoUrlSigner } from '../photos/photo-urls';
 import { PLAYER_MODEL, type PlayerDoc } from '../players/schemas/player.schema';
 import { SeenAdminService } from '../selection/seen-admin.service';
 import { AdminBackupService } from './admin-backup.service';
-import { AdminRefusal, fingerprintOf } from './admin-common';
+import { AdminRefusal, fingerprintOf, seenCountsByGame } from './admin-common';
 
 /**
  * /admin Seen & asked (decisions.md §3/§9 + 2026-12-08 safeguards; owner 2026-12-09):
@@ -46,15 +46,8 @@ export class AdminHistoryService {
 
   async overview() {
     const group = async (model: Model<unknown>, field: string) => new Map((await model.aggregate<{ _id: Types.ObjectId; n: number }>([{ $group: { _id: `$${field}`, n: { $sum: 1 } } }])).map((r) => [String(r._id), r.n]));
-    // Seen holds Sounds Fishy questions (everyone) and Quiplash prompts (admin player, test nights) → split by card game
-    const seenRows = await this.seen.aggregate<{ _id: { p: Types.ObjectId; g: string | null }; n: number }>([
-      { $lookup: { from: this.cards.collection.name, localField: 'card', foreignField: '_id', as: 'c' } },
-      { $group: { _id: { p: '$player', g: { $arrayElemAt: ['$c.game', 0] } }, n: { $sum: 1 } } },
-    ]);
-    const seenBy = (game: string) => new Map(seenRows.filter((r) => r._id.g === game).map((r) => [String(r._id.p), r.n]));
-    const seen = seenBy('fishy');
-    const seenQuiplash = seenBy('quiplash');
-    const seenWavelength = seenBy('wavelength');
+    // Seen holds Sounds Fishy questions (everyone) and the owner-only Quiplash prompts / Wavelength warm-ups → split by card game
+    const { fishy: seen, quiplash: seenQuiplash, wavelength: seenWavelength } = await seenCountsByGame(this.seen, this.cards.collection.name);
     const asked = await group(this.asked, 'subject');
     const identity = await this.seenAdmin.protectedIdentity();
     const players = await this.players.find({}, { names: 1, color: 1, photo: 1, isAdmin: 1, active: 1 }).sort({ createdAt: 1, _id: 1 }).lean<PlayerDoc[]>();
@@ -70,13 +63,25 @@ export class AdminHistoryService {
   }
 
   // ── per-player reset (owner 2026-12-09: kept, with safeguards) ──
+  /**
+   * The records a per-player reset applies to (ADM-01, 2026-12-14): "seen" = the player's SOUNDS FISHY
+   * Seen only — what the dialog and the counters name; the owner-only Quiplash / Wavelength Seen is never
+   * touched here — and "asked" = every Enough About You Asked record about the player.
+   */
+  private async resetFilter(playerId: Types.ObjectId, kind: 'seen' | 'asked'): Promise<Record<string, unknown>> {
+    if (kind === 'asked') return { subject: playerId };
+    const fishy = await this.cards.distinct('_id', { game: 'fishy', cardType: 'question' });
+    return { player: playerId, card: { $in: fishy } };
+  }
+
   async playerResetPreview(playerId: string, kind: 'seen' | 'asked') {
     const p = await this.players.findById(playerId, { names: 1, isAdmin: 1 }).lean<PlayerDoc>();
     if (!p) throw new NotFoundException('Player not found');
     const blockers: { code: string; message: string }[] = [];
     if (await this.openNight()) blockers.push({ code: 'unfinishedNight', message: 'A night is open — end it before resetting history.' });
     if (kind === 'seen' && p.isAdmin) blockers.push({ code: 'protectedSeen', message: "The admin player's Sounds Fishy Seen history is protected and is never reset." });
-    const ids = (await (kind === 'seen' ? this.seen.find({ player: p._id }, { _id: 1 }) : this.asked.find({ subject: p._id }, { _id: 1 })).sort({ _id: 1 }).lean()).map((r) => String((r as { _id: unknown })._id));
+    const filter = await this.resetFilter(new Types.ObjectId(playerId), kind);
+    const ids = (await (kind === 'seen' ? this.seen.find(filter, { _id: 1 }) : this.asked.find(filter, { _id: 1 })).sort({ _id: 1 }).lean()).map((r) => String((r as { _id: unknown })._id));
     return { player: { id: playerId, name: p.names.en }, kind, ok: blockers.length === 0, blockers, remove: ids.length, database: this.backups.database, fingerprint: fingerprintOf([playerId, kind, ids]) };
   }
 
@@ -86,11 +91,12 @@ export class AdminHistoryService {
     if (opts.confirmDatabase !== this.backups.database) throw new AdminRefusal('wrongDatabase', 'The confirmation does not name the connected database');
     if (opts.fingerprint !== preview.fingerprint) throw new AdminRefusal('stalePreview', 'The history changed since the preview — check again');
     await this.backups.requireCurrent(opts.backupId, [kind === 'seen' ? 'seens' : 'askeds', 'players']);
-    const oid = new Types.ObjectId(playerId);
-    const r = kind === 'seen' ? await this.seen.deleteMany({ player: oid }) : await this.asked.deleteMany({ subject: oid });
-    const left = kind === 'seen' ? await this.seen.countDocuments({ player: oid }) : await this.asked.countDocuments({ subject: oid });
+    const filter = await this.resetFilter(new Types.ObjectId(playerId), kind);
+    const r = kind === 'seen' ? await this.seen.deleteMany(filter) : await this.asked.deleteMany(filter);
+    const left = kind === 'seen' ? await this.seen.countDocuments(filter) : await this.asked.countDocuments(filter);
     if (left) throw new AdminRefusal('verifyFailed', 'Reset could not be verified — restore from the backup', 500);
-    return { removed: r.deletedCount };
+    // `remaining` = the verified count after the reset (always 0 here) — the page re-reads its counters from the server
+    return { removed: r.deletedCount, remaining: left };
   }
 
   // ── protected Seen operations (existing SeenAdminService) ──

@@ -1,7 +1,7 @@
 'use client';
 
 import type { GameKey } from '@board-batikh/shared';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { api } from '@/lib/admin-api';
 import type { PackRow } from './PacksPage';
 import { errText, Field, Marked, Switch, useToast } from './ui';
@@ -83,6 +83,39 @@ export function CardsView({ pack, onBack }: { pack: PackRow; onBack: () => void 
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<CardRow | { new: string } | null>(null);
   const [packs, setPacks] = useState<{ id: string; name: string; language: string | null; kind: string }[]>([]);
+  // ADM-03: the card list and the editor are two independent scroll areas on desktop
+  const listRef = useRef<HTMLDivElement>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const selectedId = editing && 'id' in editing ? editing.id : null;
+  const editorKey = editing ? ('id' in editing ? editing.id : `new:${editing.new}`) : null;
+  // the two panels end at the bottom of the window: their height is measured from where they start
+  const splitRef = useRef<HTMLDivElement>(null);
+  const [splitTop, setSplitTop] = useState<number | null>(null);
+  useEffect(() => {
+    const measure = () => {
+      const el = splitRef.current;
+      if (el) setSplitTop(Math.round(el.getBoundingClientRect().top + window.scrollY));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [error]);
+
+  // a newly opened card starts at the top of the editor (a save of the same card keeps the position)
+  useEffect(() => {
+    if (editorRef.current) editorRef.current.scrollTop = 0;
+  }, [editorKey]);
+  // keep the selected row visible inside the list (only the list scrolls — never the page or the editor)
+  useEffect(() => {
+    const box = listRef.current;
+    const row = selectedId ? box?.querySelector<HTMLElement>(`[data-card-row="${selectedId}"]`) : null;
+    if (!box || !row) return;
+    const head = box.querySelector('thead')?.getBoundingClientRect().height ?? 0;
+    const b = box.getBoundingClientRect();
+    const r = row.getBoundingClientRect();
+    if (r.top < b.top + head) box.scrollTop -= b.top + head - r.top + 8;
+    else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom + 8;
+  }, [selectedId, list]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -160,17 +193,17 @@ export function CardsView({ pack, onBack }: { pack: PackRow; onBack: () => void 
         })}
       </div>
       {error ? <p className={s.error}>{error}</p> : null}
-      <div className={s.split}>
-        <div className={`${s.panel} ${s.tableWrap}`}>
-          <table className={s.table}>
+      <div ref={splitRef} className={`${s.split} ${editing ? s.splitEditing : ''}`} style={splitTop !== null ? ({ '--split-top': `${splitTop}px` } as CSSProperties) : undefined}>
+        <div ref={listRef} className={`${s.panel} ${s.tableWrap} ${s.splitList}`} data-testid="cards-list">
+          <table className={`${s.table} ${s.cardTable}`}>
             <thead>
               <tr>
-                <th>ID</th>
+                <th className={s.colFit}>ID</th>
                 <th>Card</th>
-                <th>{pack.game === 'cah' ? 'Pick' : 'Type'}</th>
-                <th>Tone</th>
-                {english ? <th>Arabic</th> : null}
-                <th>On</th>
+                <th className={s.colFit}>{pack.game === 'cah' ? 'Pick' : 'Type'}</th>
+                <th className={s.colFit}>Tone</th>
+                {english ? <th className={s.colFit}>Arabic</th> : null}
+                <th className={s.colFit}>On</th>
               </tr>
             </thead>
             <tbody>
@@ -188,19 +221,19 @@ export function CardsView({ pack, onBack }: { pack: PackRow; onBack: () => void 
                 </tr>
               ) : (
                 list.rows.map((row) => (
-                  <tr key={row.id} className={`${row.enabled ? '' : s.rowOff} ${editing && 'id' in editing && editing.id === row.id ? s.rowSel : ''}`} onClick={() => setEditing(row)} style={{ cursor: 'pointer' }}>
-                    <td className={s.mono}>{row.cardId}</td>
+                  <tr key={row.id} data-card-row={row.id} aria-selected={selectedId === row.id} className={`${row.enabled ? '' : s.rowOff} ${selectedId === row.id ? s.rowSel : ''}`} onClick={() => setEditing(row)} style={{ cursor: 'pointer' }}>
+                    <td className={`${s.mono} ${s.colFit}`}>{row.cardId}</td>
                     <td>
                       <CardMini row={row} />
                     </td>
-                    <td style={{ whiteSpace: 'nowrap' }}>{row.game === 'cah' ? (row.cardType === 'black' ? `Pick ${row.pick ?? 1}` : 'White') : TYPES[`${row.game}:${row.cardType}`]?.label}</td>
-                    <td>{row.tone ? <span className={s.pill}>{TONE[row.tone]}</span> : <span className={s.hint}>—</span>}</td>
+                    <td className={s.colFit}>{row.game === 'cah' ? (row.cardType === 'black' ? `Pick ${row.pick ?? 1}` : 'White') : TYPES[`${row.game}:${row.cardType}`]?.label}</td>
+                    <td className={s.colFit}>{row.tone ? <span className={s.pill}>{TONE[row.tone]}</span> : <span className={s.hint}>—</span>}</td>
                     {english ? (
-                      <td>
+                      <td className={s.colFit}>
                         <TrPill row={row} />
                       </td>
                     ) : null}
-                    <td onClick={(e) => e.stopPropagation()}>
+                    <td className={s.colFit} data-col="on" onClick={(e) => e.stopPropagation()}>
                       <Switch on={row.enabled} label={`${row.cardId} on`} onChange={(v) => void toggle(row, v)} />
                     </td>
                   </tr>
@@ -222,7 +255,7 @@ export function CardsView({ pack, onBack }: { pack: PackRow; onBack: () => void 
             </div>
           ) : null}
         </div>
-        <div className={`${s.panel} ${s.panelPad}`} style={{ position: 'sticky', top: 20 }}>
+        <div ref={editorRef} className={`${s.panel} ${s.panelPad} ${s.splitEditor}`} data-testid="card-editor">
           {editing ? (
             <CardEditor
               key={'id' in editing ? `${editing.id}:${editing.updatedAt}` : `new:${editing.new}`}
@@ -535,7 +568,9 @@ function CardEditor({ pack, packs, card, newType, onCancel, onSaved, onDeleted }
           {error}
         </p>
       ) : null}
-      <div className={s.drawerFoot}>
+      {card && refs && !refs.deletable ? <p className={s.hint}>Can&apos;t delete: {Object.entries(refs.refs).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(' · ')}. Turn it Off instead.</p> : null}
+      {/* stays at the bottom of the editor's own scroll area, so Save / Cancel / Delete are always reachable (ADM-03) */}
+      <div className={`${s.drawerFoot} ${s.editorFoot}`}>
         {card ? (
           <button type="button" className={s.btnDanger} disabled={busy || (refs ? !refs.deletable : true)} title={refs && !refs.deletable ? 'Used in history or a restriction — turn it Off instead' : undefined} onClick={remove}>
             Delete
@@ -552,7 +587,6 @@ function CardEditor({ pack, packs, card, newType, onCancel, onSaved, onDeleted }
           </button>
         </span>
       </div>
-      {card && refs && !refs.deletable ? <p className={s.hint}>Can&apos;t delete: {Object.entries(refs.refs).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(' · ')}. Turn it Off instead.</p> : null}
     </div>
   );
 }

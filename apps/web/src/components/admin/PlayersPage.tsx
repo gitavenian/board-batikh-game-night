@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdminError, api } from '@/lib/admin-api';
 import type { Overview } from './AdminApp';
-import { Avatar, Counts, Drawer, Dialog, errText, Field, SafeOperation, Switch, useToast } from './ui';
+import { Avatar, Counts, Drawer, Dialog, errText, Field, ResetPreview, ResetResult, SafeOperation, Switch, useToast } from './ui';
 import s from './admin.module.css';
 
 export interface PlayerRow {
@@ -15,7 +15,11 @@ export interface PlayerRow {
   active: boolean;
   isAdmin: boolean;
   wins: number;
+  /** Sounds Fishy questions seen (what the per-player Seen reset removes). */
   seen: number;
+  /** Owner-only Test Night Seen of the admin player (read-only here). */
+  seenQuiplash?: number;
+  seenWavelength?: number;
   asked: number;
   updatedAt: string;
 }
@@ -146,6 +150,7 @@ export function PlayersPage({ overview }: { overview: Overview | null }) {
       <PlayerDrawer
         open={drawerOpen}
         player={editing}
+        live={editing && editing !== 'new' ? (rows?.find((r) => r.id === editing.id) ?? null) : null}
         nightOpen={!!overview?.night.open}
         onClose={() => setDrawerOpen(false)}
         onSaved={(msg) => {
@@ -158,7 +163,8 @@ export function PlayersPage({ overview }: { overview: Overview | null }) {
   );
 }
 
-type DrawerProps = { open: boolean; player: PlayerRow | 'new' | null; nightOpen: boolean; onClose: () => void; onSaved: (msg: string) => void };
+/** `live` = the same player in the freshly loaded list — the source of the Seen/Asked counters (ADM-01). */
+type DrawerProps = { open: boolean; player: PlayerRow | 'new' | null; live: PlayerRow | null; nightOpen: boolean; onClose: () => void; onSaved: (msg: string) => void };
 /** Remounted per opening so the form starts from the player's saved values. */
 function PlayerDrawer(props: DrawerProps) {
   const [n, setN] = useState(0);
@@ -170,7 +176,7 @@ function PlayerDrawer(props: DrawerProps) {
   return <PlayerDrawerBody key={n} {...props} />;
 }
 
-function PlayerDrawerBody({ open, player, nightOpen, onClose, onSaved }: DrawerProps) {
+function PlayerDrawerBody({ open, player, live, nightOpen, onClose, onSaved }: DrawerProps) {
   const toast = useToast();
   const isNew = player === 'new';
   const base = player && player !== 'new' ? player : null;
@@ -225,6 +231,9 @@ function PlayerDrawerBody({ open, player, nightOpen, onClose, onSaved }: DrawerP
     }
   }
 
+  // Counters always come from the server's latest list (re-read after every reset / save), never from the
+  // snapshot taken when the drawer opened — a reset shows its new count at once, without Save or a reload (ADM-01).
+  const counts = live ?? current;
   const name = en || current?.names.en || 'New player';
   const pron = pronoun === 'she' ? 'her' : 'him';
   return (
@@ -323,23 +332,30 @@ function PlayerDrawerBody({ open, player, nightOpen, onClose, onSaved }: DrawerP
           </div>
         </div>
         {adminOffWarn ? <p className={s.warn}>With no admin player, the protected Seen operations and the full reset stay unavailable until another player is made admin player.</p> : null}
-        {current ? (
+        {current && counts ? (
           <div className={`${s.panel} ${s.panelPad}`} style={{ background: '#FBFAF7' }}>
             <h3 className={s.panelTitle}>Seen &amp; asked</h3>
             <div className={s.row} style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-              <span>Sounds Fishy questions seen · {current.seen}</span>
-              <button type="button" className={`${s.btn} ${s.btnSmall}`} disabled={current.isAdmin || nightOpen || !current.seen} title={current.isAdmin ? "The admin player's Seen is protected" : nightOpen ? 'A night is open' : undefined} onClick={() => setReset('seen')}>
+              <span>
+                Sounds Fishy questions seen · <span data-testid="count-seen">{counts.seen}</span>
+              </span>
+              <button type="button" className={`${s.btn} ${s.btnSmall}`} disabled={current.isAdmin || nightOpen || !counts.seen} title={current.isAdmin ? "The admin player's Seen is protected" : nightOpen ? 'A night is open' : undefined} onClick={() => setReset('seen')}>
                 Reset
               </button>
             </div>
             <div className={s.row} style={{ justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
               <span>
-                Enough About You asked about {pron} · {current.asked}
+                Enough About You asked about {pron} · <span data-testid="count-asked">{counts.asked}</span>
               </span>
-              <button type="button" className={`${s.btn} ${s.btnSmall}`} disabled={nightOpen || !current.asked} title={nightOpen ? 'A night is open' : undefined} onClick={() => setReset('asked')}>
+              <button type="button" className={`${s.btn} ${s.btnSmall}`} disabled={nightOpen || !counts.asked} title={nightOpen ? 'A night is open' : undefined} onClick={() => setReset('asked')}>
                 Reset
               </button>
             </div>
+            {current.isAdmin || counts.seenQuiplash || counts.seenWavelength ? (
+              <p className={s.hint} style={{ marginTop: 10 }}>
+                Owner-only test-night Seen (kept, not reset here): Quiplash prompts · <span data-testid="count-seen-quiplash">{counts.seenQuiplash ?? 0}</span> · Wavelength warm-ups · <span data-testid="count-seen-wavelength">{counts.seenWavelength ?? 0}</span>
+              </p>
+            ) : null}
           </div>
         ) : null}
         {error ? (
@@ -380,10 +396,11 @@ function PlayerDrawerBody({ open, player, nightOpen, onClose, onSaved }: DrawerP
             title={reset === 'seen' ? `Reset ${current.names.en}'s Sounds Fishy Seen?` : `Reset Enough About You "asked about ${pron}"?`}
             purpose={`reset-${reset ?? 'x'}`}
             loadPreview={() => api.get(`/admin/history/player/${current.id}/${reset}/preview`)}
-            renderPreview={(p: { remove: number }) => <Counts items={[['records removed', p.remove]]} />}
+            renderPreview={(p: { remove: number }) => <ResetPreview remove={p.remove} what={reset === 'seen' ? 'Sounds Fishy Seen' : 'Enough About You Asked'} />}
+            canApply={(p: { remove: number }) => p.remove > 0}
             actionLabel="Reset"
             apply={(p, ctx) => api.post(`/admin/history/player/${current.id}/${reset}/reset`, { fingerprint: p.fingerprint, backupId: ctx.backupId, confirmDatabase: ctx.confirmDatabase })}
-            renderResult={(r: { removed: number }) => <p>{r.removed} record(s) removed.</p>}
+            renderResult={(r: { removed: number }) => <ResetResult removed={r.removed} />}
             onClose={() => setReset(null)}
             onDone={() => onSaved('History reset')}
           />

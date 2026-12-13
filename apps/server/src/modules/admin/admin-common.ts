@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import type { Readable } from 'node:stream';
+import type { Model } from 'mongoose';
 import { z } from 'zod';
 
 /**
@@ -75,3 +76,18 @@ export function resolveBackupRoot(configured: string | undefined): { root: strin
 }
 
 export const BACKUP_ID = /^admin-\d{8}-\d{9}-[a-z0-9-]{1,40}$/;
+
+/**
+ * Seen records per player, split by the seen card's game. The Seen collection holds Sounds Fishy
+ * questions (everyone, strict) AND the owner-only Test Night categories (Quiplash prompts, Wavelength
+ * warm-ups — the admin player only), so a plain count per player mixes them (ADM-01/05, 2026-12-14).
+ */
+export type SeenGame = 'fishy' | 'quiplash' | 'wavelength';
+export async function seenCountsByGame(seen: Model<unknown>, cardsCollection: string): Promise<Record<SeenGame, Map<string, number>>> {
+  const rows = await seen.aggregate<{ _id: { p: unknown; g: string | null }; n: number }>([
+    { $lookup: { from: cardsCollection, localField: 'card', foreignField: '_id', as: 'c' } },
+    { $group: { _id: { p: '$player', g: { $arrayElemAt: ['$c.game', 0] } }, n: { $sum: 1 } } },
+  ]);
+  const by = (game: SeenGame) => new Map(rows.filter((r) => r._id.g === game).map((r) => [String(r._id.p), r.n]));
+  return { fishy: by('fishy'), quiplash: by('quiplash'), wavelength: by('wavelength') };
+}

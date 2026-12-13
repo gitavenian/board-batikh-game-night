@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/admin-api';
 import type { Overview } from './AdminApp';
-import { Avatar, Counts, errText, SafeOperation } from './ui';
+import { Avatar, Counts, errText, ResetPreview, ResetResult, SafeOperation } from './ui';
 import s from './admin.module.css';
 
 interface HistoryOverview {
@@ -61,7 +61,7 @@ export function HistoryPage({ overview }: { overview: Overview | null }) {
       <header className={s.head}>
         <div>
           <h1 className={s.title}>Seen &amp; asked</h1>
-          <p className={s.sub}>Sounds Fishy questions a player has seen · Enough About You questions asked about them · kept across nights</p>
+          <p className={s.sub}>Sounds Fishy questions a player has seen · Enough About You questions asked about them · the admin player&apos;s Quiplash + Wavelength test-night Seen · kept across nights</p>
         </div>
         <div className={s.actions}>
           <button type="button" className={s.btn} disabled={!!blocked || !admin} onClick={() => setOp({ kind: 'markKnown' })}>
@@ -85,6 +85,8 @@ export function HistoryPage({ overview }: { overview: Overview | null }) {
               <th>Player</th>
               <th colSpan={2}>Sounds Fishy seen</th>
               <th colSpan={2}>Enough About You asked</th>
+              <th title="Owner-only: prompts assigned to the admin player in test nights">Quiplash seen</th>
+              <th title="Owner-only: warm-ups revealed while the admin player played a test night">Wavelength seen</th>
               <th>
                 <span className={s.sr}>Reset</span>
               </th>
@@ -103,14 +105,21 @@ export function HistoryPage({ overview }: { overview: Overview | null }) {
                 <td style={{ whiteSpace: 'nowrap' }}>
                   {p.seen} of {data?.totals.fishyQuestions}
                 </td>
-                <td style={{ width: '18%' }}>
+                <td style={{ width: '13%' }}>
                   <Bar value={p.seen} max={data?.totals.fishyQuestions ?? 0} color="#3BA1C8" />
                 </td>
                 <td style={{ whiteSpace: 'nowrap' }}>
                   {p.asked} of {data?.totals.eayQuestions}
                 </td>
-                <td style={{ width: '18%' }}>
+                <td style={{ width: '13%' }}>
                   <Bar value={p.asked} max={data?.totals.eayQuestions ?? 0} color="#D24444" />
+                </td>
+                {/* owner-only categories: tracked for the admin player only (Test Nights) — "—" for everyone else unless records exist */}
+                <td style={{ whiteSpace: 'nowrap' }} data-col="quiplash">
+                  {p.isAdmin || p.seenQuiplash ? `${p.seenQuiplash ?? 0} of ${data?.totals.quiplashPrompts ?? 0}` : <span className={s.muted}>—</span>}
+                </td>
+                <td style={{ whiteSpace: 'nowrap' }} data-col="wavelength">
+                  {p.isAdmin || p.seenWavelength ? `${p.seenWavelength ?? 0} of ${data?.totals.wavelengthWarmups ?? 0}` : <span className={s.muted}>—</span>}
                 </td>
                 <td style={{ whiteSpace: 'nowrap' }}>
                   <button type="button" className={`${s.btn} ${s.btnSmall}`} disabled={!!blocked || p.isAdmin || !p.seen} title={p.isAdmin ? "The admin player's Seen is protected" : undefined} onClick={() => setOp({ kind: 'player', id: p.id, name: p.name, what: 'seen' })}>
@@ -165,7 +174,7 @@ export function HistoryPage({ overview }: { overview: Overview | null }) {
         </table>
       </div>
       <p className={s.hint} style={{ marginTop: 14 }}>
-        Test nights: Asked is kept; Seen is kept only for the admin player. Only the question the Guesser picked is marked seen.
+        Test nights: Asked is kept; Seen is kept only for the admin player. Only the question the Guesser picked is marked seen (options not picked, practice questions and personal questions are never recorded).
         {overview?.database.kind === 'real' ? ' You are on the real database — every operation here asks for a backup first.' : ''}
       </p>
 
@@ -174,10 +183,11 @@ export function HistoryPage({ overview }: { overview: Overview | null }) {
         title={op?.kind === 'player' ? `Reset ${op.name}'s ${op.what === 'seen' ? 'Sounds Fishy Seen' : 'Enough About You Asked'}?` : ''}
         purpose="reset-player-history"
         loadPreview={() => (op?.kind === 'player' ? api.get(`/admin/history/player/${op.id}/${op.what}/preview`) : Promise.reject(new Error('no op')))}
-        renderPreview={(p: { remove: number }) => <Counts items={[['records removed', p.remove]]} />}
+        renderPreview={(p: { remove: number; kind: 'seen' | 'asked' }) => <ResetPreview remove={p.remove} what={p.kind === 'seen' ? 'Sounds Fishy Seen' : 'Enough About You Asked'} />}
+        canApply={(p: { remove: number }) => p.remove > 0}
         actionLabel="Reset"
         apply={(p, ctx) => (op?.kind === 'player' ? api.post(`/admin/history/player/${op.id}/${op.what}/reset`, { fingerprint: p.fingerprint, backupId: ctx.backupId, confirmDatabase: ctx.confirmDatabase }) : Promise.reject(new Error('no op')))}
-        renderResult={(r: { removed: number }) => <p>{r.removed} record(s) removed.</p>}
+        renderResult={(r: { removed: number }) => <ResetResult removed={r.removed} />}
         onClose={() => setOp(null)}
         onDone={load}
       />
@@ -189,7 +199,7 @@ export function HistoryPage({ overview }: { overview: Overview | null }) {
         renderPreview={(p: { keep: number; remove: number; affectedPlayers: number }) => (
           <>
             <p>{admin?.name ?? 'The admin player'}&apos;s Seen is kept. Asked and everything else stay.</p>
-            <Counts items={[['removed', p.remove], ['players affected', p.affectedPlayers], ['admin Seen kept', p.keep]]} />
+            <Counts items={[['will be removed', p.remove], ['players affected', p.affectedPlayers], ['admin Seen kept', p.keep]]} />
           </>
         )}
         actionLabel="Reset others' Seen"
@@ -227,7 +237,7 @@ export function HistoryPage({ overview }: { overview: Overview | null }) {
             <p>
               <b>Clears</b> all night history (results, wins, earned stickers), live state, phone sessions, Asked, repetition history and every Seen record except the admin player&apos;s:
             </p>
-            <Counts items={[['nights', p.clears.nights ?? 0], ['Seen removed', p.clears.seensRemoved ?? 0], ['Asked', p.clears.askeds ?? 0], ['playthroughs', p.clears.playthroughs ?? 0], ['cards shown', p.clears.cardshowns ?? 0], ['name history', p.clears.cardnamehistories ?? 0], ['phone sessions', p.clears.devicesessions ?? 0], ['live state', p.clears.livestates ?? 0]]} />
+            <Counts items={[['nights', p.clears.nights ?? 0], ['Seen (others)', p.clears.seensRemoved ?? 0], ['Asked', p.clears.askeds ?? 0], ['playthroughs', p.clears.playthroughs ?? 0], ['cards shown', p.clears.cardshowns ?? 0], ['name history', p.clears.cardnamehistories ?? 0], ['phone sessions', p.clears.devicesessions ?? 0], ['live state', p.clears.livestates ?? 0]]} />
             <p>
               <b>Keeps</b> players, photos, games + stickers, settings, packs, cards and private restrictions:
             </p>

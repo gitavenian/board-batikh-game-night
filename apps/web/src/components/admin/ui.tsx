@@ -137,6 +137,8 @@ export function SafeOperation(props: {
   purpose: string;
   loadPreview: () => Promise<Loose>;
   renderPreview: (p: Loose) => ReactNode;
+  /** Extra client-side gate on the preview (e.g. nothing to remove → no backup / confirmation steps). */
+  canApply?: (p: Loose) => boolean;
   needsBackup?: boolean;
   confirmPhrase?: string;
   confirmLabel?: string;
@@ -154,7 +156,7 @@ export function SafeOperation(props: {
 }
 
 /** Mounted fresh every time the dialog opens (its state starts clean). */
-function SafeBody({ purpose, loadPreview, renderPreview, needsBackup = true, confirmPhrase, confirmLabel, actionLabel, apply, renderResult, onClose, onDone }: Parameters<typeof SafeOperation>[0]) {
+function SafeBody({ purpose, loadPreview, renderPreview, canApply, needsBackup = true, confirmPhrase, confirmLabel, actionLabel, apply, renderResult, onClose, onDone }: Parameters<typeof SafeOperation>[0]) {
   const [preview, setPreview] = useState<SafePreview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [backupId, setBackupId] = useState<string | null>(null);
@@ -201,7 +203,8 @@ function SafeBody({ purpose, loadPreview, renderPreview, needsBackup = true, con
       setBusy(false);
     }
   }
-  const ready = preview?.ok && (!needsBackup || backupId) && db.trim() === database && (!confirmPhrase || phrase === confirmPhrase);
+  const usable = !!preview?.ok && (!canApply || canApply(preview));
+  const ready = usable && (!needsBackup || backupId) && db.trim() === database && (!confirmPhrase || phrase === confirmPhrase);
 
   if (result)
     return (
@@ -230,7 +233,7 @@ function SafeBody({ purpose, loadPreview, renderPreview, needsBackup = true, con
           </ul>
         </div>
       ) : null}
-      {preview?.ok ? (
+      {usable ? (
         <ol className={s.steps}>
           <li className={`${s.step} ${s.stepDone}`}>
             <span className={s.stepNum}>1</span> Preview checked (nothing changed yet).
@@ -293,6 +296,24 @@ const BLOCKER_TEXT: Record<string, string> = {
   noAdminPlayer: 'No admin player is set.',
   multipleAdminPlayers: 'More than one admin player is set.',
 };
+
+/**
+ * Per-player history reset wording (ADM-01): BEFORE the confirmation the preview says what WILL be removed
+ * (the exact records the server will delete); AFTER it the result says what WAS removed. A preview with
+ * nothing to remove says so instead of showing a bare 0 (and the dialog offers no backup / confirm steps).
+ */
+export function ResetPreview({ remove, what }: { remove: number; what: string }) {
+  if (!remove) return <p className={s.hint}>Nothing to remove — there are no {what} records for this player right now.</p>;
+  return (
+    <>
+      <p>Nothing has changed yet. After you confirm, these {what} records will be removed:</p>
+      <Counts items={[['will be removed', remove]]} />
+    </>
+  );
+}
+export function ResetResult({ removed }: { removed: number }) {
+  return <Counts items={[['removed', removed]]} />;
+}
 
 export function Counts({ items }: { items: [string, number | string][] }) {
   return (

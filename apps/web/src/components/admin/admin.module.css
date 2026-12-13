@@ -840,11 +840,59 @@
 }
 
 /* ── cards page ── */
+/*
+ * ADM-03/04 (2026-12-14): the list gets the width it needs — a slim placeholder column until a card is
+ * opened, then a narrower editor than before (min 340px) — and the list and the editor are two
+ * independent scroll areas, each at most one screen tall (no page-long editor pushing the list).
+ */
 .split {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(380px, 1fr);
+  grid-template-columns: minmax(0, 1fr) 260px;
   gap: 20px;
   align-items: start;
+}
+.splitEditing {
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 0.55fr);
+}
+.splitList,
+.splitEditor {
+  /* from the panels' own top to the window bottom (minus the page's bottom padding): the page itself never scrolls */
+  max-height: max(320px, calc(100vh - var(--split-top, 120px) - 64px));
+  min-height: 240px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.splitEditor {
+  padding-bottom: 0;
+}
+.editorFoot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: 0 -24px;
+  padding: 12px 24px 18px;
+  border-top: 1px solid var(--a-line);
+  background: #fff;
+}
+/* compact card table: every column fits inside the panel at 1366px (whole ON switch visible) */
+.cardTable th,
+.cardTable td {
+  padding-left: 10px;
+  padding-right: 10px;
+}
+.cardTable thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.cardTable .colFit {
+  width: 1%;
+  white-space: nowrap;
+}
+.cardTable .mini {
+  max-width: none;
+  overflow-wrap: anywhere;
 }
 .mini {
   display: block;

@@ -281,10 +281,36 @@ describe.skipIf(!mongoUp)('/admin API (e2e)', () => {
     const adminRow = ov.players.find((p: { id: string }) => p.id === P.admin);
     expect(adminRow).toMatchObject({ seen: 3, seenQuiplash: 1 });
     expect((await json('GET', `/admin/history/player/${P.admin}/seen/preview`)).blockers.map((b: { code: string }) => b.code)).toEqual(['protectedSeen']);
+    // the Players list counts Sounds Fishy Seen only (same number as Seen & asked); owner-only categories apart (ADM-01/05)
+    const listed = (await json('GET', '/admin/players')).find((p: { id: string }) => p.id === P.admin);
+    expect(listed).toMatchObject({ seen: 3, seenQuiplash: 1, seenWavelength: 0 });
+    // a former admin player's owner-only Quiplash Seen is NOT part of their per-player Sounds Fishy Seen reset
+    const bQl = await conn.db!.collection('seens').insertOne({ player: new Types.ObjectId(P.b), card: ql, seenAt: new Date() });
     const pv = await json('GET', `/admin/history/player/${P.b}/seen/preview`);
     expect(pv).toMatchObject({ ok: true, remove: 3 });
+    expect((await json('GET', '/admin/players')).find((p: { id: string }) => p.id === P.b)).toMatchObject({ seen: 3, seenQuiplash: 1 });
     const r = await json('POST', `/admin/history/player/${P.b}/seen/reset`, { fingerprint: pv.fingerprint, confirmDatabase: db, backupId: await backup('reset-seen') });
-    expect(r.removed).toBe(3);
+    expect(r).toEqual({ removed: 3, remaining: 0 });
+    // counters are authoritative right after the reset (no save / reload needed)
+    expect((await json('GET', '/admin/players')).find((p: { id: string }) => p.id === P.b)).toMatchObject({ seen: 0, seenQuiplash: 1 });
+    expect((await json('GET', '/admin/history')).players.find((p: { id: string }) => p.id === P.b)).toMatchObject({ seen: 0, seenQuiplash: 1 });
+    expect(await conn.db!.collection('seens').countDocuments({ _id: bQl.insertedId })).toBe(1);
+    await conn.db!.collection('seens').deleteOne({ _id: bQl.insertedId });
+    // EAY Asked: preview = the records that WILL be removed (never 0 when there are some), result = removed, counters update at once
+    const eayPack = (await conn.db!.collection('packs').insertOne({ game: 'eay', kind: 'cards', language: 'en', style: 'General', name: 'Enough About You - English - General', enabled: true })).insertedId;
+    for (let i = 1; i <= 2; i++) {
+      const c = (await conn.db!.collection('cards').insertOne({ cardId: `EA-EG-00${i}`, pack: eayPack, game: 'eay', cardType: 'question', text: `Synthetic EAY ${i}?`, tone: 'general', enabled: true })).insertedId;
+      await conn.db!.collection('askeds').insertOne({ subject: new Types.ObjectId(P.b), card: c, askedAt: new Date() });
+    }
+    expect((await json('GET', '/admin/players')).find((p: { id: string }) => p.id === P.b)).toMatchObject({ asked: 2 });
+    const ap = await json('GET', `/admin/history/player/${P.b}/asked/preview`);
+    expect(ap).toMatchObject({ ok: true, kind: 'asked', remove: 2 });
+    expect(await json('POST', `/admin/history/player/${P.b}/asked/reset`, { fingerprint: ap.fingerprint, confirmDatabase: db, backupId: await backup('reset-asked') })).toEqual({ removed: 2, remaining: 0 });
+    expect((await json('GET', '/admin/players')).find((p: { id: string }) => p.id === P.b)).toMatchObject({ asked: 0 });
+    expect((await json('GET', '/admin/history')).players.find((p: { id: string }) => p.id === P.b)).toMatchObject({ asked: 0 });
+    expect(await json('GET', `/admin/history/player/${P.b}/asked/preview`)).toMatchObject({ remove: 0 });
+    // the admin player's Asked can be reset (only their Sounds Fishy Seen is protected)
+    expect((await json('GET', `/admin/history/player/${P.admin}/asked/preview`)).ok).toBe(true);
     // stale preview
     const pv2 = await json('GET', `/admin/history/player/${P.b}/seen/preview`);
     await conn.db!.collection('seens').insertOne({ player: new Types.ObjectId(P.b), card: q[0], seenAt: new Date() });

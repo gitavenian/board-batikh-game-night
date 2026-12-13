@@ -94,7 +94,7 @@ export function PacksPage({ onImport }: { onImport: () => void }) {
       </header>
       <div className={s.tabs} role="tablist" aria-label="Games">
         {GAME_KEYS.map((g) => (
-          <button key={g} type="button" role="tab" aria-selected={game === g} className={`${s.tab} ${game === g ? s.tabOn : ''}`} onClick={() => (setGame(g), setPacks(null))}>
+          <button key={g} type="button" role="tab" aria-selected={game === g} className={`${s.tab} ${game === g ? s.tabOn : ''}`} onClick={() => g !== game && (setGame(g), setPacks(null))}>
             {GAME_DISPLAY_NAMES[g]}
             <span>{summary.find((x) => x.game === g)?.packs ?? 0}</span>
           </button>
