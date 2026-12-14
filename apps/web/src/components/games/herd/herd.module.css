@@ -1319,11 +1319,13 @@ button.card:active {
    bottom-right), outside the player ring (seats start at x ≥ 356 for 4…9 players; this box ends at x = 344) — it
    never covers a seat */
 .cornerHint {
+  /* left 56 / width 296 (2026-12-15): the text starts ≈ 77 px from the edge — outside a TV's 3.5 % overscan band
+     (67 px); the right edge (352) stays clear of the lowest-left seat (377) */
   position: absolute;
-  left: 40px;
+  left: 56px;
   bottom: 40px;
   box-sizing: border-box;
-  width: 304px;
+  width: 296px;
   padding: 12px 18px;
   border: 3px solid var(--h-ink);
   border-radius: 18px;

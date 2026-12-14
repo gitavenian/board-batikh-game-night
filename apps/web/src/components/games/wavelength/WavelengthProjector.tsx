@@ -23,6 +23,8 @@ const WL_SAFE_BOTTOM = 116;
  * the safe band; <Balanced> then top-aligns it and the bottom result line ran under the Next pill and the stripes.
  * Measure the board against the band (top → `gap` above the footer hint) and scale it down from its top with the
  * CSS `scale` property (independent of <Balanced>'s `translate`); never below 70 %. Short texts are unchanged.
+ * A board taller than 90 % of the stage is left in place by <Balanced> (it treats it as a full-stage layer), so it
+ * would stay at y = 0, inside a TV's overscan: then FitRow starts it at the band top itself (2026-12-15).
  */
 function FitRow({ children, fitKey }: { children: ReactNode; fitKey: unknown }) {
   const ref = useRef<HTMLDivElement | null>(null);
@@ -33,12 +35,14 @@ function FitRow({ children, fitKey }: { children: ReactNode; fitKey: unknown }) 
     const run = () => {
       if (!alive) return;
       el.style.scale = '';
+      el.style.top = '';
       const hint = el.parentElement?.querySelector<HTMLElement>(`:scope > .${s.hint}`);
       const bandBottom = hint && hint.offsetHeight ? hint.offsetTop - BALANCE_BAND.gap : 1080 - WL_SAFE_BOTTOM;
       const room = bandBottom - BALANCE_BAND.top;
       if (el.offsetHeight > room + 1) {
         el.style.transformOrigin = 'top center';
         el.style.scale = String(Math.max(0.7, room / el.offsetHeight).toFixed(3));
+        if (el.offsetHeight >= 1080 * 0.9) el.style.top = `${BALANCE_BAND.top}px`;
       }
     };
     run();

@@ -379,7 +379,10 @@ function Winner({ view, players, finished, stickerUrl }: { view: FishyProjectorV
           })
         }
       />
-      <p className={s.backLine}>Any phone: Back to menu</p>
+      {/* anchored (2026-12-15): <Balanced> moved this footer with the composition, down to 20 px from the TV edge */}
+      <p className={s.backLine} data-anchor>
+        Any phone: Back to menu
+      </p>
     </>
   );
 }
