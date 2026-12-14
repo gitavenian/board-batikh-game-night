@@ -187,6 +187,13 @@
   font-size: 34px;
   fill: var(--w-ink);
 }
+/* above the warm-up needles: a cream halo keeps the number readable where a needle crosses it */
+.bandNumOver {
+  paint-order: stroke;
+  stroke: var(--w-cream);
+  stroke-width: 8px;
+  stroke-linejoin: round;
+}
 /* the starry cover (owner WL-MOTION-01 2026-12-14). Its resting angle --rest comes from a NON-secret seed (the
    turn number), never from the target. spin stage: spins continuously; the psychic taps Spin (clue stage): it slows
    down and settles in ~2.2 s (like the psychic's 2 s phone wheel); afterwards it rests at --rest. */

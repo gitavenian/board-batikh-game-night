@@ -125,7 +125,7 @@ export function Dial({
             return d ? (
               <g key={k} className={s.band}>
                 <path d={d} fill={c} stroke={WAVE.ink} strokeWidth={3} />
-                {m > 1 && m < 99 ? (
+                {m > 1 && m < 99 && !pins.length ? (
                   <text x={x} y={y} textAnchor="middle" dominantBaseline="middle" className={s.bandNum} transform={`rotate(${((m - 50) * 1.8).toFixed(0)} ${x.toFixed(0)} ${y.toFixed(0)})`}>
                     {n}
                   </text>
@@ -157,6 +157,20 @@ export function Dial({
           </g>
         );
       })}
+      {/* warm-up reveal (owner 2026-12-15): the guess pins sit on the rim, so the zone numbers move inward (still inside
+          their zone) and are drawn above the needles — a pin never covers a number */}
+      {cover === 'open' && pins.length
+        ? bands.map(([k, , n]) => {
+            const m = target! + k * Z + Z / 2;
+            if (!(m > 1 && m < 99)) return null;
+            const [x, y] = pt(m, R - 118);
+            return (
+              <text key={`n${k}`} x={x} y={y} textAnchor="middle" dominantBaseline="middle" className={`${s.bandNum} ${s.bandNumOver}`} transform={`rotate(${((m - 50) * 1.8).toFixed(0)} ${x.toFixed(0)} ${y.toFixed(0)})`}>
+                {n}
+              </text>
+            );
+          })
+        : null}
       {mirror.map((m, i) => {
         const [x, y] = pt(m.pos, R - 30);
         const [lx, ly] = pt(m.pos, R + 70);
