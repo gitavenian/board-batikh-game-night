@@ -149,7 +149,8 @@ button.white {
   width: 540px;
   min-height: 740px;
   padding: 60px 54px 120px;
-  font-size: 58px;
+  /* --fit: measured shrink for long cards on the projector (CahArt useFit, P1-4) */
+  font-size: calc(58px * var(--fit, 1));
   font-weight: 900;
 }
 .black_medium {
@@ -188,13 +189,13 @@ button.white {
   width: 205px;
   min-height: 268px;
   padding: 20px 18px;
-  font-size: 27px;
+  font-size: calc(27px * var(--fit, 1));
 }
 .white_small {
   width: 150px;
   min-height: 196px;
   padding: 14px 12px;
-  font-size: 19px;
+  font-size: calc(19px * var(--fit, 1));
 }
 .white_phone {
   width: 100%;
@@ -383,6 +384,26 @@ button.white {
 .ruleWide b {
   margin-top: 14px;
   font-size: 40px;
+}
+/* more than 10 tiles (4 rows): shorter tiles so the last row stays on the 1080 px projector */
+.rulesCompact {
+  gap: 18px;
+  margin-top: 18px;
+}
+.rulesCompact .rule {
+  min-height: 150px;
+  padding: 18px 24px;
+}
+.rulesCompact .ruleWide {
+  min-height: 0;
+}
+.rulesCompact .rule b {
+  margin-top: 12px;
+  font-size: 40px;
+}
+.rulesCompact .ruleWide b {
+  margin-top: 8px;
+  font-size: 34px;
 }
 .ruleOn {
   background: #000;

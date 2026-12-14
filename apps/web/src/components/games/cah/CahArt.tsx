@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import type { CahSegment } from './types';
 import s from './cah.module.css';
 
@@ -103,10 +103,49 @@ function BlackText({ text }: { text: string }) {
   );
 }
 
-export function BlackCard({ text, pick, dir = 'ltr', segments, size = 'big', className, style, children, selected, onClick }: { text: string; pick?: number; dir?: 'ltr' | 'rtl'; segments?: CahSegment[]; size?: 'big' | 'medium' | 'small' | 'phone' | 'mini'; className?: string; style?: CSSProperties; children?: ReactNode; selected?: boolean; onClick?: () => void }) {
+/**
+ * P1-4 (2026-12-14): real cards reach 139 characters (black) and written answers 120, which overflowed the projector
+ * cards (off the screen / out of the white cards). Shrink the card's text (`--fit`) in small steps until its content fits
+ * its height (a fixed height, or a max-height given by the screen); never below 45 %. Phones are not changed.
+ */
+/** Content past the card's inner edge? In-flow children are measured against the bottom padding (it holds the PICK
+ * badge; flex containers leave it out of scrollHeight in some engines); absolutely positioned badges do not count. */
+function overflowing(el: HTMLElement): boolean {
+  const pb = parseFloat(getComputedStyle(el).paddingBottom) || 0;
+  const kids = [...el.children].filter((c): c is HTMLElement => c instanceof HTMLElement && getComputedStyle(c).position !== 'absolute');
+  const bottom = kids.length ? Math.max(...kids.map((c) => c.offsetTop + c.offsetHeight)) : 0;
+  return el.scrollHeight > el.clientHeight + 1 || bottom > el.clientHeight - pb + 1;
+}
+
+function useFit(on: boolean, key: string) {
+  const ref = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!on || !el) return;
+    let alive = true;
+    const run = () => {
+      if (!alive) return;
+      let f = 1;
+      el.style.setProperty('--fit', '1');
+      while (f > 0.45 && overflowing(el)) {
+        f = Math.round((f - 0.05) * 100) / 100;
+        el.style.setProperty('--fit', String(f));
+      }
+    };
+    run();
+    void document.fonts?.ready.then(run);
+    return () => {
+      alive = false;
+    };
+  }, [on, key]);
+  return ref;
+}
+
+export function BlackCard({ text, pick, dir = 'ltr', segments, size = 'big', className, style, children, selected, onClick, fit = false }: { fit?: boolean; text: string; pick?: number; dir?: 'ltr' | 'rtl'; segments?: CahSegment[]; size?: 'big' | 'medium' | 'small' | 'phone' | 'mini'; className?: string; style?: CSSProperties; children?: ReactNode; selected?: boolean; onClick?: () => void }) {
   const Tag = onClick ? 'button' : 'div';
+  const fitRef = useFit(fit, `${text}|${JSON.stringify(segments ?? null)}|${pick ?? ''}|${String(style?.maxHeight ?? '')}`);
   return (
-    <Tag type={onClick ? 'button' : undefined} className={`${s.black} ${s[`black_${size}`]} ${selected ? s.selected : ''} ${className ?? ''}`} style={style} dir={dir} onClick={onClick} aria-pressed={onClick ? !!selected : undefined}>
+    <Tag ref={fitRef as never} type={onClick ? 'button' : undefined} className={`${s.black} ${s[`black_${size}`]} ${selected ? s.selected : ''} ${className ?? ''}`} style={style} dir={dir} onClick={onClick} aria-pressed={onClick ? !!selected : undefined}>
       <span className={s.blackText}>{segments ? <Segments segments={segments} /> : <BlackText text={text} />}</span>
       {children}
       {pick ? <PickBadge pick={pick} /> : null}
@@ -116,8 +155,10 @@ export function BlackCard({ text, pick, dir = 'ltr', segments, size = 'big', cla
 
 export function WhiteCard({ text, dir = 'ltr', size = 'medium', className, style, selected, order, onClick, children }: { text?: ReactNode; dir?: 'ltr' | 'rtl'; size?: 'big' | 'medium' | 'small' | 'phone'; className?: string; style?: CSSProperties; selected?: boolean; order?: number | null; onClick?: () => void; children?: ReactNode }) {
   const Tag = onClick ? 'button' : 'div';
+  // projector answer cards have a fixed size: long answers shrink to fit (P1-4); phone cards grow with the text
+  const fitRef = useFit(typeof text === 'string' && (size === 'medium' || size === 'small'), `${typeof text === 'string' ? text : ''}|${size}`);
   return (
-    <Tag type={onClick ? 'button' : undefined} className={`${s.white} ${s[`white_${size}`]} ${selected ? s.selected : ''} ${className ?? ''}`} style={style} dir={dir} onClick={onClick} aria-pressed={onClick ? !!selected : undefined}>
+    <Tag ref={fitRef as never} type={onClick ? 'button' : undefined} className={`${s.white} ${s[`white_${size}`]} ${selected ? s.selected : ''} ${className ?? ''}`} style={style} dir={dir} onClick={onClick} aria-pressed={onClick ? !!selected : undefined}>
       {typeof text === 'string' ? <TemplateText text={text} /> : text}
       {children}
       {selected ? <span className={s.check}>{order ?? '✓'}</span> : null}

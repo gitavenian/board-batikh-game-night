@@ -26,7 +26,10 @@ function isAnchor(el: HTMLElement): boolean {
   return String(el.className).split(/\s+/).some((c) => ANCHOR.test(c));
 }
 
-export function Balanced({ children, className, style, top = 70, bottom = 40, gap = 28, stage = 1080 }: { children: ReactNode; className?: string; style?: CSSProperties; top?: number; bottom?: number; gap?: number; stage?: number }) {
+/** The default band (stage px) — exported so a screen that fits its own content to the band uses the same numbers. */
+export const BALANCE_BAND = { top: 70, bottom: 40, gap: 28 } as const;
+
+export function Balanced({ children, className, style, top = BALANCE_BAND.top, bottom = BALANCE_BAND.bottom, gap = BALANCE_BAND.gap, stage = 1080 }: { children: ReactNode; className?: string; style?: CSSProperties; top?: number; bottom?: number; gap?: number; stage?: number }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const root = ref.current;

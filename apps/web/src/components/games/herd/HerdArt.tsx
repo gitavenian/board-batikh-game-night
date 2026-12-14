@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import s from './herd.module.css';
 
 /**
@@ -113,17 +113,53 @@ export function PinkCow({ width = 190, className, style }: { width?: number; cla
 }
 
 /** White question card with a mint (or pink) wave and the peeking cow (owner HM-04 2026-12-12: no "Question n" label on any card). */
+/**
+ * P1-4 (2026-12-14): the projector card keeps its size, so a long question (real maxima: en 92, ar 78, hy 91 characters)
+ * would run into the wave/cow. Measure after layout and shrink the text in small steps until it sits above the wave
+ * (never below 45 % of the normal size). Phone cards scroll with the page and are not changed.
+ */
+function useFitText(on: boolean, deps: unknown[]) {
+  const card = useRef<HTMLElement | null>(null);
+  const txt = useRef<HTMLSpanElement | null>(null);
+  const [fit, setFit] = useState(1);
+  useLayoutEffect(() => {
+    if (!on) return;
+    let alive = true;
+    const run = () => {
+      const c = card.current;
+      const el = txt.current;
+      if (!alive || !c || !el) return;
+      let f = 1;
+      el.style.setProperty('--qfit', '1');
+      while (f > 0.45 && el.offsetTop + el.offsetHeight > c.clientHeight + 1) {
+        f = Math.round((f - 0.05) * 100) / 100;
+        el.style.setProperty('--qfit', String(f));
+      }
+      setFit(f);
+    };
+    run();
+    void document.fonts?.ready.then(run);
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on, ...deps]);
+  return { card, txt, fit };
+}
+
 export function QuestionCard({ text, dir = 'ltr', wave = 'mint', size = 'projector', children, selected, onClick, className, style }: { text: ReactNode; dir?: 'ltr' | 'rtl'; wave?: 'mint' | 'pink'; size?: 'projector' | 'phone' | 'small'; children?: ReactNode; selected?: boolean; onClick?: () => void; className?: string; style?: CSSProperties }) {
   const Tag = onClick ? 'button' : 'div';
+  const qtext = (style as Record<string, unknown> | undefined)?.['--qtext'];
+  const { card, txt, fit } = useFitText(size === 'projector', [text, dir, qtext, style?.width]);
   return (
-    <Tag type={onClick ? 'button' : undefined} className={`${s.card} ${s[`card_${size}`]} ${selected ? s.cardSelected : ''} ${className ?? ''}`} style={style} onClick={onClick} aria-pressed={onClick ? !!selected : undefined}>
+    <Tag ref={card as never} type={onClick ? 'button' : undefined} className={`${s.card} ${s[`card_${size}`]} ${selected ? s.cardSelected : ''} ${className ?? ''}`} style={style} onClick={onClick} aria-pressed={onClick ? !!selected : undefined}>
       <svg className={s.wave} viewBox="0 0 100 36" preserveAspectRatio="none" aria-hidden="true">
         <path d="M0 14 C 20 4 40 24 60 12 C 75 4 88 8 100 14 L100 36 L0 36 Z" fill={wave === 'mint' ? '#5ED3C2' : '#F27BAE'} />
       </svg>
       <span className={s.cardCow}>
         <CowFace size={size === 'projector' ? 108 : 64} />
       </span>
-      <span className={s.cardText} dir={dir} lang={dir === 'rtl' ? 'ar' : undefined}>
+      <span ref={txt} className={s.cardText} dir={dir} lang={dir === 'rtl' ? 'ar' : undefined} style={size === 'projector' ? ({ ['--qfit' as string]: fit } as CSSProperties) : undefined}>
         {text}
       </span>
       {children}

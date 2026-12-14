@@ -193,7 +193,8 @@ button.card:active {
   overflow-wrap: anywhere;
 }
 .card_projector .cardText {
-  font-size: var(--qtext, 46px);
+  /* --qfit: measured shrink for long questions (HerdArt useFitText, P1-4) */
+  font-size: calc(var(--qtext, 46px) * var(--qfit, 1));
 }
 .card_phone .cardText {
   font-size: 21px;
@@ -540,7 +541,8 @@ button.card:active {
   background: #fff;
   box-shadow: 0 8px 0 var(--h-ink);
   font-family: var(--font-herd), 'Archivo Black', sans-serif;
-  font-size: 32px;
+  /* --gfit: measured shrink when long answers would push the rows off the stage (HerdProjector Reveal, P1-4) */
+  font-size: calc(32px * var(--gfit, 1));
   text-transform: uppercase;
   text-align: center;
   overflow-wrap: anywhere;
@@ -556,7 +558,7 @@ button.card:active {
 }
 .groupHerd {
   background: var(--h-mint);
-  font-size: 48px;
+  font-size: calc(48px * var(--gfit, 1));
   box-shadow: 0 8px 0 var(--h-ink), 0 0 0 10px rgba(94, 211, 194, 0.35);
   animation: h-herd 1.4s ease-out 3;
 }

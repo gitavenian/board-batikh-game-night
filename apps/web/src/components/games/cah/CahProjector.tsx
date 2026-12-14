@@ -127,7 +127,8 @@ export function CahProjector({ view, players, engine, timer, receivedAt, sticker
         </div>
         <TimerPill timer={timer} receivedAt={receivedAt} />
         <div className={s.centerCard}>
-          <BlackCard text={view.black.text} pick={view.black.pick} dir={view.black.dir} size="big" />
+          {/* P1-4: never down into the instruction row (≈ 910) — long cards shrink their text instead */}
+          <BlackCard text={view.black.text} pick={view.black.pick} dir={view.black.dir} size="big" fit style={{ maxHeight: 820 }} />
         </div>
         <div className={s.dropped} aria-hidden="true">
           {done.map((id, i) => (
@@ -166,7 +167,7 @@ export function CahProjector({ view, players, engine, timer, receivedAt, sticker
     body = (
       <>
         <div className={s.readBlack}>
-          <BlackCard text={view.black.text} pick={view.black.pick} dir={view.black.dir} size="big" segments={segments} style={{ width: 560, minHeight: result ? 720 : 760 }} />
+          <BlackCard text={view.black.text} pick={view.black.pick} dir={view.black.dir} size="big" segments={segments} fit style={{ width: 560, minHeight: result ? 720 : 760, maxHeight: result ? 860 : 930 }} />
         </div>
         <div className={s.readPanel}>
           <div className={s.readPanelInner}>
@@ -384,7 +385,8 @@ export function CahSetupProjector({ setup, players }: { setup: HerdSetupView; pl
         </div>
         <div className={s.rules}>
           <p className={s.label}>House rules</p>
-          <div className={s.rulesGrid}>
+          {/* 2026-12-14: with the Scoreboard setting there are 11 tiles (4 rows) — the compact tiles keep the last row on screen */}
+          <div className={`${s.rulesGrid} ${rules.length > 10 ? s.rulesCompact : ''}`}>
             {rules.map(([key, label, value, wide]) => (
               <div key={key} className={`${s.rule} ${wide ? s.ruleWide : ''} ${changed === key ? s.ruleOn : ''}`}>
                 {changed === key ? <span className={s.ruleTag}>JUST CHANGED</span> : null}

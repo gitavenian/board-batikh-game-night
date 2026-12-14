@@ -1,7 +1,7 @@
 'use client';
 
 import type { PublicPlayer, TimerView } from '@board-batikh/shared';
-import type { CSSProperties } from 'react';
+import { useLayoutEffect, useRef, type CSSProperties } from 'react';
 import { RecapPager } from '@/components/game/RecapPager';
 import { useTimerLeft } from '@/components/game/Timer';
 import { formatClock } from '@/components/game/useServerClock';
@@ -9,7 +9,7 @@ import { Avatar } from '@/components/shell/Avatar';
 import { photoSrc } from '@/lib/photo';
 import { CardBack, CowFace, PinkCow, QuestionCard } from './HerdArt';
 import type { HerdProjectorView, HerdSetupView } from './types';
-import { Balanced } from '@/components/game/Balanced';
+import { BALANCE_BAND, Balanced } from '@/components/game/Balanced';
 import { scoreboardLabel } from '@/components/game/ChoiceSetting';
 import { ScoreCheckPanel } from '@/components/game/ScoreCheck';
 import s from './herd.module.css';
@@ -263,11 +263,49 @@ function Reveal({ view, players }: { view: HerdProjectorView; players: PublicPla
   const cardW = n > 6 ? 420 : n > 4 ? 500 : 580;
   const qtext = n > 6 ? '36px' : n > 4 ? '42px' : '46px';
   const anyPoints = groups.some((g) => g.points);
+  // P1-4 (2026-12-14): long answers (up to 60 characters) in many groups made the rows taller than the stage —
+  // the last row ran under the bottom note / off screen. Measure: first shrink the answer text (to 70 %), then scale
+  // the whole composition down from the top so every group stays on the stage.
+  const stage = useRef<HTMLDivElement | null>(null);
+  const inner = useRef<HTMLDivElement | null>(null);
+  const note = useRef<HTMLDivElement | null>(null);
+  const fitKey = groups.map((g) => g.answers.join('|')).join('§') + `#${n}#${anyPoints}`;
+  useLayoutEffect(() => {
+    let alive = true;
+    const run = () => {
+      const st = stage.current;
+      const el = inner.current;
+      if (!alive || !st || !el) return;
+      // <Balanced> top-aligns a composition taller than its band at the band top, so fit into that band: from its top
+      // to `gap` above the bottom note (layout px in the shared layer — the note's pop-in animation does not count)
+      const bandBottom = note.current ? note.current.offsetTop - BALANCE_BAND.gap : 1080 - BALANCE_BAND.bottom;
+      const room = Math.min(st.clientHeight, bandBottom - BALANCE_BAND.top);
+      let f = 1;
+      el.style.setProperty('--gfit', '1');
+      el.style.transform = '';
+      el.style.marginTop = '';
+      while (f > 0.7 && el.offsetHeight > room + 1) {
+        f = Math.round((f - 0.05) * 100) / 100;
+        el.style.setProperty('--gfit', String(f));
+      }
+      // centred in the (taller) stage it could still reach the note → keep it at the top of the stage instead
+      if (el.offsetHeight > 2 * room - st.clientHeight) el.style.marginTop = '0';
+      if (el.offsetHeight > room + 1) {
+        el.style.transformOrigin = 'top center';
+        el.style.transform = `scale(${Math.max(0.55, room / el.offsetHeight).toFixed(3)})`;
+      }
+    };
+    run();
+    void document.fonts?.ready.then(run);
+    return () => {
+      alive = false;
+    };
+  }, [fitKey]);
   const showCow = view.settings.pinkCow && (cowTo || view.cow);
   return (
     <>
-      <div className={s.revealStage}>
-        <div className={s.revealInner} style={{ ['--rgap' as string]: n > 4 ? '40px' : '52px', ['--rowgap' as string]: n > 6 ? '26px' : '36px' }}>
+      <div className={s.revealStage} ref={stage}>
+        <div className={s.revealInner} ref={inner} style={{ ['--rgap' as string]: n > 4 ? '40px' : '52px', ['--rowgap' as string]: n > 6 ? '26px' : '36px' }}>
           <div className={s.revealTop}>
             <span />
             <QuestionCard text={view.question?.text ?? ''} dir={view.question?.dir} size="projector" style={{ width: cardW, ['--qtext' as string]: qtext }} />
@@ -310,12 +348,12 @@ function Reveal({ view, players }: { view: HerdProjectorView; players: PublicPla
         </div>
       </div>
       {!anyPoints && groups.length ? (
-        <div className={`${s.pill} ${s.hint}`} style={{ animationDelay: `${n * 500}ms` }}>
+        <div ref={note} className={`${s.pill} ${s.hint}`} style={{ animationDelay: `${n * 500}ms` }}>
           {groups.length > 1 && groups[groups.length - 1]!.members.length === groups[groups.length - 2]!.members.length ? 'Tie for the biggest herd — nobody scores' : 'All different — nobody scores'}
           {view.noAnswer.length ? ` · ${view.noAnswer.length} no answer` : ''}
         </div>
       ) : view.noAnswer.length ? (
-        <div className={`${s.pill} ${s.hint}`}>{view.noAnswer.map((id) => nameOf(players, id)).join(', ')} didn&apos;t answer</div>
+        <div ref={note} className={`${s.pill} ${s.hint}`}>{view.noAnswer.map((id) => nameOf(players, id)).join(', ')} didn&apos;t answer</div>
       ) : null}
     </>
   );

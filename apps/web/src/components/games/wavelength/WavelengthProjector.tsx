@@ -1,8 +1,8 @@
 'use client';
 
 import type { PublicPlayer, TimerView } from '@board-batikh/shared';
-import type { ReactNode } from 'react';
-import { Balanced } from '@/components/game/Balanced';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { BALANCE_BAND, Balanced } from '@/components/game/Balanced';
 import { useTimerLeft } from '@/components/game/Timer';
 import { formatClock } from '@/components/game/useServerClock';
 import { Avatar } from '@/components/shell/Avatar';
@@ -18,6 +18,42 @@ const byId = (players: PublicPlayer[]) => new Map(players.map((p) => [p.id, p]))
 const nameOf = (players: PublicPlayer[], id: string | null | undefined) => (id ? (players.find((p) => p.id === id)?.name ?? 'Someone') : 'Someone');
 /** Safe area above the 72 px stripe band (+ its border and breathing room), owner WL-UI-02/03 2026-12-14. */
 const WL_SAFE_BOTTOM = 116;
+/**
+ * P1-4 (2026-12-14): with the longest texts (Arabic clue, spectrum ends and team names) the board grew taller than
+ * the safe band; <Balanced> then top-aligns it and the bottom result line ran under the Next pill and the stripes.
+ * Measure the board against the band (top → `gap` above the footer hint) and scale it down from its top with the
+ * CSS `scale` property (independent of <Balanced>'s `translate`); never below 70 %. Short texts are unchanged.
+ */
+function FitRow({ children, fitKey }: { children: ReactNode; fitKey: unknown }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let alive = true;
+    const run = () => {
+      if (!alive) return;
+      el.style.scale = '';
+      const hint = el.parentElement?.querySelector<HTMLElement>(`:scope > .${s.hint}`);
+      const bandBottom = hint && hint.offsetHeight ? hint.offsetTop - BALANCE_BAND.gap : 1080 - WL_SAFE_BOTTOM;
+      const room = bandBottom - BALANCE_BAND.top;
+      if (el.offsetHeight > room + 1) {
+        el.style.transformOrigin = 'top center';
+        el.style.scale = String(Math.max(0.7, room / el.offsetHeight).toFixed(3));
+      }
+    };
+    run();
+    void document.fonts?.ready.then(run);
+    return () => {
+      alive = false;
+    };
+  }, [fitKey]);
+  return (
+    <div ref={ref} className={s.row}>
+      {children}
+    </div>
+  );
+}
+
 /** The starry cover's resting angle per turn: a NON-secret seed (turn number) — never derived from the target. */
 const coverAngleOf = (turn: number) => (turn * 137) % 360;
 const ZONE_NAME: Record<number, string> = { 4: 'Blue zone', 3: 'Orange zone', 2: 'Yellow zone', 0: 'Outside' };
@@ -214,7 +250,7 @@ export function WavelengthProjector({ view, players, engine, timer, receivedAt, 
   return (
     <div className={s.root}>
       <Balanced className={s.layer} bottom={WL_SAFE_BOTTOM}>
-        <div className={s.row}>
+        <FitRow fitKey={view}>
           {view.teams.map((t, i) =>
             i === 0 ? (
               <TeamPanel key={t.key} team={t} index={0} score={t.score ?? 0} target={view.settings.target} players={players} psychic={inTurn && view.active === 0 ? view.psychic : (view.mirror?.psychics[0] ?? null)} holder={inTurn && view.active === 0 ? view.holder : (view.mirror?.holders[0] ?? null)} active={inTurn && view.active === 0} status={status[0]} />
@@ -231,7 +267,7 @@ export function WavelengthProjector({ view, players, engine, timer, receivedAt, 
               <TeamPanel key={t.key} team={t} index={1} score={t.score ?? 0} target={view.settings.target} players={players} psychic={inTurn && view.active === 1 ? view.psychic : (view.mirror?.psychics[1] ?? null)} holder={inTurn && view.active === 1 ? view.holder : (view.mirror?.holders[1] ?? null)} active={inTurn && view.active === 1} status={status[1]} />
             ) : null,
           )}
-        </div>
+        </FitRow>
         {view.stage === 'result' ? <p className={s.hint}>{finalHold ? 'Final turn! The winner is coming up…' : `${psy} taps Next on their phone`}</p> : view.stage === 'warmReveal' ? <p className={s.hint}>{nameOf(players, view.warm?.firstPsychics?.[view.warm.starterTeam ?? 0])} taps Next ▶</p> : view.stage === 'mirrorReveal' ? <p className={s.hint}>Any phone: Next ▶</p> : null}
       </Balanced>
     </div>
