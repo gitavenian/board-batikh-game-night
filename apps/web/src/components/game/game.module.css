@@ -880,6 +880,8 @@
 }
 .setChoiceChip {
   min-height: 40px;
+  /* keyboard focus scrolls the chip clear of the sticky Start bar (same margin as the game text fields) */
+  scroll-margin: 24px 0 calc(150px + env(safe-area-inset-bottom));
   padding: 6px 14px;
   border: 2px solid currentColor;
   border-radius: 999px;
@@ -889,6 +891,12 @@
   font-size: 14px;
   font-weight: 700;
   cursor: pointer;
+}
+/* focus (2026-12-15, WL-UI-01 principle on every game's setup): the global 4 px gold ring measured 1.2–1.5 : 1 on the
+   light setup panels; the ring uses the game's own setup ink (dark on light panels, light on dark ones) and hugs the chip */
+.setChoiceChip:focus-visible {
+  outline: 3px solid var(--sc-ink, currentColor);
+  outline-offset: 3px;
 }
 .setChoiceOn {
   background: var(--sc-accent, #ffd23f);

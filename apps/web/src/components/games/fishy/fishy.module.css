@@ -1513,3 +1513,9 @@ textarea.input {
 .phone [lang='ar'] {
   line-height: var(--bb-ar-line-height, 1.5);
 }
+/* text-field focus (2026-12-15, WL-UI-01 principle — the ring phones show on tap): a slim ring on the field's own edge
+   (no gap, so it never reaches a neighbour) in Fishy red (4.8 : 1 on the cream phone; the gold ring was 1.3–1.5 : 1) */
+.input:focus-visible {
+  outline: 3px solid var(--f-red);
+  outline-offset: 0;
+}

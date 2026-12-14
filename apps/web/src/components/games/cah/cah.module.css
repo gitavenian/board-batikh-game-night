@@ -1463,3 +1463,9 @@ button.white {
 .phone [lang='ar'] {
   line-height: var(--bb-ar-line-height, 1.5);
 }
+/* text-field focus (2026-12-15, WL-UI-01 principle — the ring phones show on tap): a slim white ring, 3 px away from
+   the white field on the black phone (the gold 4 px ring 6 px away ran into neighbours) */
+.input:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}

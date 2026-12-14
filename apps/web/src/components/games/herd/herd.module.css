@@ -1345,3 +1345,9 @@ button.card:active {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* text-field focus (2026-12-15, WL-UI-01 principle — the ring phones show on tap): a slim ring on the field's own edge
+   (no gap, so it never reaches a neighbour) in Herd pink (3.5 : 1 on the white phone; the gold ring was 1.5 : 1) */
+.input:focus-visible {
+  outline: 3px solid #e64980;
+  outline-offset: 0;
+}
