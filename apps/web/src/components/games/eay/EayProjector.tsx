@@ -559,8 +559,9 @@ function Winner({ view, players, finished, stickerUrl }: { view: EayProjectorVie
                 <Polaroid player={p} size={w.length > 2 ? 200 : 260} tilt={i % 2 ? 3 : -3}>
                   <Stamp kind="closed" className={s.closedStamp} />
                 </Polaroid>
+                {/* on the LAST polaroid: it sits beside it, never over a shared winner (2026-12-15) */}
                 {/* eslint-disable-next-line @next/next/no-img-element -- signed, short-lived API image */}
-                {sticker && i === 0 ? <img className={s.winnerSticker} src={sticker} alt="Enough About You sticker" /> : null}
+                {sticker && i === w.length - 1 ? <img className={s.winnerSticker} src={sticker} alt="Enough About You sticker" /> : null}
               </span>
             ))}
           </div>

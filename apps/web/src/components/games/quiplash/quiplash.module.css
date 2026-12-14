@@ -553,6 +553,8 @@
   justify-content: center;
   gap: 50px;
   font-size: 46px;
+  /* 2026-12-15: pink / cyan on the lit stage floor measured ≈ 2 : 1 — the same ink drop shadow as the % numbers */
+  text-shadow: 0 4px 0 var(--q-ink), 0 0 14px rgba(20, 10, 60, 0.7);
   animation: q-enter 400ms ease 1400ms both;
 }
 .ptsA {
@@ -1005,13 +1007,15 @@
   font-size: 19px;
   resize: none;
 }
+/* text field focus (2026-12-15, WL-UI-01 principle): the ring sits on the field's own edge (3 px cyan, no gap) so
+   it never runs into the character counter below */
 .input:focus-visible {
-  outline: 4px solid var(--q-cyan);
-  outline-offset: 3px;
+  outline: 3px solid var(--q-cyan);
+  outline-offset: 0;
 }
 .counter {
   align-self: flex-end;
-  margin-top: -8px;
+  margin-top: -2px;
   font-size: 13px;
   color: rgba(255, 255, 255, 0.75);
 }

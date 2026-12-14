@@ -317,7 +317,8 @@
   font-family: var(--e-marker);
   font-size: 32px;
   color: #fff8e6;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.55);
+  /* 2026-12-15: cream on the cork measured < 3 : 1 with the soft shadow alone — a tight ink drop shadow keeps it legible */
+  text-shadow: 0 2px 0 rgba(42, 33, 27, 0.75), 0 2px 6px rgba(0, 0, 0, 0.55);
 }
 .hint {
   position: absolute;
@@ -370,7 +371,8 @@
   font-family: var(--e-marker);
   font-size: 30px;
   color: #fff8e6;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.55);
+  /* 2026-12-15: cream on the cork measured < 3 : 1 with the soft shadow alone — a tight ink drop shadow keeps it legible */
+  text-shadow: 0 2px 0 rgba(42, 33, 27, 0.75), 0 2px 6px rgba(0, 0, 0, 0.55);
 }
 .checkRow {
   display: flex;
@@ -545,7 +547,7 @@
 }
 .qStripPol {
   margin-left: auto;
-  margin-right: 160px;
+  margin-right: 310px; /* 2026-12-15: clear of the timer chip ("No limit" covered the subject's photo at 160) */
 }
 .answersArea {
   position: absolute;
@@ -637,6 +639,10 @@
   display: inline-flex;
   flex-wrap: nowrap;
   justify-content: flex-end;
+  align-items: center; /* 2026-12-15: photo and initial avatars sat on different baselines (initials dropped onto the card text) */
+}
+.dot {
+  display: inline-flex;
 }
 .dot + .dot {
   margin-left: -8px;
@@ -919,7 +925,7 @@
 }
 .winnerSticker {
   position: absolute;
-  right: -90px;
+  right: -160px; /* 2026-12-15: beside the polaroid — at −90 it covered the winner's name */
   bottom: -30px;
   width: 170px;
   height: 170px;
@@ -945,6 +951,8 @@
   font-family: var(--e-type);
   font-size: 34px;
   color: #fff8e6;
+  /* 2026-12-15: cream on the cork measured < 3 : 1 with the soft shadow alone — a tight ink drop shadow keeps it legible */
+  text-shadow: 0 2px 0 rgba(42, 33, 27, 0.75), 0 2px 6px rgba(0, 0, 0, 0.55);
 }
 .finalStrip {
   position: absolute;
@@ -1186,9 +1194,14 @@ textarea.input {
   min-height: 92px;
   resize: vertical;
 }
+/* text-field focus (2026-12-15, WL-UI-01 principle — the ring phones show on tap): the ring sits INSIDE the field's
+   own border, in EAY red on the paper (≈ 5 : 1), so it never reaches the button below and never blends into the ink
+   border / drop shadow (the gold outline was 2.1–2.4 : 1 on the cork and touched the line below) */
 .input:focus-visible {
-  outline: 4px solid #f6c445;
-  outline-offset: 3px;
+  outline: 2px solid transparent;
+  outline-offset: 0;
+  border-color: #c8202f;
+  box-shadow: inset 0 0 0 2px #c8202f, 0 4px 0 rgba(42, 33, 27, 0.5);
 }
 .inputLie {
   border-color: var(--e-red);
