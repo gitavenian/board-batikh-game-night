@@ -22,7 +22,7 @@ const ZONE: Record<number, string> = { 4: 'Blue zone!', 3: 'Orange zone!', 2: 'Y
 
 function Dock({ children }: { children: ReactNode }) {
   if (typeof document === 'undefined') return null;
-  return createPortal(<div className={s.dock}>{children}</div>, document.body);
+  return createPortal(<div className={s.dock} data-game="wavelength">{children}</div>, document.body);
 }
 function Wait({ title, sub }: { title: string; sub?: string }) {
   return (

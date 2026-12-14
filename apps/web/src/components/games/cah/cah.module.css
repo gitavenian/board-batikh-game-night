@@ -1469,3 +1469,16 @@ button.white {
   outline: 3px solid #fff;
   outline-offset: 3px;
 }
+/* focus on the white setup panels (2026-12-15): the CAH ring is white on the black page, black here */
+.panel :focus-visible {
+  outline-color: #111;
+}
+/* keyboard focus inside the segmented control (2026-12-15): the control clips overflow and the halves touch, so the
+   ring sits inside the half — ink on white, white on the selected (dark) half */
+.seg button:focus-visible {
+  outline: 3px solid #000;
+  outline-offset: -6px;
+}
+.seg .segOn:focus-visible {
+  outline-color: #fff;
+}

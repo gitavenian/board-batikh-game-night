@@ -452,6 +452,11 @@
   gap: 12px;
   animation: bb-banner-in var(--dur-base) var(--ease-out) both;
 }
+/* the navy pause banner: gold ring on navy (the game's ink ring would vanish here) — 2026-12-15 */
+.phoneBanner :focus-visible {
+  outline: 3px solid var(--bb-gold, #ffc94a);
+  outline-offset: 3px;
+}
 @keyframes bb-banner-in {
   from {
     transform: translateY(-100%);
@@ -892,10 +897,11 @@
   font-weight: 700;
   cursor: pointer;
 }
-/* focus (2026-12-15, WL-UI-01 principle on every game's setup): the global 4 px gold ring measured 1.2–1.5 : 1 on the
-   light setup panels; the ring uses the game's own setup ink (dark on light panels, light on dark ones) and hugs the chip */
+/* focus (2026-12-15, WL-UI-01 principle): a slim ring that hugs the chip; its colour is the phone ring of the game /
+   region (globals.css [data-game] + the games' panel / dock overrides), never the global gold */
 .setChoiceChip:focus-visible {
-  outline: 3px solid var(--sc-ink, currentColor);
+  outline-style: solid;
+  outline-width: 3px;
   outline-offset: 3px;
 }
 .setChoiceOn {

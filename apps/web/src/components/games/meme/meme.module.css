@@ -1579,3 +1579,16 @@ button.caption {
   outline: 3px solid var(--m-pink, #e5197f);
   outline-offset: 0;
 }
+/* focus in the navy bottom bar (2026-12-15): white ring (the navy page ring would vanish here) */
+.dock :focus-visible {
+  outline-color: #fff;
+}
+/* keyboard focus inside the segmented control (2026-12-15): the control clips overflow and the halves touch, so the
+   ring sits inside the half — ink on white, white on the selected (dark) half */
+.seg button:focus-visible {
+  outline: 3px solid var(--m-navy);
+  outline-offset: -6px;
+}
+.seg .segOn:focus-visible {
+  outline-color: #fff;
+}

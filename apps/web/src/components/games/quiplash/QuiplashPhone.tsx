@@ -23,7 +23,7 @@ const fmt = (n: number) => n.toLocaleString('en-US');
 
 function Dock({ children }: { children: ReactNode }) {
   if (typeof document === 'undefined') return null;
-  return createPortal(<div className={s.dock}>{children}</div>, document.body);
+  return createPortal(<div className={s.dock} data-game="quiplash">{children}</div>, document.body);
 }
 
 function Waiting({ title, sub, children }: { title: string; sub?: string; children?: ReactNode }) {

@@ -1710,3 +1710,7 @@ textarea.input {
 .phone [lang='ar'] {
   line-height: var(--bb-ar-line-height, 1.5);
 }
+/* focus in the dark bottom bar (2026-12-15): EAY gold ring (the ink page ring would vanish here) */
+.dock :focus-visible {
+  outline-color: #f6c445;
+}

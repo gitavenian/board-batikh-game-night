@@ -600,5 +600,5 @@ export function HerdSetupPhone({ setup, isOwner, ownerName, canStartNow, emit, p
  *  otherwise become the containing block of a position:fixed dock and pin it mid-screen over the content. */
 function Dock({ children }: { children: ReactNode }) {
   if (typeof document === 'undefined') return null;
-  return createPortal(<div className={s.dock}>{children}</div>, document.body);
+  return createPortal(<div className={s.dock} data-game="herd">{children}</div>, document.body);
 }

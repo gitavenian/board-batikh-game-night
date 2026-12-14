@@ -22,7 +22,7 @@ const nameOf = (players: PublicPlayer[], id: string | null | undefined) => (id ?
 
 function Dock({ children }: { children: ReactNode }) {
   if (typeof document === 'undefined') return null;
-  return createPortal(<div className={s.dock}>{children}</div>, document.body);
+  return createPortal(<div className={s.dock} data-game="fishy">{children}</div>, document.body);
 }
 
 function Waiting({ title, sub, children }: { title: string; sub?: string; children?: ReactNode }) {

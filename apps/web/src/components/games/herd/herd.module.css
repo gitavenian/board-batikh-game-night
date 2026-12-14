@@ -1351,3 +1351,12 @@ button.card:active {
   outline: 3px solid #e64980;
   outline-offset: 0;
 }
+/* keyboard focus inside the segmented control (2026-12-15): the control clips overflow and the halves touch, so the
+   ring sits inside the half — ink on white, white on the selected (dark) half */
+.seg button:focus-visible {
+  outline: 3px solid var(--h-ink);
+  outline-offset: -6px;
+}
+.seg .segOn:focus-visible {
+  outline-color: #fff;
+}

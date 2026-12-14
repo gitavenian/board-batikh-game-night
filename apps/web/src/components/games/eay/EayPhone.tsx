@@ -23,7 +23,7 @@ const MAX = { answer: 80, statement: 120, topic: 80, story: 200 } as const;
 
 function Dock({ children }: { children: ReactNode }) {
   if (typeof document === 'undefined') return null;
-  return createPortal(<div className={s.dock}>{children}</div>, document.body);
+  return createPortal(<div className={s.dock} data-game="eay">{children}</div>, document.body);
 }
 
 function Waiting({ title, sub, children }: { title: string; sub?: string; children?: ReactNode }) {

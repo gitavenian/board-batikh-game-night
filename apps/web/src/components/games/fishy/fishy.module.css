@@ -1519,3 +1519,13 @@ textarea.input {
   outline: 3px solid var(--f-red);
   outline-offset: 0;
 }
+/* keyboard focus on the option cards (2026-12-15): the cards are stacked tight under their "Question" tags, so the
+   ring sits inside the navy border (red, 5 : 1 on white); the selected card keeps its approved red outline */
+.optionCard:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: inset 0 0 0 3px var(--f-red), 0 5px 0 var(--f-navy);
+}
+.optionOn:focus-visible {
+  outline: 4px solid var(--f-red);
+  outline-offset: 2px;
+}

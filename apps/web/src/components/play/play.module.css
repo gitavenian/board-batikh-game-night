@@ -517,3 +517,8 @@
 .pageDocked .column {
   padding-bottom: calc(300px + env(safe-area-inset-bottom));
 }
+/* keyboard focus on the phone gear inside a game (2026-12-15): the pause banner sits just below the gear, so the ring
+   hugs the round button (1 px away) instead of 3 px */
+:global([data-game]) .gear:focus-visible {
+  outline-offset: 1px;
+}

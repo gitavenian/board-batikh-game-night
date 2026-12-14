@@ -82,6 +82,38 @@ a {
   outline-offset: 6px;
 }
 
+/* Phones inside a game (owner 2026-12-15 — the WL-UI-01 principle in every game): a slim ring in the game's own ink
+   that hugs the control (3 px, 3 px away), ≥ 3 : 1 on the game's phone background. :where() keeps the global
+   specificity, so a game's own field / region rules (and Wavelength's approved rings) still win. */
+[data-game='herd'] { --bb-ring: #1e2a22; }
+[data-game='cah'] { --bb-ring: #ffffff; }
+[data-game='meme'] { --bb-ring: #1f2a5c; }
+[data-game='fishy'] { --bb-ring: #24324f; }
+[data-game='eay'] { --bb-ring: #2a211b; }
+[data-game='quiplash'] { --bb-ring: #2ee6d6; }
+[data-game='hues'] { --bb-ring: #ffffff; }
+[data-game='wavelength'] { --bb-ring: #b8f0e8; }
+:where([data-game]) :focus-visible {
+  outline: 3px solid var(--bb-ring, var(--bb-gold));
+  outline-offset: 3px;
+}
+/* a visually hidden checkbox draws its ring around the whole visible row (the 1 px input itself shows nothing) */
+:where([data-game]) .bb-sr-only:focus-visible {
+  outline: none;
+}
+:where([data-game]) label:has(> .bb-sr-only:focus-visible) {
+  outline: 3px solid var(--bb-ring, var(--bb-gold));
+  outline-offset: -3px;
+}
+/* keyboard focus never lands under a game's sticky bottom bar (Start ▶, Submit, Next…) */
+html:has([data-game]) {
+  scroll-padding: 24px 0 calc(150px + env(safe-area-inset-bottom));
+}
+/* WebKit ignores scroll-padding when focus scrolls: the controls carry the same margin themselves */
+:where([data-game]) :where(button, input, textarea, select, a, label, [tabindex]) {
+  scroll-margin: 24px 0 calc(150px + env(safe-area-inset-bottom));
+}
+
 .bb-sr-only {
   position: absolute;
   width: 1px;
