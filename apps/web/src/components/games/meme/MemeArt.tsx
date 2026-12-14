@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { photoSrc } from '@/lib/photo';
 import s from './meme.module.css';
 
@@ -174,11 +174,47 @@ export function captionFontSize(text: string, size: keyof typeof CAPTION_FONT): 
   return Math.max(min, Math.round(base * f));
 }
 
+/**
+ * P1-4 (2026-12-15): on the projector the flipped caption keeps the face-down card's fixed height, so the longest
+ * captions (Armenian / Arabic at the 120-character limit) ran past its bottom edge. Shrink the text in 5 % steps until
+ * it ends inside the card's padding — never below 55 % of the length-based size. Phone cards are not changed.
+ */
+function useCaptionFit(on: boolean, key: string) {
+  const card = useRef<HTMLElement | null>(null);
+  const txt = useRef<HTMLSpanElement | null>(null);
+  const [fit, setFit] = useState(1);
+  useLayoutEffect(() => {
+    const c = card.current;
+    const el = txt.current;
+    if (!on || !c || !el) return;
+    let alive = true;
+    const run = () => {
+      if (!alive) return;
+      const pb = parseFloat(getComputedStyle(c).paddingBottom) || 0;
+      let f = 1;
+      el.style.setProperty('--cfit', '1');
+      while (f > 0.55 && el.offsetTop + el.offsetHeight > c.clientHeight - pb + 1) {
+        f = Math.round((f - 0.05) * 100) / 100;
+        el.style.setProperty('--cfit', String(f));
+      }
+      setFit(f);
+    };
+    run();
+    void document.fonts?.ready.then(run);
+    return () => {
+      alive = false;
+    };
+  }, [on, key]);
+  return { card, txt, fit };
+}
+
 /** Navy caption card with white Arial-bold text (MEME-UI-05: no decorative footer on the front). */
 export function CaptionCard({ text, dir, size = 'medium', selected = false, onClick, style, className, children }: { text: string; dir?: 'ltr' | 'rtl'; size?: 'medium' | 'small' | 'phone' | 'mini'; selected?: boolean; onClick?: () => void; style?: CSSProperties; className?: string; children?: ReactNode }) {
+  const fitOn = size === 'medium' || size === 'small';
+  const { card, txt, fit } = useCaptionFit(fitOn, `${text}|${size}|${String(style?.height ?? '')}`);
   const body = (
     <>
-      <span className={s.captionText} dir={dir ?? 'auto'} style={{ fontSize: captionFontSize(text, size) }}>
+      <span ref={txt} className={s.captionText} dir={dir ?? 'auto'} style={{ fontSize: fitOn ? `calc(${captionFontSize(text, size)}px * var(--cfit, ${fit}))` : captionFontSize(text, size) }}>
         {text}
       </span>
       {children}
@@ -186,11 +222,11 @@ export function CaptionCard({ text, dir, size = 'medium', selected = false, onCl
   );
   const cls = `${s.caption} ${s[`caption_${size}`]} ${selected ? s.captionSelected : ''} ${className ?? ''}`;
   return onClick ? (
-    <button type="button" className={cls} style={style} onClick={onClick} aria-pressed={selected}>
+    <button ref={card as never} type="button" className={cls} style={style} onClick={onClick} aria-pressed={selected}>
       {body}
     </button>
   ) : (
-    <div className={cls} style={style}>
+    <div ref={card as never} className={cls} style={style}>
       {body}
     </div>
   );
