@@ -279,13 +279,14 @@
   bottom: 36px; /* one-line name: 112 px bar at 932–1044; a 2-line name (≈150 px) still clears the panel (ends 896) */
   z-index: 6;
 }
-/* D4: in-game / setup pill beside the laptop ⚙️ (right 24 px, 52 px wide) — outside every game composition */
+/* D4: in-game / setup pill beside the laptop ⚙️ (right 24 px, 52 px wide) */
 .approvalPill {
   position: absolute;
   right: 92px;
   bottom: 28px;
   z-index: 6;
-  max-width: 560px;
+  /* 400 px keeps it clear of the games' centred bottom status chips (e.g. Herd "… taps Begin"); long names/reasons ellipsise — the full text is in the opened bar */
+  max-width: 400px;
   height: 46px;
   box-sizing: border-box;
   padding: 0 8px 0 6px;
@@ -429,8 +430,9 @@
 /* P2-5: "Game not restored" notice — the Approve bar's look, at the top of the stage (laptop only) */
 .recoveryWrap {
   position: absolute;
-  left: 760px;
-  width: 1060px;
+  /* starts after the lobby's "Board Batikh" title (ends ≈ 805 px) so it never covers it; right edge 1820 as before */
+  left: 840px;
+  width: 980px;
   top: 36px;
   z-index: 7;
 }
