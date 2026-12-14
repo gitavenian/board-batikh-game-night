@@ -269,19 +269,19 @@ function Intro({ view, players }: { view: FishyProjectorView; players: PublicPla
       </h1>
       <ol className={`${s.rules} ${view.settings.showExample ? '' : s.rulesWide}`}>
         <li>
-          <i>1</i>One <b>Guesser</b> asks a question with a weird true answer.
+          <i>1</i><span>One <b>Guesser</b> asks a question with a weird true answer.</span>
         </li>
         <li>
-          <i className={s.iBlue}>2</i>One player is the <b className={s.blueText}>True Blue Kipper</b> and says the <b className={s.blueText}>real answer</b>.
+          <i className={s.iBlue}>2</i><span>One player is the <b className={s.blueText}>True Blue Kipper</b> and says the <b className={s.blueText}>real answer</b>.</span>
         </li>
         <li>
-          <i className={s.iRed}>3</i>Everyone else is a <b className={s.redText}>Red Herring</b>: they see the real answer too — and make up a fake.
+          <i className={s.iRed}>3</i><span>Everyone else is a <b className={s.redText}>Red Herring</b>: they see the real answer too — and make up a fake.</span>
         </li>
         <li>
-          <i className={s.iCoral}>4</i>Answers are said out loud. The Guesser removes fish one by one: +1 for every Herring.
+          <i className={s.iCoral}>4</i><span>Answers are said out loud. The Guesser removes fish one by one: +1 for every Herring.</span>
         </li>
         <li>
-          <i>5</i>Hit the Kipper and the round is lost. <b>Stop &amp; bank</b> any time. Fish still standing score too.
+          <i>5</i><span>Hit the Kipper and the round is lost. <b>Stop &amp; bank</b> any time. Fish still standing score too.</span>
         </li>
       </ol>
       {view.settings.showExample ? (
