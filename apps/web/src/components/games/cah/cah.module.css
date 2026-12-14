@@ -214,6 +214,15 @@ button.white {
   margin: 0 0.12em;
   line-height: 1;
 }
+/* 2026-12-15: Arabic glyph boxes are taller than the card's 1.22 line spacing, so each highlighted Arabic line covered
+   the bottom of the line above. Cards with a right-to-left card or answer get more room between lines; LTR cards are
+   unchanged. Two rules so a browser without :dir() still applies the first. */
+.black[dir='rtl'] {
+  line-height: 1.62;
+}
+.black:has(.answer:dir(rtl)) {
+  line-height: 1.62;
+}
 /* filled-in answers: white highlight with room around it; never touches the PICK badge */
 .answer {
   background: #fff;
