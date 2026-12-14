@@ -297,7 +297,19 @@ describe('CAH module in the shared engine', () => {
     let live = start({ target: 1 });
     live = flipAll(playAll(toPlaying(live)));
     live = run(live, pl('p1'), { type: 'gameAction', action: { type: 'winner', playId: live.state.plays[1]!.id } });
-    expect(live.finished?.winners).toEqual([live.state.plays[1]!.author]);
+    // owner 2026-12-15: the deciding result stays up — no winner yet, nothing new dealt, the views say it is the final round
+    const author = live.state.plays[1]!.author;
+    expect(live.finished).toBeFalsy();
+    expect(live.state.stage).toBe('result');
+    expect(live.scores[author]).toBe(1);
+    const v = buildViews(cahGame, live, { now, players: P.map((id) => ({ id }) as never) });
+    expect((v.projector.game!.game as { final: boolean }).final).toBe(true);
+    for (const p of P) expect((v.players[p]!.game!.game as { final: boolean }).final).toBe(true);
+    expect(code(live, pl('p2'), { type: 'next' })).toBe('notYourTurn'); // only the judge advances
+    const round = live.state.round;
+    live = run(live, pl('p1'), { type: 'next' });
+    expect(live.finished?.winners).toEqual([author]);
+    expect(live.state.round).toBe(round); // no new round was dealt
     const nine = Array.from({ length: 9 }, (_, i) => `n${i}`);
     const c9 = snap([...pick1, ...Array.from({ length: 80 }, (_, i) => white(i))], EMPTY_RESTRICTIONS, nine);
     const g9 = start({}, c9, nine);

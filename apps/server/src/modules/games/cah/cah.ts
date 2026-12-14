@@ -109,6 +109,10 @@ export interface CahState extends HandState {
   wins: Record<string, CahWin[]>;
   completed: number[];
   exhausted: boolean;
+  /** owner 2026-12-15: this result decides the game — it stays up until the judge taps Next, then the winner screen. */
+  final?: boolean;
+  /** Set by that Next: the game is over (the winner check fires). */
+  over?: boolean;
 }
 
 export const CAH_SETTINGS = {
@@ -405,8 +409,10 @@ export const cahGame: GameModule<CahState> = {
     if (s.stage === 'intro') return { ok: true, state: startRound(s, s.judge, 1, ctx) };
     // Next round (owner 2026-12-13): ONE tap — the next round, or first the periodic standings when due
     if (s.stage === 'result') {
+      // owner 2026-12-15: on the deciding result the judge's Next reveals the winner (no new round is dealt)
+      if (cahWinner(ctx.scores ?? {}, s.target, s.players)) return { ok: true, state: { ...s, over: true, scoreCheck: false } };
       if (checkpointDue(s.scoreEvery ?? '4', s.completed.length)) return { ok: true, state: { ...s, stage: 'scoreboard', scoreCheck: false } };
-      return { ok: true, state: startRound({ ...s, scoreCheck: false }, nextJudge(s), s.round + 1, ctx) };
+      return { ok: true, state: startRound({ ...s, scoreCheck: false, final: false }, nextJudge(s), s.round + 1, ctx) };
     }
     if (s.stage === 'scoreboard') return { ok: true, state: startRound(s, nextJudge(s), s.round + 1, ctx) };
     return { ok: false, code: 'wrongPhase' };
@@ -460,7 +466,8 @@ export const cahGame: GameModule<CahState> = {
         if (!s.completed.includes(s.round) && !(wins[author] ?? []).some((w) => w.round === s.round)) {
           wins[author] = [...(wins[author] ?? []), { id: `r${s.round}`, round: s.round, black: { text: black.text, dir: black.dir }, answers, segments: fillBlack(black.text, answers) }];
         }
-        let next: CahState = { ...s, stage: 'result', roundWinner: author, winnerIdx: index, focus: index, wins, completed: [...new Set([...s.completed, s.round])] };
+        const after = { ...(ctx.scores ?? {}), [author]: (ctx.scores?.[author] ?? 0) + (s.completed.includes(s.round) ? 0 : 1) };
+        let next: CahState = { ...s, final: !!cahWinner(after, s.target, s.players), stage: 'result', roundWinner: author, winnerIdx: index, focus: index, wins, completed: [...new Set([...s.completed, s.round])] };
         // hands refill after the round (decisions.md §7 round result: "hands refill")
         next = refill(next, nonJudges(next), ctx);
         return { ok: true, state: next, awards: s.completed.includes(s.round) ? {} : { [author]: 1 } };
@@ -516,6 +523,8 @@ export const cahGame: GameModule<CahState> = {
   scoreKeys: (s) => [...s.players],
   membersOf: (_s, key) => [key],
   checkWinner(s, scores) {
+    // the deciding result stays on screen until the judge taps Next (owner 2026-12-15) — score edits included
+    if (s.stage === 'result' && !s.over) return { kind: 'none' };
     const w = cahWinner(scores, s.target, s.players);
     return w ? { kind: 'winners', winners: [w] } : { kind: 'none' };
   },
@@ -543,6 +552,7 @@ export const cahGame: GameModule<CahState> = {
       scoreEvery: s.scoreEvery ?? '4',
       roundWinner: s.stage === 'result' || s.stage === 'scoreboard' ? s.roundWinner : null,
       nextJudge: s.stage === 'result' || s.stage === 'scoreboard' ? nextJudge(s) : null,
+      final: s.stage === 'result' && !!cahWinner(scores, s.target, s.players),
       scores: s.stage === 'result' || s.stage === 'scoreboard' ? scores : null,
       finalScores: scores,
       // public once won: the black cards each player won, filled with their answers (winner screens)
@@ -590,6 +600,7 @@ export const cahGame: GameModule<CahState> = {
       myPlay: myPlay ? myPlay.parts.map((x) => ({ text: x.text, dir: x.dir })) : null,
       roundWinner: s.stage === 'result' || s.stage === 'scoreboard' ? s.roundWinner : null,
       nextJudge: s.stage === 'result' || s.stage === 'scoreboard' ? nextJudge(s) : null,
+      final: s.stage === 'result' && !!s.final,
       myWins: s.wins[me] ?? [],
       canScoreCheck: s.stage === 'result' && isJudge,
       scoreCheckOpen: !!s.scoreCheck && s.stage === 'result',

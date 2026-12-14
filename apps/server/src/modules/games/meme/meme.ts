@@ -111,6 +111,10 @@ export interface MemeState extends HandState {
   wins: Record<string, MemeWin[]>;
   completed: number[];
   exhausted: boolean;
+  /** owner 2026-12-15: this result decides the game — it stays up until the judge taps Next, then the winner screen. */
+  final?: boolean;
+  /** Set by that Next: the game is over (the winner check fires). */
+  over?: boolean;
 }
 
 export const MEME_SETTINGS = {
@@ -369,8 +373,10 @@ export const memeGame: GameModule<MemeState> = {
     if (s.stage === 'intro') return { ok: true, state: startRound(s, s.judge, 1, ctx) };
     // Next round (owner 2026-12-13): ONE tap — the next round, or first the periodic standings when due
     if (s.stage === 'result') {
+      // owner 2026-12-15: on the deciding result the judge's Next reveals the winner (no new round is dealt)
+      if (cahWinner(ctx.scores ?? {}, s.target, s.players)) return { ok: true, state: { ...s, over: true, scoreCheck: false } };
       if (checkpointDue(s.scoreEvery ?? '4', s.completed.length)) return { ok: true, state: { ...s, stage: 'scoreboard', scoreCheck: false } };
-      return { ok: true, state: startRound({ ...s, scoreCheck: false }, nextJudge(s), s.round + 1, ctx) };
+      return { ok: true, state: startRound({ ...s, scoreCheck: false, final: false }, nextJudge(s), s.round + 1, ctx) };
     }
     if (s.stage === 'scoreboard') return { ok: true, state: startRound(s, nextJudge(s), s.round + 1, ctx) };
     return { ok: false, code: 'wrongPhase' };
@@ -445,7 +451,8 @@ export const memeGame: GameModule<MemeState> = {
           const temp = s.photo?.kind === 'temp' ? s.photo.temp : null;
           wins[author] = [...(wins[author] ?? []), { id: `r${s.round}`, round: s.round, caption: { text: play.caption.text, dir: play.caption.dir }, photo, temp, uploaded: s.photo?.kind === 'temp' }];
         }
-        let next: MemeState = { ...s, stage: 'result', roundWinner: author, winnerIdx: index, focus: index, wins, completed: [...new Set([...s.completed, s.round])] };
+        const after = { ...(ctx.scores ?? {}), [author]: (ctx.scores?.[author] ?? 0) + (s.completed.includes(s.round) ? 0 : 1) };
+        let next: MemeState = { ...s, final: !!cahWinner(after, s.target, s.players), stage: 'result', roundWinner: author, winnerIdx: index, focus: index, wins, completed: [...new Set([...s.completed, s.round])] };
         next = refill(next, nonJudges(next), ctx, CAPTION_TYPES); // hands refill after the round
         return { ok: true, state: next, awards: s.completed.includes(s.round) ? {} : { [author]: 1 } };
       }
@@ -514,6 +521,8 @@ export const memeGame: GameModule<MemeState> = {
   scoreKeys: (s) => [...s.players],
   membersOf: (_s, key) => [key],
   checkWinner(s, scores) {
+    // the deciding result stays on screen until the judge taps Next (owner 2026-12-15) — score edits included
+    if (s.stage === 'result' && !s.over) return { kind: 'none' };
     const w = cahWinner(scores, s.target, s.players);
     return w ? { kind: 'winners', winners: [w] } : { kind: 'none' };
   },
@@ -542,6 +551,7 @@ export const memeGame: GameModule<MemeState> = {
       focus: s.stage === 'reading' || s.stage === 'result' ? s.focus : null,
       roundWinner: s.stage === 'result' || s.stage === 'scoreboard' ? s.roundWinner : null,
       nextJudge: s.stage === 'result' || s.stage === 'scoreboard' ? nextJudge(s) : null,
+      final: s.stage === 'result' && !!cahWinner(scores, s.target, s.players),
       scores: s.stage === 'result' || s.stage === 'scoreboard' ? scores : null,
       scoreCheck: s.scoreCheck && s.stage === 'result' ? standings(s.players, scores) : null,
       scoreEvery: s.scoreEvery ?? '4',
@@ -592,6 +602,7 @@ export const memeGame: GameModule<MemeState> = {
       myPlay: myPlay ? { text: myPlay.caption.text, dir: myPlay.caption.dir } : null,
       roundWinner: s.stage === 'result' || s.stage === 'scoreboard' ? s.roundWinner : null,
       nextJudge: s.stage === 'result' || s.stage === 'scoreboard' ? nextJudge(s) : null,
+      final: s.stage === 'result' && !!s.final,
       // own winning captions only — phones never receive meme photos (decisions.md §11)
       myWins: (s.wins[me] ?? []).map((w) => ({ id: w.id, round: w.round, caption: w.caption })),
       canScoreCheck: s.stage === 'result' && isJudge,

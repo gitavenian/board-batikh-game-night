@@ -42,6 +42,8 @@ export interface CahWinView {
   segments: CahSegment[];
 }
 export interface CahProjectorView {
+  /** owner 2026-12-15: this result decides the game — the judge's Next shows the winner. */
+  final?: boolean;
   scoreCheck?: Record<string, number> | null;
   scoreEvery?: string;
   cah: true;
@@ -79,6 +81,8 @@ export interface CahOption {
   translationAr: string | null;
 }
 export interface CahPlayerView {
+  /** owner 2026-12-15: this result decides the game — the judge's Next shows the winner. */
+  final?: boolean;
   canScoreCheck?: boolean;
   scoreCheckOpen?: boolean;
   cah: true;

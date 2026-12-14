@@ -182,7 +182,7 @@ export function CahProjector({ view, players, engine, timer, receivedAt, sticker
                 <div>
                   <b>{winner.name} +1</b>
                   <span>
-                    {nameOf(players, view.nextJudge)} judges next · {view.scores?.[winner.id] ?? 0} point{(view.scores?.[winner.id] ?? 0) === 1 ? '' : 's'}
+                    {view.final ? 'Final round' : `${nameOf(players, view.nextJudge)} judges next`} · {view.scores?.[winner.id] ?? 0} point{(view.scores?.[winner.id] ?? 0) === 1 ? '' : 's'}
                   </span>
                 </div>
               </div>
@@ -196,7 +196,7 @@ export function CahProjector({ view, players, engine, timer, receivedAt, sticker
         </div>
         {result ? (
           <div className={s.readFoot}>
-            <p className={s.hint}>{judgeName} taps Next on their phone</p>
+            <p className={s.hint}>{view.final ? `${judgeName} taps Next to reveal the winner` : `${judgeName} taps Next on their phone`}</p>
             <ScoreRow order={view.players} scores={view.scores ?? {}} players={players} />
           </div>
         ) : null}

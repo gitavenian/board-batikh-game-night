@@ -33,6 +33,8 @@ export interface MemeWinView {
   uploaded?: boolean;
 }
 export interface MemeProjectorView {
+  /** owner 2026-12-15: this result decides the game — the judge's Next shows the winner. */
+  final?: boolean;
   /** Intro example photo (a General library photo; MEME-UI-01) */
   example?: MemePhotoView | null;
   scoreCheck?: Record<string, number> | null;
@@ -66,6 +68,8 @@ export interface MemeHandCard {
   translationAr?: string | null;
 }
 export interface MemePlayerView {
+  /** owner 2026-12-15: this result decides the game — the judge's Next shows the winner. */
+  final?: boolean;
   canScoreCheck?: boolean;
   scoreCheckOpen?: boolean;
   meme: true;

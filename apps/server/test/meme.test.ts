@@ -177,6 +177,27 @@ describe('What Do You Meme module in the shared engine', () => {
     expect(restoreAfterCrash(JSON.parse(JSON.stringify(lib)), memeGame).state.photoLost).toBe(false);
   });
 
+  it('deciding round (owner 2026-12-15): the result stays up until the judge taps Next, then the winner; a normal result is not final', () => {
+    let live = flipAll(playAll(toPlaying(start({ target: 2 }))));
+    live = run(live, pl('p1'), { type: 'gameAction', action: { type: 'winner', playId: live.state.plays[0]!.id } });
+    expect((views(live).projector.game!.game as { final: boolean }).final).toBe(false);
+    live = run(live, pl('p1'), { type: 'next' });
+    expect(live.finished).toBeFalsy();
+    expect(live.state.stage).not.toBe('result');
+    let w = flipAll(playAll(toPlaying(start({ target: 1 }))));
+    w = run(w, pl('p1'), { type: 'gameAction', action: { type: 'winner', playId: w.state.plays[0]!.id } });
+    const author = w.state.plays[0]!.author;
+    expect(w.finished).toBeFalsy();
+    expect(w.state.stage).toBe('result');
+    const v = views(w);
+    expect((v.projector.game!.game as { final: boolean }).final).toBe(true);
+    for (const p of P) expect((v.players[p]!.game!.game as { final: boolean }).final).toBe(true);
+    const round = w.state.round;
+    w = run(w, pl('p1'), { type: 'next' });
+    expect(w.finished?.winners).toEqual([author]);
+    expect(w.state.round).toBe(round);
+  });
+
   it('skip round: unfinished → same judge, fresh options, nobody scores; completed (result / scoreboard) → next judge once', () => {
     let live = playAll(toPlaying(start()));
     live = run(live, HOST, { type: 'skipRound' });

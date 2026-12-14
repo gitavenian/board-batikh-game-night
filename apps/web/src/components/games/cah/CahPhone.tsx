@@ -23,7 +23,7 @@ const nameOf = (players: PublicPlayer[], id: string | null | undefined) => (id ?
 /** Fixed bottom action bar, portalled to <body> (an animated screen wrapper would trap position: fixed). */
 function Dock({ children }: { children: ReactNode }) {
   if (typeof document === 'undefined') return null;
-  return createPortal(<div className={s.dock}>{children}</div>, document.body);
+  return createPortal(<div className={s.dock} data-game="cah">{children}</div>, document.body);
 }
 
 function Waiting({ title, sub, children }: { title: string; sub?: string; children?: ReactNode }) {
@@ -582,6 +582,11 @@ function RoundResult({ g, me, players, canNext, seq, onNext, onScoreCheck, score
     title = `${winner} wins the round`;
     sub = `${next} judges next · you have ${score} point${score === 1 ? '' : 's'}`;
   }
+  if (g.final) {
+    // owner 2026-12-15: the deciding round — nobody judges next; the judge's Next reveals the winner
+    if (g.roundWinner === me) title = '+1 · Final round!';
+    sub = g.isJudge ? `${winner} +1 · final round` : `Final round! ${nameOf(players, g.judge)} reveals the winner next…`;
+  }
   return (
     <>
       <h1 className={s.phoneBig}>{title}</h1>
@@ -591,7 +596,7 @@ function RoundResult({ g, me, players, canNext, seq, onNext, onScoreCheck, score
         <Dock>
           <ScoreCheckButton can={!!g.canScoreCheck} open={!!g.scoreCheckOpen} onToggle={onScoreCheck} className={s.btnGhost} disabled={busy} />
           <button type="button" className={s.btnWhite} disabled={busy} onClick={() => (mark(), onNext())}>
-            Next round ▶
+            {g.final ? 'Show the winner ▶' : 'Next round ▶'}
           </button>
         </Dock>
       ) : null}

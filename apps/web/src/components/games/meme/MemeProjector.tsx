@@ -157,7 +157,7 @@ export function MemeProjector({ view, players, engine, timer, receivedAt, sticke
           <div className={s.resultWho}>
             <Avatar name={winner.name} color={winner.color} photoUrl={winner.photoUrl} size={120} outline={5} />
             <b>{winner.name} +1</b>
-            <span>judges next</span>
+            <span>{view.final ? 'wins the final round' : 'judges next'}</span>
             <span>
               {view.scores?.[winner.id] ?? 0} point{(view.scores?.[winner.id] ?? 0) === 1 ? '' : 's'}
             </span>
