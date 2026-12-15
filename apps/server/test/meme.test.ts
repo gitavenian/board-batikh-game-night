@@ -262,4 +262,13 @@ describe('What Do You Meme module in the shared engine', () => {
     }
     for (const n of names) expect(n).not.toMatch(/Name-p2|Name-p3/);
   });
+
+  it('content exhaustion at setup: too few captions for the answering players → contentExhausted (the write slot needs only one)', () => {
+    const check = (c: ContentSnapshot, writeMode: string) => memeGame.checkSetup!({ now: 0, rng: seededRng(1), settings: { writeMode }, players: P, joinOrder: P, starter: 'p1', content: c } as never);
+    const two = snap([photo(1), caption(1), caption(2)]);
+    expect(check(two, 'off')).toBe('contentExhausted'); // 2 captions < 3 answering players
+    expect(check(snap([photo(1), caption(1), caption(2), caption(3)]), 'off')).toBeNull();
+    expect(check(snap([photo(1)]), 'slot')).toBe('contentExhausted'); // not one caption
+    expect(check(two, 'slot')).toBeNull();
+  });
 });

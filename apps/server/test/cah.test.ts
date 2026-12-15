@@ -317,4 +317,24 @@ describe('CAH module in the shared engine', () => {
     expect(cardsIn).toHaveLength(63);
     expect(new Set(cardsIn).size).toBe(63);
   });
+
+  it('content exhaustion: setup refuses too little content; an empty black pool mid-game pauses for the laptop host only', () => {
+    const few = snap([black(1, 'Synthetic only ___.'), ...Array.from({ length: 2 }, (_, i) => white(i))]);
+    const check = (c: ContentSnapshot, writeMode: string) => cahGame.checkSetup!({ now, rng: seededRng(1), settings: { writeMode }, players: P, joinOrder: P, starter: 'p1', content: c } as never);
+    expect(check(snap(Array.from({ length: 40 }, (_, i) => white(i))), 'slot')).toBe('contentExhausted'); // no black card
+    expect(check(few, 'off')).toBe('contentExhausted'); // 2 whites < 3 answering players
+    expect(check(few, 'slot')).toBeNull(); // the write-your-own slot supplies answers
+    const one = snap([black(1, 'Synthetic only ___.'), ...Array.from({ length: 80 }, (_, i) => white(i))]);
+    let live = flipAll(playAll(toPlaying(start({ target: 5 }, one), () => true, one), one));
+    live = run(live, pl(live.state.judge), { type: 'gameAction', action: { type: 'winner', playId: live.state.plays[0]!.id } }, one);
+    expect(live.state.stage).toBe('result');
+    live = run(live, pl(live.state.judge), { type: 'next' }, one);
+    expect(live.state.exhausted).toBe(true);
+    expect(live.state.offers).toEqual([]);
+    expect(live.paused?.reason).toBe('contentExhausted');
+    expect(live.finished).toBeFalsy();
+    for (const p of P) expect(code(live, pl(p), { type: 'resume' }, one)).toBe('contentExhausted'); // no phone gets around it
+    const v = buildViews(cahGame, live, { now, players: P.map((id) => ({ id }) as never) });
+    for (const p of P) expect((v.players[p]!.game as { engine: { canResume: boolean; inGame: boolean } }).engine).toMatchObject({ canResume: false, inGame: true });
+  });
 });
