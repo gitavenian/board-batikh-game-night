@@ -87,6 +87,13 @@ export function PlayApp() {
   const pendingWho = useRef<Who | null>(null);
   /** "Play here again": claim this player as soon as the new connection is up. */
   const claimOnConnect = useRef<string | null>(null);
+  /**
+   * The avatar this phone tapped and is still waiting on (first claim / kicked return). Asked again after
+   * every reconnection: an approval the laptop gave while this phone was offline is kept by the server for
+   * this device and only reaches it through a new claim (2026-12-15: the phone otherwise stayed on
+   * "Waiting for the laptop" after the Approve). Not yet decided → the server returns the same request.
+   */
+  const waitingClaim = useRef<string | null>(null);
   /** The player this phone is right now (for the Moved screen). */
   const meRef = useRef<Who | null>(null);
   const [generation, setGeneration] = useState(0);
@@ -138,6 +145,9 @@ export function PlayApp() {
         claimTapped.current = true;
         socket.emit(IDENTITY_EVENTS.claimPlayer, { playerId: claimOnConnect.current });
         claimOnConnect.current = null;
+      } else if (waitingClaim.current) {
+        claimTapped.current = true;
+        socket.emit(IDENTITY_EVENTS.claimPlayer, { playerId: waitingClaim.current });
       }
     });
     socket.on('disconnect', (reason) => {
@@ -155,6 +165,7 @@ export function PlayApp() {
       // the server recognised this tab's token as a player's session: remember it for this browser
       if (id.status !== 'anonymous') rememberDeviceToken(token);
       if (id.status === 'active') {
+        waitingClaim.current = null;
         // "Welcome back": recognised without tapping an avatar (page reopened / reloaded, or back after
         // a long drop-out) → straight to the current screen with a short greeting.
         if (!claimTapped.current && (before?.status !== 'active' || afterLongLoss)) setWelcome(true);
@@ -175,6 +186,7 @@ export function PlayApp() {
       setFlow({ kind: 'waiting', requestId: p.requestId, reason: p.reason, who: pendingWho.current ?? { name: '…', color: '#B9C2D9', photoUrl: null }, ...(typeof p.expiresInMs === 'number' ? { expiresAt: Date.now() + p.expiresInMs } : {}) });
     });
     socket.on(SERVER_EVENTS.claimRejected, (p: { requestId?: string; reason?: string }) => {
+      waitingClaim.current = null; // decided, replaced or over: never asked again by itself
       if (p?.reason === 'superseded' || p?.reason === 'requesterGone') {
         // not a "no": the request is simply over (a newer request, or this phone is already in)
         setFlow((f) => (f.kind === 'waiting' && f.requestId === p.requestId ? { kind: 'list' } : f));
@@ -183,8 +195,8 @@ export function PlayApp() {
       }
       setFlow({ kind: 'rejected', who: pendingWho.current });
     });
-    socket.on(SERVER_EVENTS.takeoverRequired, (p: { playerId: string }) => setFlow({ kind: 'takeover', playerId: p.playerId, who: pendingWho.current ?? { name: '…', color: '#B9C2D9', photoUrl: null }, transfer: false }));
-    socket.on(SERVER_EVENTS.transferRequired, (p: { playerId: string }) => setFlow({ kind: 'takeover', playerId: p.playerId, who: pendingWho.current ?? { name: '…', color: '#B9C2D9', photoUrl: null }, transfer: true }));
+    socket.on(SERVER_EVENTS.takeoverRequired, (p: { playerId: string }) => (waitingClaim.current = null, setFlow({ kind: 'takeover', playerId: p.playerId, who: pendingWho.current ?? { name: '…', color: '#B9C2D9', photoUrl: null }, transfer: false })));
+    socket.on(SERVER_EVENTS.transferRequired, (p: { playerId: string }) => (waitingClaim.current = null, setFlow({ kind: 'takeover', playerId: p.playerId, who: pendingWho.current ?? { name: '…', color: '#B9C2D9', photoUrl: null }, transfer: true })));
     socket.on(SERVER_EVENTS.takeoverRequest, (p: { requestId: string; expiresInMs?: number }) => setTakeoverRequest({ id: p.requestId, expiresAt: Date.now() + (typeof p.expiresInMs === 'number' ? p.expiresInMs : 120_000) }));
     socket.on(SERVER_EVENTS.takeoverRequestClosed, (p: { requestId: string }) => setTakeoverRequest((cur) => (cur && cur.id === p.requestId ? null : cur)));
     socket.on(SERVER_EVENTS.hiddenResults, (r: { query: string; results: HiddenResult[] }) => setHidden({ query: r.query, results: r.results }));
@@ -195,12 +207,14 @@ export function PlayApp() {
       identityRef.current = { status: 'anonymous' };
     });
     socket.on(SERVER_EVENTS.removed, (p: { reason: string; summary?: PersonalSummary }) => {
+      waitingClaim.current = null;
       setFlow({ kind: 'removed', reason: p.reason, ...(p.summary ? { summary: p.summary } : {}) });
       setIdentity({ status: 'anonymous' });
       identityRef.current = { status: 'anonymous' };
       setView(null);
     });
     socket.on(SERVER_EVENTS.rejected, (r: RejectedPayload) => {
+      if (r.event === IDENTITY_EVENTS.claimPlayer) waitingClaim.current = null; // refused: the phone shows a notice and its list
       if (r.code === 'rateLimited') setNotice('Slow down a little and try again.');
       else if (r.event === LOBBY_EVENTS.pickGame && r.message === 'gameNotAvailable') setNotice('Not ready yet — this game comes with its own milestone.');
       else if (r.event === LOBBY_EVENTS.pickGame && r.code === 'alreadyTaken') setNotice('Someone else is already setting up a game.');
@@ -300,6 +314,7 @@ export function PlayApp() {
   function claim(p: { id: string; name: string; color: string; photoUrl: string | null }) {
     pendingWho.current = { name: p.name, color: p.color, photoUrl: p.photoUrl };
     claimTapped.current = true;
+    waitingClaim.current = p.id;
     emit(IDENTITY_EVENTS.claimPlayer, { playerId: p.id });
   }
   function reconnect() {
@@ -476,6 +491,7 @@ export function PlayApp() {
         who={flow.who}
         reason={flow.reason}
         onCancel={() => {
+          waitingClaim.current = null;
           emit(IDENTITY_EVENTS.cancelClaim, { requestId: flow.requestId });
           setFlow({ kind: 'list' });
         }}
