@@ -522,3 +522,8 @@
 :global([data-game]) .gear:focus-visible {
   outline-offset: 1px;
 }
+/* Herd (2026-12-15, WL-UI-01 ≥ 3 : 1): on long phone pages the backdrop's black corner shape reaches behind the gear,
+   so the dark Herd ring gets a backing in the page colour — exactly under the ring (1 px gap + 3 px ring), never wider */
+:global([data-game='herd']) .gear:focus-visible {
+  box-shadow: 0 0 0 4px #fdfdfb;
+}
