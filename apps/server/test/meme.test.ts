@@ -193,6 +193,8 @@ describe('What Do You Meme module in the shared engine', () => {
     expect((v.projector.game!.game as { final: boolean }).final).toBe(true);
     for (const p of P) expect((v.players[p]!.game!.game as { final: boolean }).final).toBe(true);
     const round = w.state.round;
+    for (const p of P.filter((x) => x !== 'p1')) expect(code(w, pl(p), { type: 'next' })).toBe('notYourTurn'); // only this round's judge reveals the winner
+    expect(w.finished).toBeFalsy();
     w = run(w, pl('p1'), { type: 'next' });
     expect(w.finished?.winners).toEqual([author]);
     expect(w.state.round).toBe(round);
