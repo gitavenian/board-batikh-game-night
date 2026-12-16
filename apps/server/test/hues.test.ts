@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildViews, createLiveGame, dispatch, restoreAfterCrash, seededRng, type Actor, type EngineCommand, type LiveGame } from '../src/modules/engine';
 import { ALL_COORDS, distance, loadBoard, parseCoord } from '../src/modules/games/hues/board';
-import { huesGame, markerPoints, scoreTurn, type HuesState } from '../src/modules/games/hues/hues';
+import { huesGame, markerPoints, scoreTurn, tiebreakRank, type HuesState } from '../src/modules/games/hues/hues';
 
 /** Hues and Cues (decisions.md §12 + owner 2026-12-13). Synthetic board only (tests never load the original). */
 describe('Hues board + scoring', () => {
@@ -238,6 +238,69 @@ describe('Hues module in the shared engine', () => {
     expect(l.state.stage).toBe('tbReveal');
     l = h.run(l, pl(giver), { type: 'next' });
     expect(l.finished?.winners.sort()).toEqual(['a', 'b']); // equal distance → shared win
+  });
+
+
+  // HC-LOGIC-01 (owner 2026-12-16): inside the scoring square by ring; inside beats outside; outside by exact
+  // straight-line distance (squared); equal → shared. Driven through the real tiebreaker (hidden, simultaneous).
+  const reachTiebreak = () => {
+    const P = ['a', 'b', 'c', 'd'];
+    const h = mk(P);
+    let l = h.run(h.live, pl('a'), { type: 'next' });
+    for (let t = 0; t < 4; t++) {
+      l = playTurn(h, l, (p, r) => `P${(t * 7 + P.indexOf(p) * 2 + r) % 30 || 30}`, true);
+      if (t === 3) for (const p of P) l = h.run(l, HOST, { type: 'editScore', scoreKey: p, delta: -(l.scores[p] ?? 0) + (p === 'a' || p === 'b' ? 10 : 0) });
+      l = h.run(l, pl(l.state.giver), { type: 'next' });
+    }
+    expect(l.state.stage).toBe('tbPicking');
+    const giver = l.state.giver;
+    l = h.ga(l, giver, { type: 'pick', coord: l.state.tb!.options[0] });
+    l = h.run(l, pl(giver), { type: 'next' });
+    return { h, l, giver, target: l.state.tb!.target! };
+  };
+  /** A square dr rows / dc columns from the target, mirrored away from the board edge (distances unchanged). */
+  const off = (target: string, dr: number, dc: number) => {
+    const t = parseCoord(target)!;
+    const r = t.row + dr <= 15 ? t.row + dr : t.row - dr;
+    const c = t.col + dc <= 29 ? t.col + dc : t.col - dc;
+    return `${'ABCDEFGHIJKLMNOP'[r]}${c + 1}`;
+  };
+  const decide = (picks: { a: [number, number]; b: [number, number] }) => {
+    const { h, giver, target, l: l0 } = reachTiebreak();
+    let l = l0;
+    l = h.run(l, pl('a'), { type: 'submit', payload: { coord: off(target, ...picks.a) } });
+    expect(JSON.stringify(h.proj(l))).not.toContain(`"${off(target, ...picks.a)}"`); // still hidden
+    l = h.run(l, pl('b'), { type: 'submit', payload: { coord: off(target, ...picks.b) } });
+    l = h.tick(l, 3_500);
+    expect(l.state.stage).toBe('tbReveal');
+    l = h.run(l, pl(giver), { type: 'next' });
+    return [...(l.finished?.winners ?? [])].sort();
+  };
+
+  it('HC-LOGIC-01 pure ranking: owner example K23 · I20 (13) beats H20 (18); inside by ring; inside beats outside', () => {
+    expect(tiebreakRank('I20', 'K23')).toEqual([1, 13]);
+    expect(tiebreakRank('H20', 'K23')).toEqual([1, 18]);
+    expect(distance('I20', 'K23')).toBe(3); // same ring outside the square — the old rule would have shared the win
+    expect(distance('H20', 'K23')).toBe(3);
+    expect(tiebreakRank('J21', 'K23')).toEqual([0, 2]); // inside: ring, not exact distance
+    expect(tiebreakRank('I21', 'K23')).toEqual([0, 2]); // corner of the square = same ring as an edge square
+    expect(tiebreakRank(undefined, 'K23')[0]).toBe(2); // no marker → behind everyone
+  });
+
+  it('HC-LOGIC-01 tiebreak: inside the square ranks by ring (d1 beats d2; the d2 corner and d2 edge share)', () => {
+    expect(decide({ a: [1, 1], b: [2, 0] })).toEqual(['a']);
+    expect(decide({ a: [2, 2], b: [0, 2] })).toEqual(['a', 'b']);
+  });
+
+  it('HC-LOGIC-01 tiebreak: a marker inside the square (even its far corner) beats one just outside it', () => {
+    expect(decide({ a: [2, 2], b: [3, 0] })).toEqual(['a']); // inside corner (ring 2) vs the nearest outside square (ring 3)
+    expect(decide({ a: [3, 0], b: [0, 2] })).toEqual(['b']);
+  });
+
+  it('HC-LOGIC-01 tiebreak: both outside → exact straight-line distance (owner pattern 13 vs 18); equal exact distance → shared', () => {
+    expect(decide({ a: [2, 3], b: [3, 3] })).toEqual(['a']); // the owner's K23 · I20 / H20 pattern
+    expect(decide({ a: [5, 0], b: [4, 4] })).toEqual(['a']); // 25 vs 32
+    expect(decide({ a: [3, 4], b: [5, 0] })).toEqual(['a', 'b']); // 25 = 25 → shared win
   });
 
   it('duplicate actions are refused; Skip throws an unfinished turn away (nobody scores, same giver)', () => {

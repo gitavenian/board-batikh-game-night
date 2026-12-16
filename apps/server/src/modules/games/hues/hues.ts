@@ -17,7 +17,8 @@ import { ALL_COORDS, distance, loadBoard, parseCoord } from './board';
  * (max 9). Edges: only existing squares (distance does that). Awards are given exactly once per turn.
  * End: one leader wins · EVERYONE tied → one more normal turn continuing the rotation (repeat while everyone stays
  * tied) · a subset tied → tiebreaker: a random non-tied giver picks + one cue, the tied players place ONE marker each
- * at the same time, hidden (same square allowed), revealed together; closest (smallest d) wins, equal → shared win.
+ * at the same time, hidden (same square allowed), revealed together; closest wins (inside the scoring square by ring;
+ * inside beats outside; outside by exact straight-line distance — HC-LOGIC-01 2026-12-16), equal → shared win.
  * Score Check (giver) + periodic standings (default halfway) via games/shared/score-check.ts.
  * Privacy: the 4 options and the target exist only in the giver's view until the reveal; tiebreak picks stay hidden.
  */
@@ -202,12 +203,28 @@ function afterTurn(s: HuesState, ctx: GameContext): HuesState {
   return { ...fresh(s), stage: 'tbPicking', tied: top, giver, tb: { giver, options: fourOptions(ctx), target: null, picks: {} } };
 }
 
+/**
+ * Tiebreaker ranking (HC-LOGIC-01, owner 2026-12-16): inside the scoring square (grid distance d ≤ 2) markers
+ * rank by ring (d, as before); any marker inside ranks ahead of every marker outside; markers outside rank by the
+ * EXACT straight-line grid distance (squared, never a rounded value). Equal rank → shared win. Normal turn
+ * scoring is unchanged. Returns [band, value]: smaller is closer; no pick → last.
+ */
+export function tiebreakRank(pick: string | undefined, target: string): [number, number] {
+  if (!pick) return [2, Infinity];
+  const d = distance(pick, target);
+  if (d < POINTS.length) return [0, d];
+  const a = parseCoord(pick)!;
+  const b = parseCoord(target)!;
+  return [1, (a.row - b.row) ** 2 + (a.col - b.col) ** 2];
+}
+
 function tbWinners(s: HuesState): string[] {
   if (!s.tb?.target) return [...s.tied];
   const tied = s.tied.filter((p) => s.players.includes(p));
-  const d = (p: string) => (s.tb!.picks[p] ? distance(s.tb!.picks[p]!, s.tb!.target!) : Infinity);
-  const best = Math.min(...tied.map(d));
-  return tied.filter((p) => d(p) === best);
+  const rank = (p: string) => tiebreakRank(s.tb!.picks[p], s.tb!.target!);
+  const cmp = (x: [number, number], y: [number, number]) => x[0] - y[0] || x[1] - y[1];
+  const best = tied.map(rank).reduce((m, r) => (cmp(r, m) < 0 ? r : m), [3, Infinity] as [number, number]);
+  return tied.filter((p) => cmp(rank(p), best) === 0);
 }
 
 const currentPlacer = (s: HuesState) => (s.stage === 'place1' || s.stage === 'place2' ? (s.placeOrder[s.placeIndex] ?? null) : null);
