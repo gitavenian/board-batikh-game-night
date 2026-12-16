@@ -793,6 +793,16 @@ button.card:active {
   box-shadow: 0 5px 0 var(--h-ink);
   animation: h-pop 400ms ease both;
 }
+/* HM-UI-09: whose won round this is, when winners share the win */
+.wonWho {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 18px;
+  font-weight: 900;
+  overflow-wrap: anywhere;
+}
 .wonQ {
   font-size: 20px;
   font-weight: 800;
@@ -823,6 +833,36 @@ button.card:active {
   left: 50%;
   top: 668px;
   transform: translateX(-50%);
+}
+/* HM-UI-09: shared-winner cards carry the winner's name row and vary in height → cards + pager stacked, pager right below */
+.wonStack {
+  position: absolute;
+  left: 140px;
+  right: 140px;
+  top: 500px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+/* the stacked recap pager sits where the pen began → the pen steps down (still above the score strip) */
+.penShared {
+  top: 800px;
+}
+.wonRowStacked {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 18px;
+}
+/* SYS-UI-04: many shared winners — the headline wraps (centred, ≤ 3 lines) between the avatars and the cow count */
+.winnerNameWrap {
+  width: 1560px;
+  top: 222px;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.04;
 }
 .pen {
   position: absolute;
@@ -1359,4 +1399,15 @@ button.card:active {
 }
 .seg .segOn:focus-visible {
   outline-color: #fff;
+}
+
+/* HM-UI-10 (owner 2026-12-16): the tied-leaders explanation — its own line in the bottom note pill */
+.tieLine {
+  display: block;
+  margin-top: 6px;
+  color: var(--h-ink);
+  font-weight: 900;
+}
+.tieFirst {
+  margin: 0 0 6px;
 }

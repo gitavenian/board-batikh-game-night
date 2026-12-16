@@ -32,6 +32,8 @@ export interface HerdProjectorView {
   /** Score Check overlay standings (incl. this round) or null */
   scoreCheck?: Record<string, number> | null;
   scoreEvery?: string;
+  /** HM-UI-10: eligible leaders tied at/above the target (result incl. this round · Cow Count) */
+  tiedLead?: string[];
   stage: HerdStage;
   round: number;
   reader: string;

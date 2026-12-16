@@ -6,7 +6,7 @@ import { countDrawable, drawCards, newDeckState, pickDraw, releaseDraw } from '.
 import type { ContentSnapshot, DeckState } from '../../selection/types';
 import { checkpointDue, scoreboardSettings, scoreCheckAction, standings } from '../shared/score-check';
 import { MIN_PLAYERS, scoreboardEveryFor } from '../shared/adaptive';
-import { groupAnswers, herdWinner, scoreRound, type AnswerEntry, type AnswerGroup, type RoundResult, type ScoringMode } from './herd-rules';
+import { groupAnswers, herdTiedLeaders, herdWinner, scoreRound, type AnswerEntry, type AnswerGroup, type RoundResult, type ScoringMode } from './herd-rules';
 
 /**
  * HERD MENTALITY (decisions.md §8; design.md Topics 5–8; owner answers 2026-12-09).
@@ -102,6 +102,17 @@ function detect(text: string): { language: Language | null; dir: 'ltr' | 'rtl' }
   if (/[؀-ۿ]/.test(text)) return { language: 'ar', dir: 'rtl' };
   if (/[԰-֏]/.test(text)) return { language: 'hy', dir: 'ltr' };
   return { language: 'en', dir: 'ltr' };
+}
+
+/** HM-UI-10: eligible leaders tied at/above the target — result (incl. this round + the cow's move) · Cow Count. */
+function tiedLeadNow(s: HerdState, scores: Readonly<Record<string, number>>): string[] {
+  if (s.stage === 'reveal' && s.result) {
+    const after: Record<string, number> = { ...scores };
+    for (const [p, n] of Object.entries(s.result.awards)) after[p] = (after[p] ?? 0) + n;
+    return herdTiedLeaders(after, s.target, s.result.cowTo ?? s.cow, s.pinkCow);
+  }
+  if (s.stage === 'scoreboard') return herdTiedLeaders(scores, s.target, s.cow, s.pinkCow);
+  return [];
 }
 
 /** The merge controller: the admin player if playing, else the game's starter, else the reader. */
@@ -429,6 +440,9 @@ export const herdGame: GameModule<HerdState> = {
       // Score Check overlay: standings incl. this round's points (Herd applies them on Next round)
       scoreCheck: s.scoreCheck && s.stage === 'reveal' && s.result ? standings(s.players, scores, s.result.awards) : null,
       scoreEvery: s.scoreEvery ?? '4',
+      // HM-UI-10: eligible leaders tied at/above the target after this round (result: incl. this round's cows + the
+      // cow's move; Cow Count: the standings) → the projector explains why the game continues. Wording only.
+      tiedLead: tiedLeadNow(s, scores),
       // public once revealed: every player's winning rounds (question + their answer) for the winner screen
       moments: s.moments,
     };

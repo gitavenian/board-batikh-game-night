@@ -13,6 +13,7 @@ import { BALANCE_BAND, Balanced } from '@/components/game/Balanced';
 import { scoreboardLabel } from '@/components/game/ChoiceSetting';
 import { ScoreCheckPanel } from '@/components/game/ScoreCheck';
 import s from './herd.module.css';
+import { WinnerRow, useFitHeadline } from '@/components/game/WinnerRow';
 
 const byId = (players: PublicPlayer[]) => new Map(players.map((p) => [p.id, p]));
 const nameOf = (players: PublicPlayer[], id: string | null | undefined) => (id ? (players.find((p) => p.id === id)?.name ?? 'Someone') : '');
@@ -302,6 +303,7 @@ function Reveal({ view, players }: { view: HerdProjectorView; players: PublicPla
     };
   }, [fitKey]);
   const showCow = view.settings.pinkCow && (cowTo || view.cow);
+  const tie = (view.tiedLead ?? []).length > 1;
   return (
     <>
       <div className={s.revealStage} ref={stage}>
@@ -351,11 +353,27 @@ function Reveal({ view, players }: { view: HerdProjectorView; players: PublicPla
         <div ref={note} className={`${s.pill} ${s.hint}`} style={{ animationDelay: `${n * 500}ms` }}>
           {groups.length > 1 && groups[groups.length - 1]!.members.length === groups[groups.length - 2]!.members.length ? 'Tie for the biggest herd — nobody scores' : 'All different — nobody scores'}
           {view.noAnswer.length ? ` · ${view.noAnswer.length} no answer` : ''}
+          {tie ? <TieLine /> : null}
         </div>
-      ) : view.noAnswer.length ? (
-        <div ref={note} className={`${s.pill} ${s.hint}`}>{view.noAnswer.map((id) => nameOf(players, id)).join(', ')} didn&apos;t answer</div>
+      ) : view.noAnswer.length || tie ? (
+        <div ref={note} className={`${s.pill} ${s.hint}`} style={tie ? { animationDelay: `${n * 500}ms` } : undefined}>
+          {view.noAnswer.length ? <>{view.noAnswer.map((id) => nameOf(players, id)).join(', ')} didn&apos;t answer</> : null}
+          {tie ? <TieLine first={!view.noAnswer.length} /> : null}
+        </div>
       ) : null}
     </>
+  );
+}
+
+/**
+ * HM-UI-10 (owner 2026-12-16, wording only): eligible leaders tied at/above the target → the game simply continues.
+ * Lives in the screen's bottom note (an anchored element), so it never covers answers, avatars, scores or the cow art.
+ */
+function TieLine({ first = false }: { first?: boolean }) {
+  return (
+    <b className={`${s.tieLine} ${first ? s.tieFirst : ''}`} role="status" data-tie-note="">
+      Tied for the lead! Keep playing until one eligible player pulls ahead.
+    </b>
   );
 }
 
@@ -392,6 +410,7 @@ function CowCount({ view, players }: { view: HerdProjectorView; players: PublicP
         })}
       </div>
       <div className={`${s.pill} ${s.hint}`} style={{ bottom: 40 }}>
+        {(view.tiedLead ?? []).length > 1 ? <TieLine first /> : null}
         First to {target}
         {view.cow ? ` · ${nameOf(players, view.cow)} holds the pink cow (can't win while holding it)` : ''}
       </div>
@@ -407,24 +426,41 @@ function Winner({ view, players, finished, stickerUrl }: { view: HerdProjectorVi
   const sticker = photoSrc(stickerUrl);
   const order = [...view.players].sort((a, b) => (scores[b] ?? 0) - (scores[a] ?? 0));
   // owner 2026-12-09: the actual question cards the winner won, with their winning answers
-  const won = finished.cancelled ? [] : w.flatMap((p) => view.moments?.[p.id] ?? []);
+  // HM-UI-09 (owner 2026-12-16): with shared winners every winner's own won rounds stay reachable, grouped by
+  // winner and labelled with their avatar + name (a round two winners won together appears under each of them)
+  const won = finished.cancelled ? [] : w.flatMap((p) => (view.moments?.[p.id] ?? []).map((m) => ({ p, m })));
+  const sharedWin = w.length > 1;
+  // SYS-UI-04: one line while it fits at a readable size; many shared winners' names wrap (≤ 3 lines) instead
+  const oneLine = Math.min(84, Math.floor(1700 / (headline.length * 0.82)));
+  const wrapName = sharedWin && oneLine < 44;
+  const nameRef = useFitHeadline<HTMLHeadingElement>(wrapName, headline, 190, 44, 36);
   return (
     <>
       {!finished.cancelled && w[0] ? (
-        <div className={s.winnerAvatar}>
-          <span className={s.avatarWrap} style={{ display: 'inline-block' }}>
-            <Avatar name={w[0].name} color={w[0].color} photoUrl={w[0].photoUrl} size={240} outline={10} />
-            {/* eslint-disable-next-line @next/next/no-img-element -- signed, short-lived API image */}
-            {sticker ? <img className={s.winnerSticker} src={sticker} alt="Herd Mentality sticker" /> : null}
-          </span>
-        </div>
+        <WinnerRow
+          winners={w}
+          sizes={[240, 200, 160, 120]}
+          className={s.winnerAvatar}
+          itemClassName={s.avatarWrap}
+          itemStyle={() => ({ display: 'inline-block' })}
+          stickerClassName={s.winnerSticker}
+          sticker={sticker}
+          stickerAlt="Herd Mentality sticker"
+          renderAvatar={(p, size) => <Avatar name={p.name} color={p.color} photoUrl={p.photoUrl} size={size} outline={size > 160 ? 10 : 6} />}
+        />
       ) : null}
-      <h1 className={`${s.title} ${s.winnerName}`} style={{ fontSize: Math.min(84, Math.floor(1700 / (headline.length * 0.82))), top: finished.cancelled ? 260 : undefined }}>
+      <h1
+        ref={nameRef}
+        className={`${s.title} ${s.winnerName} ${wrapName ? s.winnerNameWrap : ''}`}
+        style={wrapName ? undefined : { fontSize: oneLine, top: finished.cancelled ? 260 : undefined }}
+      >
         {headline}
       </h1>
       {!finished.cancelled && w[0] ? (
         <div className={s.winnerSub}>
-          {scores[w[0].id] ?? 0} cows · {view.cow === w[0].id ? 'with the pink cow' : 'no pink cow'}
+          {sharedWin
+            ? `${scores[w[0].id] ?? 0} cows each${view.cow && w.some((p) => p.id === view.cow) ? ` · ${nameOf(players, view.cow)} has the pink cow` : ''}`
+            : `${scores[w[0].id] ?? 0} cows · ${view.cow === w[0].id ? 'with the pink cow' : 'no pink cow'}`}
         </div>
       ) : null}
       {won.length ? (
@@ -432,11 +468,18 @@ function Winner({ view, players, finished, stickerUrl }: { view: HerdProjectorVi
         <RecapPager
           items={won}
           perPage={5}
-          className={s.wonRow}
+          className={sharedWin ? s.wonRowStacked : s.wonRow}
           pagerClassName={s.wonPager}
+          stackClassName={sharedWin ? s.wonStack : undefined}
           render={(page, offset) =>
-            page.map((m, j) => (
-            <div key={m.id ?? `${m.round}-${offset + j}`} className={s.wonCard} style={{ animationDelay: `${(offset ? 0 : 1800) + j * 80}ms` }}>
+            page.map(({ p, m }, j) => (
+            <div key={`${p.id}-${m.id ?? `${m.round}-${offset + j}`}`} className={s.wonCard} style={{ animationDelay: `${(offset ? 0 : 1800) + j * 80}ms` }} data-recap-of={p.id}>
+              {sharedWin ? (
+                <span className={s.wonWho}>
+                  <Avatar name={p.name} color={p.color} photoUrl={p.photoUrl} size={30} outline={2} />
+                  {p.name}
+                </span>
+              ) : null}
               <span className={s.wonQ} dir={m.dir ?? 'auto'}>
                 {m.question}
               </span>
@@ -450,7 +493,7 @@ function Winner({ view, players, finished, stickerUrl }: { view: HerdProjectorVi
       ) : null}
       {view.settings.pinkCow ? (
         // the pen: pickets behind, the pink cow standing ON the green ground in front of them (Herd-Winner board)
-        <div className={s.pen} aria-hidden="true">
+        <div className={`${s.pen} ${won.length && sharedWin ? s.penShared : ''}`} aria-hidden="true">
           <div className={s.pickets}>
             {Array.from({ length: 16 }, (_, i) => (
               <span key={i} className={s.picket} />

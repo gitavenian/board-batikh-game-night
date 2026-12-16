@@ -109,3 +109,15 @@ export function herdWinner(scores: Readonly<Record<string, number>>, target: num
   const top = eligible.filter(([, s]) => s === best);
   return top.length === 1 ? top[0]![0] : null;
 }
+
+/**
+ * HM-UI-10 (owner 2026-12-16, wording only — no rule change): the eligible players (score ≥ target, not holding the
+ * pink cow) tied for the lead, when two or more are — the case where the game simply continues. Empty otherwise.
+ */
+export function herdTiedLeaders(scores: Readonly<Record<string, number>>, target: number, cowHolder: string | null, pinkCow: boolean): string[] {
+  const eligible = Object.entries(scores).filter(([id, s]) => s >= target && !(pinkCow && id === cowHolder));
+  if (eligible.length < 2) return [];
+  const best = Math.max(...eligible.map(([, s]) => s));
+  const top = eligible.filter(([, s]) => s === best).map(([id]) => id);
+  return top.length > 1 ? top : [];
+}
