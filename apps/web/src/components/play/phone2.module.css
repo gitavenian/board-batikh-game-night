@@ -103,6 +103,8 @@
   margin: 4px 4px 0;
 }
 .spotInner {
+  min-width: 0;
+  max-width: 100%;
   padding: 22px 18px;
   display: flex;
   flex-direction: column;
@@ -133,6 +135,8 @@
   text-shadow: 0 1px 0 var(--bb-red);
 }
 .spotLine {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   margin: 0;
   font-size: 15px;
   font-weight: 800;
@@ -144,12 +148,32 @@
   text-shadow: none;
   color: #dbe3ff;
 }
+/* SYS-UI-02 (owner 2026-12-16): wins + stickers wrap; the panel grows with them, nothing leaves the screen */
+.spotStickers {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: #ffffff;
+}
 .spotSticker {
-  white-space: nowrap;
+  min-width: 0;
+  max-width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  overflow-wrap: anywhere;
+  text-align: left;
 }
 .spotSticker img {
-  vertical-align: middle;
-  margin: 0 4px;
+  flex: none;
 }
 .bottom {
   margin-top: auto;

@@ -97,9 +97,11 @@
     transform: translateY(12px);
   }
 }
+/* HC-UI-01 (owner 2026-12-16): the whole header (title · phase heading · cue giver) always sits below the decorative
+   top border — the column starts at the safe line even when it is too tall to be centred (Balanced leaves those) */
 .stack {
   position: absolute;
-  top: 0;
+  top: var(--h-safe-top, 84px);
   left: 90px;
   right: 90px;
   display: flex;
@@ -925,4 +927,21 @@
 .root [lang='ar'],
 .phone [lang='ar'] {
   line-height: var(--bb-ar-line-height, 1.5);
+}
+
+/* HC-UI-01 (owner 2026-12-16): the player strip stays on ONE row (up to 9 players; long names end in …) so the
+   header, the full-size board and the strip fit between the top border and the bottom edge without clipping */
+.strip {
+  flex-wrap: nowrap;
+  max-width: 100%;
+}
+.stripItem {
+  min-width: 0;
+  max-width: 176px;
+}
+.stripItem > span:last-child {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

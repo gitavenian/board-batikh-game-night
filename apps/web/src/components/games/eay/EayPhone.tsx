@@ -16,6 +16,7 @@ import type { HerdSetupView } from '../herd/types';
 import { EAY, Icon, IndexCard, Polaroid, Stamp } from './EayArt';
 import type { EayPlayerView, StatementView } from './types';
 import s from './eay.module.css';
+import { goKey } from '@/components/game/goKey';
 
 type Send = (event: string, body?: Record<string, unknown>) => void;
 const nameOf = (players: PublicPlayer[], id: string | null | undefined) => (id ? (players.find((p) => p.id === id)?.name ?? 'Someone') : '');
@@ -584,6 +585,7 @@ function TbWrite({ g, engine, seq, send, paused }: { g: EayPlayerView; engine: P
   const [truth, setTruth] = useState(draft?.truth ?? '');
   const [lie, setLie] = useState(draft?.lie ?? '');
   const { busy, mark } = useOnce(seq);
+  const submitBtn = useRef<HTMLButtonElement>(null);
   const save = useDraft(send);
   if (engine.submitted) return <Waiting title="Filed ✓" sub="The game picks one of your two stories — only you will know which." />;
   const ok = topic.trim() && truth.trim() && lie.trim();
@@ -596,7 +598,7 @@ function TbWrite({ g, engine, seq, send, paused }: { g: EayPlayerView; engine: P
       <label className={s.label} htmlFor="eay-topic">
         Topic
       </label>
-      <input id="eay-topic" className={s.input} dir="auto" maxLength={MAX.topic} value={topic} onChange={(e) => (setTopic(e.target.value), save({ topic: e.target.value, truth, lie }))} />
+      <input id="eay-topic" className={s.input} dir="auto" maxLength={MAX.topic} value={topic} onChange={(e) => (setTopic(e.target.value), save({ topic: e.target.value, truth, lie }))} onKeyDown={(e) => goKey(e, submitBtn)} />
       <HelpButton g={g} seq={seq} send={send} />
       <label className={s.label} htmlFor="eay-true">
         True story
@@ -607,7 +609,7 @@ function TbWrite({ g, engine, seq, send, paused }: { g: EayPlayerView; engine: P
       </label>
       <textarea id="eay-lie" className={`${s.input} ${s.inputLie}`} dir="auto" maxLength={MAX.story} value={lie} onChange={(e) => (setLie(e.target.value), save({ topic, truth, lie: e.target.value }))} />
       <Dock>
-        <button type="button" className={s.btnGreen} disabled={!ok || busy || paused} onClick={() => (mark(), send(GAME_EVENTS.submit, { payload: { topic: topic.trim(), truth: truth.trim(), lie: lie.trim() } }))}>
+        <button ref={submitBtn} type="button" className={s.btnGreen} disabled={!ok || busy || paused} onClick={() => (mark(), send(GAME_EVENTS.submit, { payload: { topic: topic.trim(), truth: truth.trim(), lie: lie.trim() } }))}>
           {paused ? 'After resume' : 'Submit ▶'}
         </button>
       </Dock>

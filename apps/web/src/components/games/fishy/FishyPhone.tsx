@@ -16,6 +16,7 @@ import type { HerdSetupView } from '../herd/types';
 import { Fish, FISHY, QuestionCard } from './FishyArt';
 import type { FishyPlayerView } from './types';
 import s from './fishy.module.css';
+import { goKey } from '@/components/game/goKey';
 
 type Send = (event: string, body?: Record<string, unknown>) => void;
 const nameOf = (players: PublicPlayer[], id: string | null | undefined) => (id ? (players.find((p) => p.id === id)?.name ?? 'Someone') : '');
@@ -230,6 +231,7 @@ function PersonalWrite({ engine, seq, send, paused, canAdd }: { engine: PlayerEn
   const [question, setQuestion] = useState(draft?.question ?? '');
   const [answerText, setAnswer] = useState(draft?.answer ?? '');
   const { busy, mark } = useOnce(seq);
+  const sendBtn = useRef<HTMLButtonElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const save = (q: string, a: string) => {
     if (timer.current) clearTimeout(timer.current);
@@ -259,7 +261,7 @@ function PersonalWrite({ engine, seq, send, paused, canAdd }: { engine: PlayerEn
       </label>
       <label className={`${s.fieldLabel} ${s.answerField}`}>
         The real answer
-        <input className={s.input} dir="auto" maxLength={120} value={answerText} placeholder="Only the fish will see this" onChange={(e) => (setAnswer(e.target.value), save(question, e.target.value))} />
+        <input className={s.input} dir="auto" maxLength={120} value={answerText} placeholder="Only the fish will see this" onChange={(e) => (setAnswer(e.target.value), save(question, e.target.value))} onKeyDown={(e) => goKey(e, sendBtn)} />
       </label>
       {canAdd ? (
         <button type="button" className={s.btnGhost} disabled={busy} onClick={() => (mark(), send(GAME_EVENTS.addTime))}>
@@ -267,7 +269,7 @@ function PersonalWrite({ engine, seq, send, paused, canAdd }: { engine: PlayerEn
         </button>
       ) : null}
       <Dock>
-        <button type="button" className={s.btnPrimary} disabled={busy || paused || question.trim().length < 3 || !answerText.trim()} onClick={() => (mark(), send(GAME_EVENTS.submit, { payload: { question: question.trim(), answer: answerText.trim() } }))}>
+        <button ref={sendBtn} type="button" className={s.btnPrimary} disabled={busy || paused || question.trim().length < 3 || !answerText.trim()} onClick={() => (mark(), send(GAME_EVENTS.submit, { payload: { question: question.trim(), answer: answerText.trim() } }))}>
           {paused ? 'Send after resume' : 'Send ▶'}
         </button>
       </Dock>

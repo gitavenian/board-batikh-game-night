@@ -15,6 +15,7 @@ import { photoSrc } from '@/lib/photo';
 import { PinkCow, QuestionCard } from './HerdArt';
 import type { HerdPlayerView, HerdSetupView } from './types';
 import s from './herd.module.css';
+import { goKey } from '@/components/game/goKey';
 
 const nameOf = (players: PublicPlayer[], id: string | null | undefined) => (id ? (players.find((p) => p.id === id)?.name ?? 'Someone') : '');
 
@@ -160,6 +161,7 @@ function ReaderWrite({ engine, seq, send, paused, players }: { engine: PlayerEng
   const [text, setText] = useState(draft);
   const [he, setHe] = useState('');
   const [she, setShe] = useState('');
+  const heSheBtn = useRef<HTMLButtonElement>(null); // SYS-UI-03: Go in a he/she word field = the he/she button
   const { busy, mark } = useOnce(seq);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const area = useRef<HTMLTextAreaElement | null>(null);
@@ -192,9 +194,9 @@ function ReaderWrite({ engine, seq, send, paused, players }: { engine: PlayerEng
         <button type="button" className={`${s.chip} ${s.chipOn}`} disabled={slots.length >= players.length} onClick={() => insert(`{${tag(nextSlot())}}`)}>
           Add player
         </button>
-        <input className={s.input} style={{ width: 90, minHeight: 36, fontSize: 14 }} placeholder="he-word" value={he} onChange={(e) => setHe(e.target.value.replace(/[{}|]/g, ''))} aria-label="he form" />
-        <input className={s.input} style={{ width: 90, minHeight: 36, fontSize: 14 }} placeholder="she-word" value={she} onChange={(e) => setShe(e.target.value.replace(/[{}|]/g, ''))} aria-label="she form" />
-        <button type="button" className={s.chip} disabled={!he.trim() || !she.trim() || !slots.length} onClick={() => insert(`{${tag(lastSlot)}:${he.trim()}|${she.trim()}}`)}>
+        <input className={s.input} style={{ width: 90, minHeight: 36, fontSize: 14 }} placeholder="he-word" value={he} onChange={(e) => setHe(e.target.value.replace(/[{}|]/g, ''))} aria-label="he form" onKeyDown={(e) => goKey(e, heSheBtn)} />
+        <input className={s.input} style={{ width: 90, minHeight: 36, fontSize: 14 }} placeholder="she-word" value={she} onChange={(e) => setShe(e.target.value.replace(/[{}|]/g, ''))} aria-label="she form" onKeyDown={(e) => goKey(e, heSheBtn)} />
+        <button ref={heSheBtn} type="button" className={s.chip} disabled={!he.trim() || !she.trim() || !slots.length} onClick={() => insert(`{${tag(lastSlot)}:${he.trim()}|${she.trim()}}`)}>
           he/she
         </button>
       </div>
@@ -215,6 +217,7 @@ function Answer({ g, engine, seq, send, paused, timerCanAdd, players }: { g: Her
   const draft = typeof engine.yourDraft === 'string' ? engine.yourDraft : '';
   const [text, setText] = useState(draft);
   const { busy, mark } = useOnce(seq);
+  const lockIn = useRef<HTMLButtonElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
   const update = (v: string) => {
@@ -256,14 +259,14 @@ function Answer({ g, engine, seq, send, paused, timerCanAdd, players }: { g: Her
           <label className={s.phoneSub} htmlFor="herd-answer">
             YOUR ANSWER
           </label>
-          <input id="herd-answer" className={s.input} dir="auto" maxLength={60} autoComplete="off" value={text} onChange={(e) => update(e.target.value)} />
+          <input id="herd-answer" className={s.input} dir="auto" maxLength={60} autoComplete="off" value={text} onChange={(e) => update(e.target.value)} onKeyDown={(e) => goKey(e, lockIn)} />
           {timerCanAdd ? (
             <button type="button" className={s.btnGhost} disabled={busy} onClick={() => (mark(), send(GAME_EVENTS.addTime))}>
               +30s · once per round
             </button>
           ) : null}
           <Dock>
-            <button type="button" className={s.btnMint} disabled={busy || paused || !text.trim()} onClick={() => (mark(), send(GAME_EVENTS.submit, { payload: text.trim() }))}>
+            <button ref={lockIn} type="button" className={s.btnMint} disabled={busy || paused || !text.trim()} onClick={() => (mark(), send(GAME_EVENTS.submit, { payload: text.trim() }))}>
               {paused ? 'Lock in after resume' : 'Lock in ▶'}
             </button>
           </Dock>

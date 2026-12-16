@@ -14,6 +14,7 @@ import { Balanced } from '@/components/game/Balanced';
 import { scoreboardLabel } from '@/components/game/ChoiceSetting';
 import { ScoreCheckPanel } from '@/components/game/ScoreCheck';
 import s from './eay.module.css';
+import { WinnerRow, sharedHeadline, useFitHeadline } from '@/components/game/WinnerRow';
 
 type Engine = { submitted: string[]; editing: string[]; finished: { winners: string[]; cancelled: boolean } | null };
 const byId = (players: PublicPlayer[]) => new Map(players.map((p) => [p.id, p]));
@@ -543,6 +544,8 @@ function Winner({ view, players, finished, stickerUrl }: { view: EayProjectorVie
   const map = byId(players);
   const scores = view.finalScores ?? {};
   const w = finished.winners.map((id) => map.get(id)).filter(Boolean) as PublicPlayer[];
+  // SYS-UI-04: shared winners' names wrap and fit the stage (a single winner keeps the original size)
+  const nameRef = useFitHeadline<HTMLHeadingElement>(w.length > 1, w.map((p) => p.id).join(','), 220);
   const sticker = photoSrc(stickerUrl);
   const order = [...view.players].sort((a, b) => (scores[b] ?? 0) - (scores[a] ?? 0));
   return (
@@ -553,19 +556,24 @@ function Winner({ view, players, finished, stickerUrl }: { view: EayProjectorVie
         </h1>
       ) : (
         <div className={s.winnerGroup}>
-          <div className={s.winnerPols}>
-            {w.map((p, i) => (
-              <span key={p.id} className={s.winnerPolWrap}>
-                <Polaroid player={p} size={w.length > 2 ? 200 : 260} tilt={i % 2 ? 3 : -3}>
-                  <Stamp kind="closed" className={s.closedStamp} />
-                </Polaroid>
-                {/* on the LAST polaroid: it sits beside it, never over a shared winner (2026-12-15) */}
-                {/* eslint-disable-next-line @next/next/no-img-element -- signed, short-lived API image */}
-                {sticker && i === w.length - 1 ? <img className={s.winnerSticker} src={sticker} alt="Enough About You sticker" /> : null}
-              </span>
-            ))}
-          </div>
-          <h1 className={s.winnerName}>
+          {/* single winner: the sticker sits beside the polaroid (2026-12-15); shared: every polaroid gets its own,
+              on its top corner so captions stay readable (SYS-UI-04, 2026-12-16) */}
+          <WinnerRow
+            winners={w}
+            sizes={[260, 240, 190, 140]}
+            stickerAt="top"
+            className={s.winnerPols}
+            itemClassName={s.winnerPolWrap}
+            stickerClassName={s.winnerSticker}
+            sticker={sticker}
+            stickerAlt="Enough About You sticker"
+            renderAvatar={(p, size, i) => (
+              <Polaroid player={p} size={size} tilt={i % 2 ? 3 : -3}>
+                <Stamp kind="closed" className={s.closedStamp} />
+              </Polaroid>
+            )}
+          />
+          <h1 ref={nameRef} className={s.winnerName} style={w.length > 1 ? sharedHeadline : undefined}>
             {w.map((p) => p.name).join(' & ')} {w.length > 1 ? 'win' : 'wins'}!
           </h1>
           <p className={s.winnerSub}>{scores[w[0]!.id] ?? 0} points · case closed</p>

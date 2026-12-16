@@ -645,6 +645,10 @@
   color: #fff;
   z-index: 5;
 }
+/* HM-UI-09: pager stacked directly under cards of varying height (no fixed position) */
+.recapPagerInline {
+  position: static;
+}
 /* used only when the game passes no positioning class of its own */
 .recapPagerDefault {
   left: 50%;
@@ -771,6 +775,24 @@
   background: var(--sc-dim, rgba(10, 8, 30, 0.72));
   animation: sc-in 260ms var(--ease-out, ease) both;
 }
+/* SYS-UI-01 (owner 2026-12-16): the dim fills the whole window (backgrounds + side areas); the panel sits on a
+   1920×1080 stage scaled like ProjectorStage, so it stays centred. Layer 100 = game overlays (StageOverlay). */
+.scWindow {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  background: var(--sc-dim, rgba(10, 8, 30, 0.72));
+  animation: sc-in 260ms var(--ease-out, ease) both;
+}
+.scWindowStage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1920px;
+  height: 1080px;
+  transform-origin: center center;
+}
 @keyframes sc-in {
   from {
     opacity: 0;
@@ -856,7 +878,8 @@
   text-align: right;
 }
 @media (prefers-reduced-motion: reduce) {
-  .scOverlay {
+  .scOverlay,
+  .scWindow {
     animation: none;
   }
 }

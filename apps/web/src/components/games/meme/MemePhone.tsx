@@ -18,6 +18,7 @@ import type { HerdSetupView } from '../herd/types';
 import { CaptionCard, MemePhoto, MemeWindow } from './MemeArt';
 import type { MemeHandCard, MemePlayerView, MemeSelection } from './types';
 import s from './meme.module.css';
+import { goKey } from '@/components/game/goKey';
 
 type Send = (event: string, body?: Record<string, unknown>) => void;
 const nameOf = (players: PublicPlayer[], id: string | null | undefined) => (id ? (players.find((p) => p.id === id)?.name ?? 'Someone') : '');
@@ -253,6 +254,7 @@ function PhotoLost({ seq, send }: { seq: number; send: Send }) {
 function WriteBox({ value, onChange, players, max, placeholder }: { value: string; onChange: (v: string) => void; players: PublicPlayer[]; max: number; placeholder: string }) {
   const [he, setHe] = useState('');
   const [she, setShe] = useState('');
+  const heSheBtn = useRef<HTMLButtonElement>(null); // SYS-UI-03: Go in a he/she word field = the he/she button
   const area = useRef<HTMLTextAreaElement | null>(null);
   const slots = [...value.matchAll(/\{player(\d*)/g)].map((m) => Number(m[1] || 1));
   const nextSlot = () => {
@@ -275,9 +277,9 @@ function WriteBox({ value, onChange, players, max, placeholder }: { value: strin
           ＋ Add player
         </button>
         <div className={s.genderRow}>
-          <input className={`${s.input} ${s.genderInput}`} placeholder="he-word" value={he} onChange={(e) => setHe(e.target.value.replace(/[{}|]/g, ''))} aria-label="he form" />
-          <input className={`${s.input} ${s.genderInput}`} placeholder="she-word" value={she} onChange={(e) => setShe(e.target.value.replace(/[{}|]/g, ''))} aria-label="she form" />
-          <button type="button" className={s.chip} disabled={!he.trim() || !she.trim() || !slots.length} onClick={() => insert(`{${tag(lastSlot)}:${he.trim()}|${she.trim()}}`)}>
+          <input className={`${s.input} ${s.genderInput}`} placeholder="he-word" value={he} onChange={(e) => setHe(e.target.value.replace(/[{}|]/g, ''))} aria-label="he form" onKeyDown={(e) => goKey(e, heSheBtn)} />
+          <input className={`${s.input} ${s.genderInput}`} placeholder="she-word" value={she} onChange={(e) => setShe(e.target.value.replace(/[{}|]/g, ''))} aria-label="she form" onKeyDown={(e) => goKey(e, heSheBtn)} />
+          <button ref={heSheBtn} type="button" className={s.chip} disabled={!he.trim() || !she.trim() || !slots.length} onClick={() => insert(`{${tag(lastSlot)}:${he.trim()}|${she.trim()}}`)}>
             he/she
           </button>
         </div>

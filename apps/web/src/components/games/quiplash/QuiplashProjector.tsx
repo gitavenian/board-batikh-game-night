@@ -14,6 +14,7 @@ import type { HerdSetupView } from '../herd/types';
 import { QUIP } from './QuipArt';
 import type { QuipAnswerView, QuipProjectorView } from './types';
 import s from './quiplash.module.css';
+import { WinnerRow, sharedHeadline, useFitHeadline } from '@/components/game/WinnerRow';
 
 type Engine = { submitted: string[]; editing: string[]; finished: { winners: string[]; cancelled: boolean } | null };
 const byId = (players: PublicPlayer[]) => new Map(players.map((p) => [p.id, p]));
@@ -445,6 +446,8 @@ function Winner({ view, players, finished, stickerUrl }: { view: QuipProjectorVi
   const map = byId(players);
   const scores = view.finalScores ?? {};
   const w = finished.winners.map((id) => map.get(id)).filter(Boolean) as PublicPlayer[];
+  // SYS-UI-04: shared winners' names wrap and fit the stage (a single winner keeps the original size)
+  const nameRef = useFitHeadline<HTMLHeadingElement>(w.length > 1, w.map((p) => p.id).join(','), 320);
   const sticker = photoSrc(stickerUrl);
   const order = [...view.players].sort((a, b) => (scores[b] ?? 0) - (scores[a] ?? 0));
   const best = w[0] ? view.bestLines[w[0].id] : null;
@@ -456,16 +459,18 @@ function Winner({ view, players, finished, stickerUrl }: { view: QuipProjectorVi
           <h1 className={s.bigTitle}>{finished.cancelled ? 'Game cancelled' : 'Game over'}</h1>
         ) : (
           <div className={s.winner}>
-            <div className={s.winnerAvatars}>
-              {w.map((p, i) => (
-                <span key={p.id} className={s.winnerWrap} style={{ animationDelay: `${i * 200}ms` }}>
-                  <Avatar name={p.name} color={p.color} photoUrl={p.photoUrl} size={w.length > 2 ? 160 : 210} outline={8} />
-                  {/* eslint-disable-next-line @next/next/no-img-element -- signed, short-lived API image */}
-                  {sticker && i === 0 ? <img className={s.winnerSticker} src={sticker} alt="Quiplash sticker" /> : null}
-                </span>
-              ))}
-            </div>
-            <h1 className={s.winnerName}>
+            <WinnerRow
+              winners={w}
+              sizes={[210, 210, 160, 116]}
+              className={s.winnerAvatars}
+              itemClassName={s.winnerWrap}
+              itemStyle={(i) => ({ animationDelay: `${i * 200}ms` })}
+              stickerClassName={s.winnerSticker}
+              sticker={sticker}
+              stickerAlt="Quiplash sticker"
+              renderAvatar={(p, size) => <Avatar name={p.name} color={p.color} photoUrl={p.photoUrl} size={size} outline={size > 140 ? 8 : 5} />}
+            />
+            <h1 ref={nameRef} className={s.winnerName} style={w.length > 1 ? sharedHeadline : undefined}>
               {w.map((p) => p.name).join(' & ')} {w.length > 1 ? 'win' : 'wins'}!
             </h1>
             <p className={s.winnerSub}>

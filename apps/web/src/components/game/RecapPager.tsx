@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import styles from './game.module.css';
 
 /**
@@ -15,6 +15,7 @@ export function RecapPager<T>({
   render,
   className,
   pagerClassName,
+  stackClassName,
   noun = 'Rounds',
 }: {
   items: readonly T[];
@@ -22,6 +23,8 @@ export function RecapPager<T>({
   render: (pageItems: readonly T[], offset: number) => ReactNode;
   className?: string;
   pagerClassName?: string;
+  /** HM-UI-09: cards of varying height → wrap cards + pager in this (positioned) column, the pager directly under the cards */
+  stackClassName?: string;
   noun?: string;
 }) {
   const pages = Math.max(1, Math.ceil(items.length / perPage));
@@ -38,13 +41,14 @@ export function RecapPager<T>({
   }, [pages]);
   const offset = current * perPage;
   const slice = items.slice(offset, offset + perPage);
+  const Wrap = stackClassName ? 'div' : Fragment;
   return (
-    <>
+    <Wrap {...(stackClassName ? { className: stackClassName } : {})}>
       <div className={className} key={current}>
         {render(slice, offset)}
       </div>
       {pages > 1 ? (
-        <div className={`${styles.recapPager} ${pagerClassName ?? styles.recapPagerDefault}`} data-testid="recap-pager">
+        <div className={`${styles.recapPager} ${stackClassName ? styles.recapPagerInline : (pagerClassName ?? styles.recapPagerDefault)}`} data-testid="recap-pager">
           <button type="button" className={styles.recapBtn} onClick={() => setPage(current - 1)} disabled={current === 0} aria-label="Previous rounds">
             ‹
           </button>
@@ -56,6 +60,6 @@ export function RecapPager<T>({
           </button>
         </div>
       ) : null}
-    </>
+    </Wrap>
   );
 }

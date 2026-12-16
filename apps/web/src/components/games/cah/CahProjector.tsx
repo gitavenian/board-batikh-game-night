@@ -14,6 +14,7 @@ import { Balanced } from '@/components/game/Balanced';
 import { scoreboardLabel } from '@/components/game/ChoiceSetting';
 import { ScoreCheckPanel } from '@/components/game/ScoreCheck';
 import s from './cah.module.css';
+import { WinnerRow, useFitHeadline } from '@/components/game/WinnerRow';
 
 const byId = (players: PublicPlayer[]) => new Map(players.map((p) => [p.id, p]));
 const nameOf = (players: PublicPlayer[], id: string | null | undefined) => (id ? (players.find((p) => p.id === id)?.name ?? 'Someone') : '');
@@ -275,6 +276,8 @@ function Winner({ view, players, finished, stickerUrl }: { view: CahProjectorVie
   // owner 2026-12-10: every won round stays reachable (6 per page, laptop ‹ › — never silently omitted)
   const wins = w.flatMap((p) => view.wins[p.id] ?? []);
   const name = w.map((p) => p.name).join(' & ');
+  // SYS-UI-04: shared winners' names wrap and fit (from 96 px, readable minimum) instead of one shrinking line
+  const nameRef = useFitHeadline<HTMLHeadingElement>(w.length > 1, name, 380, 96);
   if (finished.cancelled || !w.length) {
     return (
       <>
@@ -293,14 +296,19 @@ function Winner({ view, players, finished, stickerUrl }: { view: CahProjectorVie
   return (
     <>
       <div className={s.winnerHead}>
-        <span className={s.winnerAvatar}>
-          <Avatar name={w[0]!.name} color={w[0]!.color} photoUrl={w[0]!.photoUrl} size={250} outline={8} />
-          {/* eslint-disable-next-line @next/next/no-img-element -- signed, short-lived API image */}
-          {sticker ? <img className={s.winnerSticker} src={sticker} alt="Cards Against Humanity sticker" /> : null}
-        </span>
+        <WinnerRow
+          winners={w}
+          sizes={[250, 190, 140, 104]}
+          maxWidth={720}
+          itemClassName={s.winnerAvatar}
+          stickerClassName={s.winnerSticker}
+          sticker={sticker}
+          stickerAlt="Cards Against Humanity sticker"
+          renderAvatar={(p, size) => <Avatar name={p.name} color={p.color} photoUrl={p.photoUrl} size={size} outline={size > 160 ? 8 : 5} />}
+        />
         <div>
           <p className={s.label}>Winner</p>
-          <h1 className={s.title} style={{ fontSize: Math.min(170, Math.floor(1900 / Math.max(name.length, 6))) }}>
+          <h1 ref={nameRef} className={s.title} style={w.length > 1 ? { whiteSpace: 'normal', overflowWrap: 'anywhere' } : { fontSize: Math.min(170, Math.floor(1900 / Math.max(name.length, 6))) }}>
             {name}
           </h1>
           <p style={{ margin: '14px 0 0', fontSize: 34, fontWeight: 800 }}>

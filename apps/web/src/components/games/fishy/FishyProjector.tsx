@@ -14,6 +14,7 @@ import { Balanced } from '@/components/game/Balanced';
 import { scoreboardLabel } from '@/components/game/ChoiceSetting';
 import { ScoreCheckPanel } from '@/components/game/ScoreCheck';
 import s from './fishy.module.css';
+import { WinnerRow, sharedHeadline, useFitHeadline } from '@/components/game/WinnerRow';
 
 const byId = (players: PublicPlayer[]) => new Map(players.map((p) => [p.id, p]));
 const nameOf = (players: PublicPlayer[], id: string | null | undefined) => (id ? (players.find((p) => p.id === id)?.name ?? 'Someone') : '');
@@ -332,6 +333,8 @@ function Winner({ view, players, finished, stickerUrl }: { view: FishyProjectorV
   const map = byId(players);
   const scores = view.finalScores ?? {};
   const w = finished.winners.map((id) => map.get(id)).filter(Boolean) as PublicPlayer[];
+  // SYS-UI-04: shared winners' names wrap and fit the stage (a single winner keeps the original size)
+  const nameRef = useFitHeadline<HTMLHeadingElement>(w.length > 1, w.map((p) => p.id).join(','), 260);
   const sticker = photoSrc(stickerUrl);
   const order = [...view.players].sort((a, b) => (scores[b] ?? 0) - (scores[a] ?? 0));
   return (
@@ -347,16 +350,17 @@ function Winner({ view, players, finished, stickerUrl }: { view: FishyProjectorV
         </h1>
       ) : (
         <div className={s.winnerGroup}>
-          <div className={s.winnerAvatars}>
-            {w.map((p, i) => (
-              <span key={p.id} className={s.winnerAvatar}>
-                <Avatar name={p.name} color={p.color} photoUrl={p.photoUrl} size={w.length > 2 ? 170 : 220} outline={8} />
-                {/* eslint-disable-next-line @next/next/no-img-element -- signed, short-lived API image */}
-                {sticker && i === 0 ? <img className={s.winnerSticker} src={sticker} alt="Sounds Fishy sticker" /> : null}
-              </span>
-            ))}
-          </div>
-          <h1 className={s.winnerName}>
+          <WinnerRow
+            winners={w}
+            sizes={[220, 220, 170, 120]}
+            className={s.winnerAvatars}
+            itemClassName={s.winnerAvatar}
+            stickerClassName={s.winnerSticker}
+            sticker={sticker}
+            stickerAlt="Sounds Fishy sticker"
+            renderAvatar={(p, size) => <Avatar name={p.name} color={p.color} photoUrl={p.photoUrl} size={size} outline={size > 160 ? 8 : 5} />}
+          />
+          <h1 ref={nameRef} className={s.winnerName} style={w.length > 1 ? sharedHeadline : undefined}>
             {w.map((p) => p.name).join(' & ')} {w.length > 1 ? 'win' : 'wins'}!
           </h1>
           <p className={s.winnerSub}>{scores[w[0]!.id] ?? 0} coins · the biggest catch</p>

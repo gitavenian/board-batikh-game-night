@@ -14,6 +14,7 @@ import type { HerdSetupView } from '../herd/types';
 import { Board, HuesTitle, idx, parseCoord, Pin } from './HuesArt';
 import type { HuesProjectorView } from './types';
 import s from './hues.module.css';
+import { WinnerRow, sharedHeadline, useFitHeadline } from '@/components/game/WinnerRow';
 
 type Engine = { submitted: string[]; editing: string[]; finished: { winners: string[]; cancelled: boolean } | null };
 const byId = (players: PublicPlayer[]) => new Map(players.map((p) => [p.id, p]));
@@ -109,7 +110,9 @@ export function HuesProjector({ view, players, engine, timer, receivedAt, sticke
     body = (
       <div className={s.stack}>
         <TopBar players={players} giver={view.giver} center={<span className={s.banner}>{reveal ? 'Closest wins!' : 'TIE! Place one hidden marker'}</span>} />
-        {reveal ? <Board hex={view.board} cell={38} markers={picks} players={players} target={tb!.target} /> : board(38, { markers: [] })}
+        {/* HC-UI-01 (owner 2026-12-16): a slightly smaller board so the whole tiebreak column (heading, board, tied
+            players, result) fits the TV-safe band and the heading sits below the decorative top border */}
+        {reveal ? <Board hex={view.board} cell={34} markers={picks} players={players} target={tb!.target} /> : board(34, { markers: [] })}
         <div className={s.strip}>
           {view.tied.map((id) => (
             <span key={id} className={`${s.stripItem} ${reveal || engine.submitted.includes(id) ? '' : s.stripWait}`}>
@@ -125,7 +128,7 @@ export function HuesProjector({ view, players, engine, timer, receivedAt, sticke
   const key = `${view.stage}:${view.round}:${engine.finished ? 'end' : ''}`;
   return (
     <div className={s.root}>
-      <Balanced className={s.layer} key={key}>
+      <Balanced className={s.layer} top={84} key={key}>
         {body}
       </Balanced>
       {view.synthetic ? <span className={s.synthetic}>Synthetic test board (not the original colours)</span> : null}
@@ -247,6 +250,8 @@ function Winner({ view, players, finished, stickerUrl }: { view: HuesProjectorVi
   const map = byId(players);
   const scores = view.finalScores ?? {};
   const w = finished.winners.map((id) => map.get(id)).filter(Boolean) as PublicPlayer[];
+  // SYS-UI-04: shared winners' names wrap and fit the stage (a single winner keeps the original size)
+  const nameRef = useFitHeadline<HTMLHeadingElement>(w.length > 1, w.map((p) => p.id).join(','), 300);
   const sticker = photoSrc(stickerUrl);
   const order = [...view.players].sort((a, b) => (scores[b] ?? 0) - (scores[a] ?? 0));
   return (
@@ -257,16 +262,17 @@ function Winner({ view, players, finished, stickerUrl }: { view: HuesProjectorVi
           <h1 className={s.winnerName}>{finished.cancelled ? 'Game cancelled' : 'Game over'}</h1>
         ) : (
           <div className={s.winner}>
-            <div className={s.winnerAvatars}>
-              {w.map((p, i) => (
-                <span key={p.id} className={s.winnerWrap}>
-                  <Pin player={p} size={w.length > 2 ? 160 : 210} />
-                  {/* eslint-disable-next-line @next/next/no-img-element -- signed, short-lived API image */}
-                  {sticker && i === 0 ? <img className={s.winnerSticker} src={sticker} alt="Hues and Cues sticker" /> : null}
-                </span>
-              ))}
-            </div>
-            <h1 className={s.winnerName}>
+            <WinnerRow
+              winners={w}
+              sizes={[210, 210, 160, 116]}
+              className={s.winnerAvatars}
+              itemClassName={s.winnerWrap}
+              stickerClassName={s.winnerSticker}
+              sticker={sticker}
+              stickerAlt="Hues and Cues sticker"
+              renderAvatar={(p, size) => <Pin player={p} size={size} />}
+            />
+            <h1 ref={nameRef} className={s.winnerName} style={w.length > 1 ? sharedHeadline : undefined}>
               {w.map((p) => p.name).join(' & ')} {w.length > 1 ? 'WIN' : 'WINS'}!
             </h1>
             <p className={s.winnerSub}>{scores[w[0]!.id] ?? 0} points</p>
@@ -312,7 +318,7 @@ export function HuesSetupProjector({ setup, players }: { setup: HerdSetupView; p
   ];
   return (
     <div className={s.root}>
-      <Balanced className={s.layer}>
+      <Balanced className={s.layer} top={84}>
         <div className={s.setupCols}>
           <div className={s.setupLeft}>
             <HuesTitle size={110} />

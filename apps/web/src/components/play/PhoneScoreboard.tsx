@@ -35,20 +35,26 @@ export function PhoneScoreboard({ board, me, onTab, onHide }: { board: Scoreboar
           </div>
           <p className={styles.spotLine}>
             {row ? `${row.wins} win${row.wins === 1 ? '' : 's'}` : <span className={styles.spotEmpty}>{tonight ? 'No wins yet tonight' : 'No wins yet'}</span>}
-            {row?.stickers.map((s) => {
-              const g = board.games[s.gameKey];
-              const src = photoSrc(g?.stickerUrl ?? null);
-              return (
-                <span key={s.gameKey} className={styles.spotSticker}>
-                  {' · '}
-                  {/* eslint-disable-next-line @next/next/no-img-element -- signed, short-lived API image */}
-                  {src ? <img src={src} alt="" width={22} height={22} /> : null}
-                  {g?.name ?? s.gameKey}
-                  {s.count > 1 ? ` ×${s.count}` : ''}
-                </span>
-              );
-            })}
           </p>
+          {/* SYS-UI-02 (owner 2026-12-16): stickers wrap inside the panel (narrow phones, several wins, long game names) */}
+          {row?.stickers.length ? (
+            <ul className={styles.spotStickers}>
+              {row.stickers.map((s) => {
+                const g = board.games[s.gameKey];
+                const src = photoSrc(g?.stickerUrl ?? null);
+                return (
+                  <li key={s.gameKey} className={styles.spotSticker}>
+                    {/* eslint-disable-next-line @next/next/no-img-element -- signed, short-lived API image */}
+                    {src ? <img src={src} alt="" width={22} height={22} /> : null}
+                    <span>
+                      {g?.name ?? s.gameKey}
+                      {s.count > 1 ? ` ×${s.count}` : ''}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
         </div>
       </WobblyPanel>
       <div className={styles.bottom}>
