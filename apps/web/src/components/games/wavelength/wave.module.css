@@ -1004,3 +1004,128 @@
 .phone [lang='ar'] {
   line-height: var(--bb-ar-line-height, 1.5);
 }
+
+/* WL-UI-04 (owner 2026-12-16): Add player sits on the left under the field, like the other games' writing helpers */
+.addPlayer {
+  display: block;
+  margin: 10px auto 0 0;
+}
+
+/* WL-TEAMS-01 (owner 2026-12-16): drag-and-drop team board — balanced teams (±1), swap by dropping on a player */
+.teamCol {
+  padding: 4px;
+  border: 3px dashed transparent;
+  border-radius: 16px;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+.teamCount {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 900;
+  color: var(--w-ink);
+  opacity: 0.75;
+}
+.teamChip {
+  white-space: normal;
+  border-radius: 22px;
+  text-align: left;
+  line-height: 1.15;
+  touch-action: none; /* the finger drags the player instead of scrolling the page */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  max-width: 100%;
+}
+.chipName {
+  /* the whole name on narrow phones: up to two lines instead of "Test…" */
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.chipPicked {
+  background: var(--w-ink);
+  color: #fff;
+}
+.chipLifted {
+  opacity: 0.35;
+}
+.swapOk {
+  border-style: dashed;
+  border-color: var(--w-focus-dark);
+}
+.dropOk {
+  border-color: var(--w-focus-dark);
+  background: rgba(91, 74, 158, 0.08);
+}
+.dropNo {
+  border-color: var(--w-red);
+  background: rgba(224, 57, 59, 0.06);
+}
+.dropOver {
+  box-shadow: 0 0 0 4px var(--w-focus-dark);
+}
+.moveHere,
+.dropHint {
+  display: block;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 3px dashed var(--w-focus-dark);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--w-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 900;
+  text-align: center;
+  cursor: pointer;
+}
+.moveHereNo {
+  border-color: var(--w-red);
+  color: #8f1d1f;
+}
+.dragGhost {
+  position: fixed;
+  z-index: 300;
+  pointer-events: none;
+  translate: -50% -130%;
+  padding: 6px 14px;
+  border: 3px solid var(--w-ink);
+  border-radius: 999px;
+  background: var(--w-cream);
+  color: var(--w-ink);
+  font-weight: 900;
+  font-size: 14px;
+  box-shadow: 0 6px 0 var(--w-ink);
+  white-space: nowrap;
+}
+.teamMsg {
+  min-height: 1.3em;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 900;
+  color: #8f1d1f;
+}
+.chipShake {
+  animation: w-shake 420ms ease;
+}
+@keyframes w-shake {
+  20%,
+  60% {
+    translate: -6px 0;
+  }
+  40%,
+  80% {
+    translate: 6px 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chipShake {
+    animation: none;
+  }
+  .teamCol {
+    transition: none;
+  }
+}

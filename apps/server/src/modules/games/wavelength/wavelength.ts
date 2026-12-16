@@ -15,7 +15,8 @@ import { MIN_PLAYERS } from '../shared/adaptive';
  * the single closest player overall → their team starts and they are its first psychic; the other team's closest
  * player is that team's first psychic; an exact cross-team tie → coin flip. Psychics then rotate inside each team in
  * join order. A TURN: the psychic picks 1 of N spectrum options (untimed; unused warm-ups count, opener excluded)
- * or writes both ends (60 s) → Spin (target generated on the server, shown ONLY on the psychic's phone) → clue out
+ * or writes both ends (60 s) → Spin → Stop (WL-MOTION-02: the target is generated on the server at Stop, shown ONLY on
+ * the psychic's phone) → clue out
  * loud (60 s) → Clue given → a teammate claims the dial (first tap) and moves it live (90 s; Hand back) → Lock in →
  * the other team picks Left/Right (first tap; when the bonus is on) → the psychic taps Reveal → points. Teams always
  * alternate (no catch-up, no re-spin). First team to the target (10) wins; both over in the same turn → the higher
@@ -96,6 +97,8 @@ export interface WaveState {
   offers: string[];
   spectrum: Spectrum | null;
   target: number | null;
+  /** WL-MOTION-02 (owner 2026-12-16): the psychic tapped Spin and the wheel turns until Stop; no target exists yet. */
+  spinning?: boolean;
   needle: number;
   holder: string | null;
   side: { side: Side; by: string } | null;
@@ -194,7 +197,11 @@ const teamOf = (s: WaveState, p: string): 0 | 1 | null => (s.teams[0].members.in
 const live = (s: WaveState, t: 0 | 1) => s.teams[t].members.filter((p) => s.players.includes(p));
 const other = (t: 0 | 1): 0 | 1 => (t === 0 ? 1 : 0);
 
-/** Team validation (setup + start): both names typed (no emoji), ≥ 2 present players each. */
+/** WL-TEAMS-01 (owner 2026-12-16): the two teams never differ by more than one player. */
+export const TEAM_MAX_DIFF = 1;
+export const teamsBalanced = (a: number, b: number) => Math.abs(a - b) <= TEAM_MAX_DIFF;
+
+/** Team validation (setup + start): both names typed (no emoji), ≥ 2 present players each, balanced (±1). */
 const EMOJI = /\p{Extended_Pictographic}/u;
 export function teamsIssue(teams: readonly { name: string; members: readonly string[] }[] | undefined, players: readonly string[]): string | null {
   if (!teams || teams.length !== 2) return 'teamsMissing';
@@ -205,7 +212,36 @@ export function teamsIssue(teams: readonly { name: string; members: readonly str
     if (t.members.filter((p) => players.includes(p)).length < 2) return 'teamTooSmall';
   }
   if (teams[0]!.name.trim().toLowerCase() === teams[1]!.name.trim().toLowerCase()) return 'teamNamesSame';
+  if (!teamsBalanced(teams[0]!.members.filter((p) => players.includes(p)).length, teams[1]!.members.filter((p) => players.includes(p)).length)) return 'teamsUnbalanced';
   return null;
+}
+
+/**
+ * WL-TEAMS-01 (owner 2026-12-16): the setup controller's team changes. Moving one player into the other team is
+ * allowed only when the teams stay balanced (±1); swapping two players from different teams always keeps the sizes.
+ * Returns the new teams or the refusal reason; never mutates its input.
+ */
+export function teamChange(
+  teams: readonly { name: string; members: readonly string[] }[],
+  change: { kind: 'move'; player: string } | { kind: 'swap'; a: string; b: string },
+): { teams: { name: string; members: string[] }[] } | { error: 'invalidPayload' | 'teamsUnbalanced' } {
+  const next = teams.map((t) => ({ name: t.name, members: [...t.members] }));
+  if (next.length !== 2) return { error: 'invalidPayload' };
+  const side = (p: string) => next.findIndex((t) => t.members.includes(p));
+  if (change.kind === 'move') {
+    const from = side(change.player);
+    if (from < 0) return { error: 'invalidPayload' };
+    next[from]!.members = next[from]!.members.filter((x) => x !== change.player);
+    next[1 - from]!.members.push(change.player);
+    if (!teamsBalanced(next[0]!.members.length, next[1]!.members.length)) return { error: 'teamsUnbalanced' };
+    return { teams: next };
+  }
+  const ta = side(change.a);
+  const tb = side(change.b);
+  if (ta < 0 || tb < 0 || ta === tb) return { error: 'invalidPayload' };
+  next[ta]!.members = next[ta]!.members.map((x) => (x === change.a ? change.b : x));
+  next[tb]!.members = next[tb]!.members.map((x) => (x === change.b ? change.a : x));
+  return { teams: next };
 }
 
 /**
@@ -219,6 +255,12 @@ export function reconcileTeams(teams: { name: string; members: string[] }[] | un
     const [a, b] = base;
     const to = a!.members.length < b!.members.length ? a! : b!.members.length < a!.members.length ? b! : rng.next() < 0.5 ? a! : b!;
     to.members.push(p);
+  }
+  // WL-TEAMS-01: a departure can leave the teams uneven (e.g. 3 v 1) — the most recently added member of the larger
+  // team moves across until they differ by at most one
+  while (!teamsBalanced(base[0]!.members.length, base[1]!.members.length)) {
+    const big = base[0]!.members.length > base[1]!.members.length ? 0 : 1;
+    base[1 - big]!.members.push(base[big]!.members.pop()!);
   }
   return base;
 }
@@ -259,7 +301,7 @@ function drawOptions(s: WaveState, ctx: GameContext, n: number): WaveState {
 }
 
 function fresh(s: WaveState): WaveState {
-  return { ...s, offers: [], spectrum: null, target: null, needle: 50, holder: null, side: null, points: null, zone: null };
+  return { ...s, offers: [], spectrum: null, target: null, spinning: false, needle: 50, holder: null, side: null, points: null, zone: null };
 }
 
 /** Next psychic of team `t` (join order inside the team, skipping players who left). */
@@ -631,9 +673,15 @@ export const wavelengthGame: GameModule<WaveState> = {
         return { ok: true, state: { ...s, deck, offers: [], stage: 'writing' } };
       }
       case 'spin': {
-        if (s.stage !== 'spin') return { ok: false, code: 'wrongPhase' };
+        // WL-MOTION-02: Spin starts the wheel (phone + projector); the target is generated only at Stop
+        if (s.stage !== 'spin' || s.spinning) return { ok: false, code: 'wrongPhase' };
         if (playerId !== s.psychic) return { ok: false, code: 'notYourTurn' };
-        return { ok: true, state: { ...s, stage: 'clue', target: randomTarget(ctx.rng) } }; // one spin, no re-spin
+        return { ok: true, state: { ...s, spinning: true } };
+      }
+      case 'stop': {
+        if (s.stage !== 'spin' || !s.spinning) return { ok: false, code: 'wrongPhase' };
+        if (playerId !== s.psychic) return { ok: false, code: 'notYourTurn' };
+        return { ok: true, state: { ...s, spinning: false, stage: 'clue', target: randomTarget(ctx.rng) } }; // one spin, no re-spin
       }
       case 'claim': {
         // dial: first valid tap wins (any teammate except the psychic); mirror: each team's own holder
@@ -777,6 +825,7 @@ export const wavelengthGame: GameModule<WaveState> = {
     return {
       wavelength: true,
       stage: s.stage,
+      spinning: s.stage === 'spin' && !!s.spinning,
       turn: s.turn,
       teams: s.teams.map((t, i) => ({ key: i === 0 ? 't1' : 't2', name: t.name, members: live(s, i as 0 | 1), score: scores[i === 0 ? 't1' : 't2'] ?? 0 })),
       active: s.active,
@@ -838,6 +887,7 @@ export const wavelengthGame: GameModule<WaveState> = {
     return {
       wavelength: true,
       stage: s.stage,
+      spinning: s.stage === 'spin' && !!s.spinning,
       turn: s.turn,
       teams: s.teams.map((x, i) => ({ key: i === 0 ? 't1' : 't2', name: x.name, members: live(s, i as 0 | 1) })),
       myTeam: t,

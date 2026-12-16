@@ -19,7 +19,7 @@ import { CARD_MODEL } from '../content/schemas/card.schema';
 import { PACK_MODEL } from '../content/schemas/pack.schema';
 import type { PackSelection } from '../selection/eligibility';
 import { cryptoRng } from '../engine/random';
-import { randomTeams, reconcileTeams, teamsIssue } from '../games/wavelength/wavelength';
+import { randomTeams, reconcileTeams, teamChange, teamsIssue } from '../games/wavelength/wavelength';
 import type { HostBridge, HostGameEvent, PlayBridge, Refusal } from './bridge';
 import { GAMEPLAY_SCHEMAS, PACKS_SETTING } from './command-schemas';
 import { HostGateway } from './host.gateway';
@@ -264,20 +264,25 @@ export class GameplayBridge implements PlayBridge, HostBridge, OnApplicationBoot
         if (this.setup.owner !== playerId) return { code: 'notYourTurn' };
         const module = this.modules.get(this.setup.game)!;
         const key = cmd.key as string;
-        if (key === 'teamName' || key === 'teamMove' || key === 'teamShuffle') {
-          // Wavelength team setup (decisions.md §10, changed 2026-12-05): names typed by the owner, tap-to-move, Shuffle
+        if (key === 'teamName' || key === 'teamMove' || key === 'teamSwap' || key === 'teamShuffle') {
+          // Wavelength team setup (decisions.md §10, changed 2026-12-05; WL-TEAMS-01 2026-12-16): names typed by the
+          // setup controller, drag (or the accessible move/swap buttons) only while the teams stay balanced (±1), Shuffle
           if (this.setup.game !== 'wavelength') return { code: 'notAllowed' };
           const teams = (this.setup.teams ?? [{ name: '', members: [] }, { name: '', members: [] }]).map((x) => ({ name: x.name, members: [...x.members] }));
-          const v = cmd.value as { index?: unknown; name?: unknown; player?: unknown } | undefined;
+          const v = cmd.value as { index?: unknown; name?: unknown; player?: unknown; a?: unknown; b?: unknown } | undefined;
           if (key === 'teamName') {
             if (!v || (v.index !== 0 && v.index !== 1) || typeof v.name !== 'string' || v.name.length > 24) return { code: 'invalidPayload' };
             teams[v.index as 0 | 1]!.name = v.name.replace(/\p{Extended_Pictographic}/gu, '');
-          } else if (key === 'teamMove') {
-            const p = typeof v?.player === 'string' ? v.player : null;
-            const from = teams.findIndex((x) => p !== null && x.members.includes(p));
-            if (p === null || from < 0) return { code: 'invalidPayload' };
-            teams[from]!.members = teams[from]!.members.filter((x) => x !== p);
-            teams[1 - from]!.members.push(p);
+          } else if (key === 'teamMove' || key === 'teamSwap') {
+            const change =
+              key === 'teamMove'
+                ? typeof v?.player === 'string' ? ({ kind: 'move', player: v.player } as const) : null
+                : typeof v?.a === 'string' && typeof v?.b === 'string' ? ({ kind: 'swap', a: v.a, b: v.b } as const) : null;
+            if (!change) return { code: 'invalidPayload' };
+            const r = teamChange(teams, change);
+            if ('error' in r) return r.error === 'teamsUnbalanced' ? { code: 'notAllowed', message: 'teamsUnbalanced' } : { code: 'invalidPayload' };
+            teams[0]!.members = r.teams[0]!.members;
+            teams[1]!.members = r.teams[1]!.members;
           } else {
             const all = teams.flatMap((x) => x.members);
             const fresh = randomTeams(all, [teams[0]!.name, teams[1]!.name], cryptoRng);

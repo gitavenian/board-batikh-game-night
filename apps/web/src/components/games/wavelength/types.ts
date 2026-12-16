@@ -31,6 +31,8 @@ export interface WaveLog {
 interface Common {
   wavelength: true;
   stage: WaveStage;
+  /** WL-MOTION-02: the psychic tapped Spin and the wheel turns until Stop (no target exists yet) */
+  spinning?: boolean;
   turn: number;
   teams: WaveTeamView[];
   active: 0 | 1;

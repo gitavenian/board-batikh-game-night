@@ -15,6 +15,8 @@ import { Dial, WAVE } from './WaveArt';
 import type { WavePlayerView } from './types';
 import { useFinalHold } from './useFinalHold';
 import s from './wave.module.css';
+import { goKey } from '@/components/game/goKey';
+import { TeamBoard } from './TeamBoard';
 
 type Send = (event: string, body?: Record<string, unknown>) => void;
 const nameOf = (players: PublicPlayer[], id: string | null | undefined) => (id ? (players.find((p) => p.id === id)?.name ?? 'Someone') : 'Someone');
@@ -93,6 +95,7 @@ export function WavelengthPhone({ view, receivedAt, emit }: { view: GameScreenVi
   const [clue, setClue] = useState('');
   const [warmPos, setWarmPos] = useState(50);
   const [spinAnim, setSpinAnim] = useState(false);
+  const spectrumBtn = useRef<HTMLButtonElement>(null);
   const { busy, mark } = useOnce(view.seq);
   // WL-RESULT-01: the last scored turn stays on the phone (like the projector) before YOUR TEAM WON / GAME OVER
   const fin = view.game?.engine?.finished ?? null;
@@ -202,19 +205,19 @@ export function WavelengthPhone({ view, receivedAt, emit }: { view: GameScreenVi
               <h2 className={s.phoneTitle}>Write your spectrum</h2>
               <div className={s.panelP}>
                 <p className={s.label}>Left end</p>
-                <input className={s.input} dir="auto" maxLength={40} value={ends.left} onChange={(e) => setEnds({ ...ends, left: e.target.value })} aria-label="Left end" />
+                <input className={s.input} dir="auto" maxLength={40} value={ends.left} onChange={(e) => setEnds({ ...ends, left: e.target.value })} onKeyDown={(e) => goKey(e, spectrumBtn)} aria-label="Left end" />
                 <p className={s.label} style={{ marginTop: 10 }}>
                   Right end
                 </p>
-                <input className={s.input} dir="auto" maxLength={40} value={ends.right} onChange={(e) => setEnds({ ...ends, right: e.target.value })} aria-label="Right end" />
-                <button type="button" className={s.translate} style={{ marginTop: 10 }} onClick={() => setEnds({ ...ends, right: `${ends.right}{player}` })}>
+                <input className={s.input} dir="auto" maxLength={40} value={ends.right} onChange={(e) => setEnds({ ...ends, right: e.target.value })} onKeyDown={(e) => goKey(e, spectrumBtn)} aria-label="Right end" />
+                <button type="button" className={`${s.translate} ${s.addPlayer}`} onClick={() => setEnds({ ...ends, right: `${ends.right}{player}` })}>
                   ＋ Add player
                 </button>
               </div>
             </>
           );
           dock = (
-            <button type="button" className={s.btnRed} disabled={busy || paused || !ends.left.trim() || !ends.right.trim()} onClick={() => (mark(), send(GAME_EVENTS.submit, { payload: { left: ends.left, right: ends.right } }))}>
+            <button ref={spectrumBtn} type="button" className={s.btnRed} disabled={busy || paused || !ends.left.trim() || !ends.right.trim()} onClick={() => (mark(), send(GAME_EVENTS.submit, { payload: { left: ends.left, right: ends.right } }))}>
               Use it ▶
             </button>
           );
@@ -226,7 +229,7 @@ export function WavelengthPhone({ view, receivedAt, emit }: { view: GameScreenVi
             <>
               <h2 className={s.phoneTitle}>Spin for the target</h2>
               <div className={s.mini}>
-                <Dial width={330} cover="closed" />
+                <Dial width={330} cover="closed" spinning={!!g.spinning} />
               </div>
               {sp ? (
                 <p className={s.phoneSub} dir="ltr">
@@ -236,9 +239,16 @@ export function WavelengthPhone({ view, receivedAt, emit }: { view: GameScreenVi
             </>
           );
           dock = (
-            <button type="button" className={s.btnRed} disabled={busy} onClick={() => (mark(), setSpinAnim(true), ga({ type: 'spin' }))}>
-              Spin
-            </button>
+            // WL-MOTION-02 (owner 2026-12-16): Spin starts the wheel; Stop → the ~2 s settle → the private target
+            g.spinning ? (
+              <button type="button" className={s.btnRed} disabled={busy} onClick={() => (mark(), setSpinAnim(true), ga({ type: 'stop' }))}>
+                Stop
+              </button>
+            ) : (
+              <button type="button" className={s.btnRed} disabled={busy} onClick={() => (mark(), ga({ type: 'spin' }))}>
+                Spin
+              </button>
+            )
           );
         } else body = <Wait title={`${psy} is spinning…`} />;
         break;
@@ -513,13 +523,12 @@ function PhoneEnd({ g, players, me, finished, stickerUrl, emit, seq }: { g: Wave
   );
 }
 
-/** Phone · Wavelength setup: packs, rules, TEAMS (two names + tap to move + Shuffle). Others wait. */
+/** Phone · Wavelength setup: packs, rules, TEAMS (two names + drag / tap-to-choose, balanced ±1 + Shuffle). Others wait. */
 export function WavelengthSetupPhone({ setup, isOwner, ownerName, canStartNow, players, emit }: { setup: HerdSetupView; isOwner: boolean; ownerName: string; canStartNow: boolean; players: PublicPlayer[]; emit: Emit }) {
   const st = setup.settings as Record<string, unknown>;
   const [starting, setStarting] = useState(false);
   const [names, setNames] = useState<[string | null, string | null]>([null, null]);
   const sent = useRef<Record<string, { v: unknown } | undefined>>({});
-  const map = new Map(players.map((p) => [p.id, p]));
   const x = setup as HerdSetupView & { teams?: { name: string; members: string[] }[] | null; teamIssue?: string | null; tooFew?: boolean; participants?: number };
   const teams = x.teams ?? [];
   if (!isOwner) {
@@ -570,7 +579,7 @@ export function WavelengthSetupPhone({ setup, isOwner, ownerName, canStartNow, p
     emit(event, {});
     setTimeout(() => setStarting(false), 1500);
   };
-  const ISSUE: Record<string, string> = { teamNameMissing: 'Type both team names', teamNameInvalid: 'Team names: up to 24 characters, no emojis', teamNamesSame: 'The two teams need different names', teamTooSmall: 'Each team needs at least 2 players', teamsMissing: 'Make the teams' };
+  const ISSUE: Record<string, string> = { teamNameMissing: 'Type both team names', teamNameInvalid: 'Team names: up to 24 characters, no emojis', teamNamesSame: 'The two teams need different names', teamTooSmall: 'Each team needs at least 2 players', teamsUnbalanced: 'Teams must differ by at most one player', teamsMissing: 'Make the teams' };
   const blocked = !!x.tooFew || !!x.teamIssue || !chosen.size;
   return (
     <div className={s.phone}>
@@ -626,38 +635,22 @@ export function WavelengthSetupPhone({ setup, isOwner, ownerName, canStartNow, p
             Shuffle
           </button>
         </div>
-        <div className={s.teamsGrid}>
-          {[0, 1].map((i) => (
-            <div key={i} className={s.teamCol}>
-              <input
-                className={`${s.input} ${s.teamInput}`}
-                style={{ ['--team-ring' as string]: WAVE.team[i as 0 | 1] } as React.CSSProperties}
-                placeholder={`Team ${i + 1} name`}
-                aria-label={`Team ${i + 1} name`}
-                maxLength={24}
-                dir="auto"
-                value={names[i] ?? teams[i]?.name ?? ''}
-                onChange={(e) => {
-                  const n: [string | null, string | null] = [...names] as [string | null, string | null];
-                  n[i] = e.target.value;
-                  setNames(n);
-                  set('teamName', { index: i, name: e.target.value });
-                }}
-              />
-              {(teams[i]?.members ?? []).map((id) => {
-                const p = map.get(id);
-                return p ? (
-                  <button key={id} type="button" className={s.chip} aria-label={`Move ${p.name} to the other team`} onClick={() => set('teamMove', { player: id })}>
-                    <Avatar name={p.name} color={p.color} photoUrl={p.photoUrl} size={30} outline={2} />
-                    {p.name}
-                  </button>
-                ) : null;
-              })}
-            </div>
-          ))}
-        </div>
+        <TeamBoard
+          teams={teams}
+          players={players}
+          names={names}
+          ring={WAVE.team}
+          onName={(i, name) => {
+            const n: [string | null, string | null] = [...names] as [string | null, string | null];
+            n[i] = name;
+            setNames(n);
+            set('teamName', { index: i, name });
+          }}
+          onMove={(player) => set('teamMove', { player })}
+          onSwap={(a, b) => set('teamSwap', { a, b })}
+        />
         <p className={s.phoneSub} style={{ color: WAVE.ink }}>
-          Name both teams · tap a player to move
+          Name both teams · drag a player onto the other team (or tap, then choose) · teams stay balanced
         </p>
         {x.teamIssue && !x.tooFew ? <p className={s.notice}>{ISSUE[x.teamIssue] ?? 'Check the teams'}</p> : null}
       </div>

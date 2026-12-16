@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildViews, createLiveGame, dispatch, restoreAfterCrash, seededRng, type Actor, type EngineCommand, type LiveGame } from '../src/modules/engine';
-import { randomTarget, reconcileTeams, targetSide, teamsIssue, wavelengthGame, zonePoints, type WaveState, WAVELENGTH_SETTINGS } from '../src/modules/games/wavelength/wavelength';
+import { randomTarget, randomTeams, reconcileTeams, teamChange, targetSide, teamsIssue, wavelengthGame, zonePoints, type WaveState, WAVELENGTH_SETTINGS } from '../src/modules/games/wavelength/wavelength';
 import { EMPTY_RESTRICTIONS, type ContentSnapshot, type SnapshotCard } from '../src/modules/selection/types';
 
 /** Wavelength (decisions.md §10 + owner 2026-12-13). SYNTHETIC cards only. */
@@ -60,6 +60,7 @@ function mk(opts: { cards?: SnapshotCard[]; settings?: Record<string, unknown>; 
     const psy = l.state.psychic!;
     l = ga(l, psy, { type: 'pick', drawId: l.state.offers[0] });
     l = ga(l, psy, { type: 'spin' });
+    l = ga(l, psy, { type: 'stop' });
     const target = l.state.target!;
     l = run(l, pl(psy), { type: 'next' });
     const mate = l.state.teams[l.state.active].members.find((p) => p !== psy && l.players.includes(p))!;
@@ -175,7 +176,9 @@ describe('Wavelength in the shared engine', () => {
     l = h.ga(l, psy, { type: 'pick', drawId: l.state.offers[0] });
     expect(h.res(l, pl(psy), { type: 'gameAction', action: { type: 'pick', drawId: 'x' } }).ok).toBe(false);
     l = h.ga(l, psy, { type: 'spin' });
+    l = h.ga(l, psy, { type: 'stop' });
     expect(h.res(l, pl(psy), { type: 'gameAction', action: { type: 'spin' } }).ok).toBe(false); // no re-spin
+    expect(h.res(l, pl(psy), { type: 'gameAction', action: { type: 'stop' } }).ok).toBe(false);
     const target = l.state.target!;
     expect(h.g(l, psy).target).toBe(target);
     for (const o of others) expect(h.g(l, o).target).toBeNull();
@@ -260,9 +263,28 @@ describe('Wavelength in the shared engine', () => {
     l = h.ga(l, psy, { type: 'pick', drawId: l.state.offers[0] });
     expect(l.state.stage).toBe('spin');
     expect(leaks(h.proj(l))).toEqual([]);
+    // WL-MOTION-02 (owner 2026-12-16): stationary until Spin; Spin → spinning, still NO target anywhere; Stop → target
+    expect(h.proj(l).spinning).toBe(false);
+    expect(h.res(l, pl(psy), { type: 'gameAction', action: { type: 'stop' } })).toMatchObject({ ok: false, code: 'wrongPhase' }); // no Stop before Spin
+    const other = P.find((p) => p !== psy)!;
+    expect(h.res(l, pl(other), { type: 'gameAction', action: { type: 'spin' } })).toMatchObject({ ok: false, code: 'notYourTurn' });
     l = h.ga(l, psy, { type: 'spin' });
+    expect(l.state.stage).toBe('spin');
+    expect(l.state.target).toBeNull(); // not generated yet
+    expect(h.proj(l).spinning).toBe(true);
+    expect(h.g(l, psy).spinning).toBe(true);
+    expect(h.g(l, other).spinning).toBe(true);
+    for (const v of [h.proj(l), ...P.map((p) => h.g(l, p))]) expect(leaks(v)).toEqual([]);
+    expect(h.res(l, pl(psy), { type: 'gameAction', action: { type: 'spin' } })).toMatchObject({ ok: false, code: 'wrongPhase' }); // no second spin
+    expect(h.res(l, pl(other), { type: 'gameAction', action: { type: 'stop' } })).toMatchObject({ ok: false, code: 'notYourTurn' });
+    // the spin stage has no timer: the wheel turns until the psychic taps Stop (the same view on a reload)
+    expect(l.state.stage).toBe('spin');
+    expect(l.state.target).toBeNull();
+    expect(h.g(l, psy).spinning).toBe(true);
+    l = h.ga(l, psy, { type: 'stop' });
     expect(l.state.stage).toBe('clue');
     expect(typeof l.state.target).toBe('number');
+    expect(h.proj(l).spinning).toBe(false);
     expect(leaks(h.proj(l))).toEqual([]);
     for (const o of P.filter((p) => p !== psy)) expect(leaks(h.g(l, o))).toEqual([]);
     expect(h.g(l, psy).target).toBe(l.state.target);
@@ -352,6 +374,7 @@ describe('Wavelength in the shared engine', () => {
     const psy = l.state.psychic!;
     l = h.ga(l, psy, { type: 'pick', drawId: l.state.offers[0] });
     l = h.ga(l, psy, { type: 'spin' });
+    l = h.ga(l, psy, { type: 'stop' });
     l = h.run(l, pl(psy), { type: 'leave' });
     expect(l.state.active).toBe(team);
     expect(l.state.psychic).not.toBe(psy);
@@ -359,5 +382,58 @@ describe('Wavelength in the shared engine', () => {
     expect(Object.values(l.scores).every((v) => v === 0)).toBe(true);
     // Arabic: endpoints are text only — the axis (needle / target numbers) is physical 0 left … 100 right
     expect(zonePoints(10, 10)).toBe(4);
+  });
+});
+
+describe('WL-TEAMS-01 balanced teams (owner 2026-12-16)', () => {
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `p${i + 1}`);
+  const sizes = (t: { members: readonly string[] }[]) => t.map((x) => x.members.length);
+  it('Shuffle (random split) is balanced for 4–9 players', () => {
+    for (let n = 4; n <= 9; n++) {
+      for (let k = 0; k < 20; k++) {
+        const t = randomTeams(ids(n), ['A', 'B'], seededRng(n * 100 + k));
+        expect(Math.abs(t[0]!.members.length - t[1]!.members.length)).toBeLessThanOrEqual(1);
+        expect(new Set(t.flatMap((x) => x.members)).size).toBe(n);
+      }
+    }
+  });
+  it('a move is allowed only when the teams stay within one player; swaps always keep the sizes', () => {
+    for (let n = 4; n <= 9; n++) {
+      const all = ids(n);
+      const half = Math.ceil(n / 2);
+      const teams = [{ name: 'A', members: all.slice(0, half) }, { name: 'B', members: all.slice(half) }];
+      // from the bigger (odd n) team → allowed (3 v 2 → 2 v 3); from the smaller / equal team → refused
+      const fromBig = teamChange(teams, { kind: 'move', player: teams[0]!.members[0]! });
+      const fromSmall = teamChange(teams, { kind: 'move', player: teams[1]!.members[0]! });
+      if (n % 2) {
+        expect('teams' in fromBig && sizes(fromBig.teams)).toEqual([half - 1, n - half + 1]);
+      } else {
+        expect(fromBig).toEqual({ error: 'teamsUnbalanced' });
+      }
+      expect(fromSmall).toEqual({ error: 'teamsUnbalanced' });
+      const sw = teamChange(teams, { kind: 'swap', a: teams[0]!.members[0]!, b: teams[1]!.members[0]! });
+      expect('teams' in sw && sizes(sw.teams)).toEqual(sizes(teams));
+      if ('teams' in sw) {
+        expect(sw.teams[0]!.members).toContain(teams[1]!.members[0]);
+        expect(sw.teams[1]!.members).toContain(teams[0]!.members[0]);
+      }
+      // invalid: same team, unknown player — and the input is never mutated
+      expect(teamChange(teams, { kind: 'swap', a: teams[0]!.members[0]!, b: teams[0]!.members[1]! })).toEqual({ error: 'invalidPayload' });
+      expect(teamChange(teams, { kind: 'move', player: 'nobody' })).toEqual({ error: 'invalidPayload' });
+      expect(sizes(teams)).toEqual([half, n - half]);
+    }
+  });
+  it('Start refuses unbalanced teams; a departure that leaves 3 v 1 is rebalanced', () => {
+    const all = ids(6);
+    expect(teamsIssue([{ name: 'A', members: all.slice(0, 4) }, { name: 'B', members: all.slice(4) }], all)).toBe('teamsUnbalanced');
+    expect(teamsIssue([{ name: 'A', members: all.slice(0, 3) }, { name: 'B', members: all.slice(3) }], all)).toBeNull();
+    // 3 v 3, two players of team B leave → 3 v 1 → rebalanced to 2 v 2
+    const left = all.filter((p) => p !== 'p5' && p !== 'p6');
+    const r = reconcileTeams([{ name: 'A', members: all.slice(0, 3) }, { name: 'B', members: all.slice(3) }], left, seededRng(1));
+    expect(sizes(r)).toEqual([2, 2]);
+    expect(r[1]!.members).toContain('p4');
+    // newcomers join the smaller team
+    const r2 = reconcileTeams([{ name: 'A', members: ['p1', 'p2', 'p3'] }, { name: 'B', members: ['p4', 'p5'] }], ids(6), seededRng(2));
+    expect(sizes(r2)).toEqual([3, 3]);
   });
 });

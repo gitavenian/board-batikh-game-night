@@ -296,11 +296,25 @@ describe.skipIf(!mongoUp)('reconnect, take-over and approvals (e2e)', () => {
     let setup = (await until(S.a!, (v) => v.screen === 'setup' && v.game?.setup?.game === 'wavelength' && v.game.setup.owner === P.a && Array.isArray(v.game.setup.teams))).game.setup;
     S.a!.emit('changeSetting', { key: 'teamName', value: { index: 0, name: 'Synthetic Owls' } });
     S.a!.emit('changeSetting', { key: 'teamName', value: { index: 1, name: 'Synthetic Foxes' } });
-    // move the owner to the other team so the assignment differs from any automatic placement
+    // WL-TEAMS-01 (2026-12-16): 2 v 2 → a plain move would make 3 v 1 and is refused; only the setup owner changes teams
     const ownerTeam = (setup.teams as { members: string[] }[]).findIndex((t) => t.members.includes(P.a!));
+    const opposite = (setup.teams as { members: string[] }[])[1 - ownerTeam]!.members[0]!;
     S.a!.emit('changeSetting', { key: 'teamMove', value: { player: P.a } });
+    expect(await once(S.a!, 'rejected')).toMatchObject({ code: 'notAllowed', message: 'teamsUnbalanced' });
+    const notOwner = [S.b!, S.c!, S.d!].find(Boolean)!;
+    notOwner.emit('changeSetting', { key: 'teamSwap', value: { a: P.a, b: opposite } });
+    expect(await once(notOwner, 'rejected')).toMatchObject({ code: 'notYourTurn' });
+    S.a!.emit('changeSetting', { key: 'teamSwap', value: { a: P.a, b: P.a } });
+    expect(await once(S.a!, 'rejected')).toMatchObject({ code: 'invalidPayload' });
+    // swap the owner with a player of the other team so the assignment differs from any automatic placement
+    S.a!.emit('changeSetting', { key: 'teamSwap', value: { a: P.a, b: opposite } });
     S.a!.emit('changeSetting', { key: 'target', value: 7 });
-    setup = (await until(S.a!, (v) => v.game?.setup?.teams?.[1]?.name === 'Synthetic Foxes' && v.game.setup.settings.target === 7 && v.game.setup.teams[1 - ownerTeam].members.includes(P.a))).game.setup;
+    setup = (await until(S.a!, (v) => v.game?.setup?.teams?.[1]?.name === 'Synthetic Foxes' && v.game.setup.settings.target === 7 && v.game.setup.teams[1 - ownerTeam].members.includes(P.a) && v.game.setup.teams[ownerTeam].members.includes(opposite))).game.setup;
+    expect(setup.teams.map((t: { members: string[] }) => t.members.length).sort()).toEqual([2, 2]);
+    S.a!.emit('changeSetting', { key: 'teamShuffle', value: true });
+    setup = (await until(S.a!, (v) => v.game?.setup?.justChanged === 'teamShuffle')).game.setup;
+    expect(setup.teams.map((t: { members: string[] }) => t.members.length).sort()).toEqual([2, 2]);
+    expect(setup.teams[1].name).toBe('Synthetic Foxes'); // Shuffle keeps the names
     const snapshot = JSON.stringify({ teams: setup.teams, settings: setup.settings });
 
     await closeAndWait(S.a!);

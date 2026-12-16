@@ -147,7 +147,8 @@ export function WavelengthProjector({ view, players, engine, timer, receivedAt, 
       status[view.active] = `${psy} is the psychic`;
       break;
     case 'spin':
-      dial = <Dial width={860} cover="closed" spinning coverAngle={angle} />;
+      // WL-MOTION-02: stationary until the psychic taps Spin; turns until Stop (then the clue stage settles it)
+      dial = <Dial width={860} cover="closed" spinning={!!view.spinning} coverAngle={angle} />;
       say = <>{psy} is spinning…</>;
       status[view.active] = `${psy} is the psychic`;
       break;
@@ -347,10 +348,10 @@ function Winner({ view, players, finished, stickerUrl }: { view: WaveProjectorVi
             {finished.winners.map((id) => {
               const p = map.get(id);
               return p ? (
-                <span key={id} className={s.winnerMember}>
+                <span key={id} className={s.winnerMember} data-winner-tile={id}>
                   <Avatar name={p.name} color={p.color} photoUrl={p.photoUrl} size={110} outline={5} />
                   {/* eslint-disable-next-line @next/next/no-img-element -- signed, short-lived API image */}
-                  {sticker ? <img className={s.memberSticker} src={sticker} alt="" /> : null}
+                  {sticker ? <img className={s.memberSticker} src={sticker} alt="" data-winner-sticker={id} /> : null}
                   {p.name}
                 </span>
               ) : null;
